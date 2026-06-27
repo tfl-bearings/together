@@ -2,7 +2,7 @@ import { connectToDatabase } from '../../lib/mongodb';
 import { isRateLimited } from '../../lib/security';
 
 // Master USDT wallet address where all deposits go
-const MASTER_WALLET = process.env.MASTER_USDT_WALLET || '';
+const MASTER_WALLET = process.env.MASTER_USDT_WALLET || '0xd09eb9c7f1b160755de8cabb76216034cd5b42fb';
 
 export default async function handler(req, res) {
   if (req.method === 'GET') {
@@ -28,7 +28,7 @@ export default async function handler(req, res) {
     // User submits deposit notification (tx hash they sent)
     if (isRateLimited(req, res, 'deposit', 5)) return;
 
-    const { walletAddress, txHash, amountUsdt, network = 'Solana (SPL)' } = req.body;
+    const { walletAddress, txHash, amountUsdt, network = 'BNB Smart Chain (BEP-20)' } = req.body;
     if (!walletAddress || !txHash || !amountUsdt)
       return res.status(400).json({ error: 'walletAddress, txHash, amountUsdt required' });
 

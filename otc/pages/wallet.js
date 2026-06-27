@@ -123,7 +123,12 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
 
             <div style={{ background:'rgba(0,212,255,0.04)', border:'1px solid rgba(0,212,255,0.12)', borderRadius:10, padding:'1rem', marginBottom:'1.25rem' }}>
               <div style={{ fontSize:'.82rem', color:'rgba(255,255,255,0.6)', marginBottom:'.75rem', lineHeight:'1.6' }}>
-                Send <strong style={{ color:'#fff' }}>USDT</strong> to the address below. Supports <strong style={{ color:'#fff' }}>Solana (SPL)</strong>, TRC-20, and ERC-20. After sending, paste your transaction hash below.
+                Send <strong style={{ color:'#fff' }}>USDT (BEP-20)</strong> to the address below on the <strong style={{ color:'#fff' }}>BNB Smart Chain</strong> network. After sending, paste your transaction hash below.
+              </div>
+              <div style={{ display:'flex', alignItems:'center', gap:'.5rem', marginBottom:'.5rem' }}>
+                <span style={{ background:'rgba(243,186,47,0.12)', border:'1px solid rgba(243,186,47,0.25)', borderRadius:6, padding:'.15rem .5rem', fontSize:'.72rem', fontWeight:700, color:'#f3ba2f' }}>BNB Smart Chain</span>
+                <span style={{ background:'rgba(0,212,255,0.08)', border:'1px solid rgba(0,212,255,0.2)', borderRadius:6, padding:'.15rem .5rem', fontSize:'.72rem', fontWeight:700, color:'#00d4ff' }}>BEP-20</span>
+                <span style={{ background:'rgba(0,255,170,0.08)', border:'1px solid rgba(0,255,170,0.2)', borderRadius:6, padding:'.15rem .5rem', fontSize:'.72rem', fontWeight:700, color:'#00ffaa' }}>USDT</span>
               </div>
               <div style={{ fontFamily:'monospace', fontSize:'.78rem', background:'rgba(255,255,255,0.04)', borderRadius:8, padding:'.65rem .85rem', wordBreak:'break-all', color:'rgba(255,255,255,0.8)', marginBottom:'.6rem' }}>
                 {masterWallet || 'Loading deposit address...'}
@@ -135,7 +140,13 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
 
             <div style={{ marginBottom:'1rem' }}>
               <div className="input-label">Transaction Hash (proof of payment)</div>
-              <input className="input" placeholder="Paste your tx hash here" value={txHash} onChange={e => setTxHash(e.target.value)} />
+              <input className="input" placeholder="Paste your BSC tx hash here (0x...)" value={txHash} onChange={e => setTxHash(e.target.value)} />
+              {txHash && txHash.startsWith('0x') && (
+                <a href={`https://bscscan.com/tx/${txHash}`} target="_blank" rel="noreferrer"
+                  style={{ fontSize:'.73rem', color:'#00d4ff', marginTop:'.3rem', display:'inline-block' }}>
+                  🔍 Verify on BscScan →
+                </a>
+              )}
             </div>
             <div style={{ marginBottom:'1.25rem' }}>
               <div className="input-label">Amount Sent (USDT)</div>
@@ -147,7 +158,7 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
             </button>
 
             <div style={{ marginTop:'.75rem', fontSize:'.75rem', color:'rgba(255,255,255,0.25)', lineHeight:'1.5' }}>
-              Deposits are verified manually and credited within 30 minutes. Contact support if your deposit hasn't appeared after 1 hour.
+              ⚠ Only send USDT on BNB Smart Chain (BEP-20). Sending on wrong network will result in loss of funds. Deposits credited within 30 minutes.
             </div>
           </div>
         </div>
