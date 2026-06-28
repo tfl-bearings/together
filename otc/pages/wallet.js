@@ -42,7 +42,12 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
       });
       const d = await res.json();
       if (d.success) {
-        setMsg({ type:'success', text: d.message });
+        if (d.autoVerified) {
+          setMsg({ type:'success', text: `✓ Auto-verified! $${d.credited?.toFixed(2)} USDT credited to your balance instantly.` });
+          fetch(`/api/dashboard?wallet=${walletAddress}`).then(r => r.json()).then(data => setBalance(data.balance || 0));
+        } else {
+          setMsg({ type:'warning', text: d.message });
+        }
         setTxHash(''); setDepositAmt('');
         fetch(`/api/deposit?wallet=${walletAddress}`).then(r => r.json()).then(d => setDeposits(d.deposits || []));
       } else {
@@ -110,8 +115,13 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
       </div>
 
       {msg.text && (
-        <div style={{ background: msg.type==='error' ? 'rgba(255,80,80,0.06)' : 'rgba(0,255,170,0.06)', border:`1px solid ${msg.type==='error' ? 'rgba(255,80,80,0.2)' : 'rgba(0,255,170,0.2)'}`, borderRadius:8, padding:'.7rem 1rem', marginBottom:'1rem', fontSize:'.82rem', color: msg.type==='error' ? '#ff5050' : '#00ffaa' }}>
-          {msg.type==='error' ? '⚠ ' : '✓ '}{msg.text}
+        <div style={{
+          background: msg.type==='error' ? 'rgba(255,80,80,0.06)' : msg.type==='warning' ? 'rgba(255,170,0,0.06)' : 'rgba(0,255,170,0.06)',
+          border: `1px solid ${msg.type==='error' ? 'rgba(255,80,80,0.2)' : msg.type==='warning' ? 'rgba(255,170,0,0.2)' : 'rgba(0,255,170,0.2)'}`,
+          borderRadius:8, padding:'.7rem 1rem', marginBottom:'1rem', fontSize:'.82rem',
+          color: msg.type==='error' ? '#ff5050' : msg.type==='warning' ? '#ffaa00' : '#00ffaa'
+        }}>
+          {msg.type==='error' ? '⚠ ' : msg.type==='warning' ? '⏳ ' : '✓ '}{msg.text}
         </div>
       )}
 
