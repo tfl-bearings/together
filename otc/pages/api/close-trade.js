@@ -1,6 +1,7 @@
 import { connectToDatabase } from '../../lib/mongodb';
 import { getAllPrices, applySpread, calculatePnL, ASSETS } from '../../lib/prices';
 import { isRateLimited } from '../../lib/security';
+import { placeMarketOrder } from '../../lib/exchangeRouter';
 import { ObjectId } from 'mongodb';
 
 const SPREAD_PERCENT = 0.3;
@@ -35,10 +36,21 @@ export default async function handler(req, res) {
 
     // Close direction is opposite of open direction
     const closeDirection = trade.direction === 'buy' ? 'sell' : 'buy';
-    const exitPrice = applySpread(marketPrice, closeDirection, SPREAD_PERCENT);
+    let exitPrice, pnl;
 
-    // Calculate P&L
-    const pnl = calculatePnL(trade, exitPrice);
+    if (trade.viaAiSignal) {
+      // This position lives on the real exchange — actually sell/buy it back there.
+      // Don't price this against our own feed; use the real fill.
+      const quantity = (trade.exposure / trade.entryPrice).toFixed(6);
+      const order = await placeMarketOrder({ symbol: trade.symbol, side: closeDirection, quantity });
+      exitPrice = order.avgPrice || marketPrice;
+      const direction = trade.direction === 'buy' ? 1 : -1;
+      pnl = (exitPrice - trade.entryPrice) * direction * quantity;
+    } else {
+      exitPrice = applySpread(marketPrice, closeDirection, SPREAD_PERCENT);
+      pnl = calculatePnL(trade, exitPrice);
+    }
+
     const returnAmount = trade.amount + pnl; // margin back + profit/loss
 
     // Close trade

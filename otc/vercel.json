@@ -3,6 +3,10 @@
     {
       "path": "/api/cron/overnight-fees",
       "schedule": "0 0 * * *"
+    },
+    {
+      "path": "/api/cron/subscription-renewal",
+      "schedule": "0 1 * * *"
     }
   ]
 }

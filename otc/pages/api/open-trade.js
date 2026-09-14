@@ -1,16 +1,20 @@
 import { connectToDatabase } from '../../lib/mongodb';
 import { getAllPrices, applySpread, ASSETS } from '../../lib/prices';
 import { isRateLimited } from '../../lib/security';
+import { isExchangeConfigured, placeMarketOrder } from '../../lib/exchangeRouter';
 
 const SPREAD_PERCENT = 0.3;
 const MAX_LEVERAGE = 10;
 const MIN_TRADE_USDT = 10;
+// Symbols that can be routed to the real exchange for AI-subscriber trades.
+// GOLD/SILVER/stocks aren't spot pairs on Binance — keep AI routing to crypto only for now.
+const AI_ROUTABLE_SYMBOLS = ['BTC', 'ETH', 'SOL', 'BNB', 'XRP'];
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   if (isRateLimited(req, res, 'open-trade', 20)) return;
 
-  const { walletAddress, symbol, direction, amount, leverage = 1 } = req.body;
+  const { walletAddress, symbol, direction, amount, leverage = 1, viaAiSignal = false } = req.body;
 
   if (!walletAddress || !symbol || !direction || !amount)
     return res.status(400).json({ error: 'walletAddress, symbol, direction, amount required' });
@@ -54,13 +58,32 @@ export default async function handler(req, res) {
     if (user.frozen) return res.status(403).json({ error: 'Your account has been frozen. Please contact support.' });
     if (user.tradingFrozen) return res.status(403).json({ error: 'Trading is currently restricted on your account. Please contact support.' });
 
+    // --- AI-signal routed trades: these execute on a real exchange, not our internal book. ---
+    // Requires an active paid subscription, and requires the exchange to actually be configured —
+    // no silent fallback to internal execution if it isn't. Also spot-only for now (no leverage,
+    // no gold/silver/stocks) since those aren't real Binance spot pairs.
+    if (viaAiSignal) {
+      const hasSubscription = user.aiSubscriptionActive && user.aiSubscriptionExpiresAt && new Date(user.aiSubscriptionExpiresAt) > new Date();
+      if (!hasSubscription) {
+        return res.status(403).json({ error: 'AI-routed trading requires an active AI subscription.', subscriptionRequired: true });
+      }
+      if (!AI_ROUTABLE_SYMBOLS.includes(symbol)) {
+        return res.status(400).json({ error: `${symbol} is not available for AI-routed (external exchange) trading yet.` });
+      }
+      if (!isExchangeConfigured()) {
+        return res.status(503).json({ error: 'AI-routed execution is not configured yet. This trade was not placed on our internal book, and it was not placed anywhere — contact admin.' });
+      }
+    }
+
     // Check balance — user needs enough USDT for the margin (amount / leverage)
     const margin = amt; // amount IS the margin they're putting up
-    const totalExposure = amt * lev; // actual position size
+    const effectiveLeverage = viaAiSignal ? 1 : lev; // AI-routed trades are spot — no leverage
+    const totalExposure = amt * effectiveLeverage; // actual position size
 
-    // Auto-halt new trades if this position would push the safety buffer below the configured minimum
+    // Auto-halt new trades if this position would push the safety buffer below the configured minimum.
+    // Only applies to internal-book trades — AI-routed trades don't touch our pool's exposure.
     const minBufferPercent = typeof cfg.min_buffer_percent === 'number' ? cfg.min_buffer_percent : null;
-    if (minBufferPercent !== null) {
+    if (!viaAiSignal && minBufferPercent !== null) {
       const [poolAgg, exposureAgg] = await Promise.all([
         db.collection('users').aggregate([{ $group: { _id: null, total: { $sum: '$balanceUsdt' } } }]).toArray(),
         db.collection('trades').aggregate([{ $match: { status: 'open' } }, { $group: { _id: null, total: { $sum: '$exposure' } } }]).toArray(),
@@ -80,12 +103,24 @@ export default async function handler(req, res) {
     if ((user.balanceUsdt || 0) < margin)
       return res.status(400).json({ error: `Insufficient balance. You have $${(user.balanceUsdt || 0).toFixed(2)} USDT, need $${margin.toFixed(2)} USDT.` });
 
-    // Get live price with spread applied
+    // Get live price (used for internal spread pricing, and as a sanity check for AI-routed trades)
     const prices = await getAllPrices(db);
     const marketPrice = prices[symbol]?.price;
     if (!marketPrice) return res.status(503).json({ error: 'Price unavailable for this asset. Please try again.' });
 
-    const entryPrice = applySpread(marketPrice, direction, SPREAD_PERCENT);
+    let entryPrice, executionVenue, exchangeOrderId = null;
+
+    if (viaAiSignal) {
+      // Real execution against the external exchange — SnipeXTrade is not the counterparty here.
+      const quantity = (amt / marketPrice).toFixed(6);
+      const order = await placeMarketOrder({ symbol, side: direction, quantity });
+      entryPrice = order.avgPrice || marketPrice;
+      executionVenue = 'external_exchange';
+      exchangeOrderId = order.orderId;
+    } else {
+      entryPrice = applySpread(marketPrice, direction, SPREAD_PERCENT);
+      executionVenue = 'internal_book';
+    }
 
     // Deduct margin from balance
     await db.collection('users').updateOne(
@@ -99,11 +134,14 @@ export default async function handler(req, res) {
       symbol,
       direction,
       amount: amt,        // margin put up
-      leverage: lev,
+      leverage: effectiveLeverage,
       exposure: totalExposure,  // total position size
       entryPrice,
       marketPriceAtEntry: marketPrice,
-      spreadPercent: SPREAD_PERCENT,
+      spreadPercent: viaAiSignal ? 0 : SPREAD_PERCENT,
+      executionVenue,
+      exchangeOrderId,
+      viaAiSignal: !!viaAiSignal,
       status: 'open',
       pnl: 0,
       openedAt: new Date(),
@@ -119,8 +157,9 @@ export default async function handler(req, res) {
       marketPrice,
       margin: amt,
       exposure: totalExposure,
-      leverage: lev,
-      message: `${direction.toUpperCase()} ${symbol} opened at $${entryPrice.toFixed(4)}`,
+      leverage: effectiveLeverage,
+      executionVenue,
+      message: `${direction.toUpperCase()} ${symbol} opened at $${entryPrice.toFixed(4)}${viaAiSignal ? ' on the live market' : ''}`,
     });
 
   } catch (e) {
