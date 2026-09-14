@@ -1,0 +1,8 @@
+{
+  "crons": [
+    {
+      "path": "/api/cron/overnight-fees",
+      "schedule": "0 0 * * *"
+    }
+  ]
+}

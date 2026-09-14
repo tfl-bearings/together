@@ -1,0 +1,162 @@
+import { connectToDatabase } from '../../lib/mongodb';
+import { requireAdmin } from '../../lib/middleware';
+import { ObjectId } from 'mongodb';
+
+export default async function handler(req, res) {
+  const session = await requireAdmin(req, res);
+  if (!session) return;
+
+  const { db } = await connectToDatabase();
+
+  if (req.method === 'GET') {
+    const { search = '', page = 1, limit = 20 } = req.query;
+    const query = search ? {
+      $or: [
+        { walletAddress: { $regex: search, $options: 'i' } },
+        { email: { $regex: search, $options: 'i' } },
+      ]
+    } : {};
+
+    const [users, total] = await Promise.all([
+      db.collection('users').find(query).sort({ createdAt: -1 }).skip((page-1)*limit).limit(parseInt(limit)).toArray(),
+      db.collection('users').countDocuments(query),
+    ]);
+
+    // Attach open trade count to each user
+    const walletsInPage = users.map(u => u.walletAddress);
+    const tradeCounts = await db.collection('trades').aggregate([
+      { $match: { walletAddress: { $in: walletsInPage }, status: 'open' } },
+      { $group: { _id: '$walletAddress', count: { $sum: 1 } } },
+    ]).toArray();
+    const tradeMap = Object.fromEntries(tradeCounts.map(t => [t._id, t.count]));
+
+    return res.status(200).json({
+      users: users.map(u => ({ ...u, openTrades: tradeMap[u.walletAddress] || 0 })),
+      total,
+    });
+  }
+
+  if (req.method === 'POST') {
+    const { action, walletAddress, amount, reason, depositId, withdrawalId, message } = req.body;
+    if (!action || !walletAddress) return res.status(400).json({ error: 'action and walletAddress required' });
+
+    const log = { adminEmail: session.email, action, walletAddress, reason: reason || '', timestamp: new Date() };
+
+    try {
+      switch (action) {
+        case 'freeze_account':
+          await db.collection('users').updateOne({ walletAddress }, { $set: { frozen: true, tradingFrozen: true, withdrawalFrozen: true, updatedAt: new Date() } });
+          break;
+
+        case 'unfreeze_account':
+          await db.collection('users').updateOne({ walletAddress }, { $set: { frozen: false, tradingFrozen: false, withdrawalFrozen: false, updatedAt: new Date() } });
+          break;
+
+        case 'freeze_trading':
+          await db.collection('users').updateOne({ walletAddress }, { $set: { tradingFrozen: true, updatedAt: new Date() } });
+          break;
+
+        case 'freeze_withdrawal':
+          await db.collection('users').updateOne({ walletAddress }, { $set: { withdrawalFrozen: true, updatedAt: new Date() } });
+          break;
+
+        case 'adjust_balance': {
+          const adj = parseFloat(amount);
+          if (isNaN(adj)) return res.status(400).json({ error: 'Invalid amount' });
+          await db.collection('users').updateOne({ walletAddress }, { $inc: { balanceUsdt: adj }, $set: { updatedAt: new Date() } });
+          log.amount = adj;
+          break;
+        }
+
+        case 'force_close_all_trades': {
+          const openTrades = await db.collection('trades').find({ walletAddress, status: 'open' }).toArray();
+          let totalReturn = 0;
+          for (const trade of openTrades) {
+            const pnl = 0; // close at entry price (neutral)
+            const returnAmt = trade.amount;
+            totalReturn += returnAmt;
+            await db.collection('trades').updateOne(
+              { _id: trade._id },
+              { $set: { status: 'closed', exitPrice: trade.entryPrice, pnl: 0, closedAt: new Date(), closeReason: 'admin_force_close', updatedAt: new Date() } }
+            );
+          }
+          await db.collection('users').updateOne({ walletAddress }, { $inc: { balanceUsdt: totalReturn }, $set: { updatedAt: new Date() } });
+          log.tradesCount = openTrades.length;
+          log.totalReturn = totalReturn;
+          break;
+        }
+
+        case 'approve_kyc':
+          await db.collection('users').updateOne({ walletAddress }, { $set: { kycStatus: 'approved', kycApprovedBy: session.email, kycApprovedAt: new Date(), updatedAt: new Date() } });
+          break;
+
+        case 'reject_kyc':
+          await db.collection('users').updateOne({ walletAddress }, { $set: { kycStatus: 'rejected', updatedAt: new Date() } });
+          break;
+
+        case 'send_notification':
+          await db.collection('notifications').insertOne({
+            walletAddress, message, sentBy: session.email,
+            read: false, createdAt: new Date(),
+          });
+          break;
+
+        case 'approve_deposit': {
+          if (!depositId) return res.status(400).json({ error: 'depositId required' });
+          const deposit = await db.collection('deposits').findOne({ _id: new ObjectId(depositId) });
+          if (!deposit) return res.status(404).json({ error: 'Deposit not found' });
+          if (deposit.status === 'approved') return res.status(400).json({ error: 'Already approved' });
+          await db.collection('deposits').updateOne(
+            { _id: new ObjectId(depositId) },
+            { $set: { status: 'approved', approvedBy: session.email, approvedAt: new Date(), updatedAt: new Date() } }
+          );
+          await db.collection('users').updateOne(
+            { walletAddress: deposit.walletAddress },
+            { $inc: { balanceUsdt: deposit.amountUsdt }, $set: { updatedAt: new Date() } }
+          );
+          log.depositId = depositId;
+          log.amount = deposit.amountUsdt;
+          break;
+        }
+
+        case 'complete_withdrawal': {
+          if (!withdrawalId) return res.status(400).json({ error: 'withdrawalId required' });
+          await db.collection('withdrawals').updateOne(
+            { _id: new ObjectId(withdrawalId) },
+            { $set: { status: 'completed', completedBy: session.email, completedAt: new Date(), updatedAt: new Date() } }
+          );
+          log.withdrawalId = withdrawalId;
+          break;
+        }
+
+        case 'reject_withdrawal': {
+          if (!withdrawalId) return res.status(400).json({ error: 'withdrawalId required' });
+          const withdrawal = await db.collection('withdrawals').findOne({ _id: new ObjectId(withdrawalId) });
+          if (!withdrawal) return res.status(404).json({ error: 'Withdrawal not found' });
+          // Refund the amount back to user
+          await db.collection('withdrawals').updateOne(
+            { _id: new ObjectId(withdrawalId) },
+            { $set: { status: 'rejected', rejectedBy: session.email, rejectedAt: new Date(), updatedAt: new Date() } }
+          );
+          await db.collection('users').updateOne(
+            { walletAddress: withdrawal.walletAddress },
+            { $inc: { balanceUsdt: withdrawal.totalDeducted }, $set: { updatedAt: new Date() } }
+          );
+          break;
+        }
+
+        default:
+          return res.status(400).json({ error: `Unknown action: ${action}` });
+      }
+
+      await db.collection('admin_logs').insertOne(log).catch(() => {});
+      return res.status(200).json({ success: true, action });
+
+    } catch (e) {
+      console.error('[admin/users]', e);
+      return res.status(500).json({ error: e.message });
+    }
+  }
+
+  return res.status(405).json({ error: 'Method not allowed' });
+}

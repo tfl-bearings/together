@@ -1,0 +1,79 @@
+import { useState, useEffect } from 'react';
+import Head from 'next/head';
+
+const SETTINGS = [
+  { key:'spread_percent', label:'Spread %', desc:'Buy/sell price difference. Default: 0.3', type:'number', default:0.3 },
+  { key:'max_leverage', label:'Max Leverage', desc:'Maximum leverage allowed. Default: 10', type:'number', default:10 },
+  { key:'overnight_fee_percent', label:'Overnight Fee %', desc:'Charged per night on open positions. Default: 0.05', type:'number', default:0.05 },
+  { key:'withdrawal_fee_usdt', label:'Withdrawal Fee (USDT)', desc:'Flat fee per withdrawal. Default: 1', type:'number', default:1 },
+  { key:'min_trade_usdt', label:'Min Trade (USDT)', desc:'Minimum trade size. Default: 10', type:'number', default:10 },
+  { key:'max_trade_usdt', label:'Max Trade (USDT)', desc:'Maximum trade size per order. Default: 50000', type:'number', default:50000 },
+  { key:'kyc_threshold_usdt', label:'KYC Threshold (USDT)', desc:'KYC required above this withdrawal amount. Default: 10000', type:'number', default:10000 },
+  { key:'maintenance_mode', label:'Maintenance Mode', desc:'Shuts down platform for all users', type:'bool', default:false },
+];
+
+export default function Settings() {
+  const [values, setValues] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState('');
+  const [msg, setMsg] = useState('');
+
+  useEffect(() => {
+    fetch('/api/settings').then(r => r.json()).then(d => { setValues(d); setLoading(false); }).catch(() => setLoading(false));
+  }, []);
+
+  const save = async (key, value) => {
+    setSaving(key);
+    const res = await fetch('/api/settings', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ key, value }) });
+    const d = await res.json();
+    setMsg(d.success ? `✓ ${key} updated` : `Error: ${d.error}`);
+    setSaving('');
+    setTimeout(() => setMsg(''), 3000);
+  };
+
+  return (
+    <>
+      <Head><title>Settings | SnipeXTrade Admin</title></Head>
+      <div className="page-title">Platform Settings</div>
+
+      {msg && <div style={{ background: msg.startsWith('Error')?'rgba(255,80,80,0.06)':'rgba(0,255,170,0.06)', border:`1px solid ${msg.startsWith('Error')?'rgba(255,80,80,0.2)':'rgba(0,255,170,0.2)'}`, borderRadius:8, padding:'.65rem 1rem', marginBottom:'1rem', fontSize:'.82rem', color: msg.startsWith('Error')?'#ff5050':'#00ffaa' }}>{msg}</div>}
+
+      <div style={{ display:'flex', flexDirection:'column', gap:'.75rem', maxWidth:640 }}>
+        {SETTINGS.map(s => {
+          const currentVal = values[s.key] !== undefined ? values[s.key] : s.default;
+          return (
+            <div className="card" key={s.key} style={{ display:'flex', alignItems:'center', justifyContent:'space-between', gap:'1rem', flexWrap:'wrap' }}>
+              <div style={{ flex:1 }}>
+                <div style={{ fontWeight:600, fontSize:'.9rem', marginBottom:'.2rem' }}>{s.label}</div>
+                <div style={{ fontSize:'.75rem', color:'rgba(255,255,255,0.4)' }}>{s.desc}</div>
+                <div style={{ fontSize:'.72rem', color:'rgba(255,255,255,0.25)', marginTop:'.2rem' }}>Current: <strong style={{ color:'rgba(255,255,255,0.5)' }}>{String(currentVal)}</strong></div>
+              </div>
+              {s.type === 'bool' ? (
+                <div style={{ display:'flex', alignItems:'center', gap:'.75rem' }}>
+                  <span style={{ fontSize:'.82rem', color: currentVal ? '#ff5050' : '#00ffaa' }}>{currentVal ? 'ON' : 'OFF'}</span>
+                  <button
+                    className={`btn ${currentVal ? 'btn-success' : 'btn-danger'}`}
+                    onClick={() => save(s.key, !currentVal)}
+                    disabled={saving === s.key}>
+                    {saving === s.key ? '...' : currentVal ? 'Turn OFF' : 'Turn ON'}
+                  </button>
+                </div>
+              ) : (
+                <div style={{ display:'flex', gap:'.5rem', alignItems:'center' }}>
+                  <input className="input" type="number" defaultValue={currentVal} style={{ width:120 }}
+                    onKeyDown={e => { if (e.key === 'Enter') save(s.key, parseFloat(e.target.value)); }}
+                    id={`setting-${s.key}`} />
+                  <button className="btn btn-primary"
+                    onClick={() => { const el = document.getElementById(`setting-${s.key}`); save(s.key, parseFloat(el.value)); }}
+                    disabled={saving === s.key}>
+                    {saving === s.key ? '...' : 'Save'}
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
