@@ -3,16 +3,44 @@ import Head from 'next/head';
 
 export default function Overview() {
   const [data, setData] = useState(null);
+  const [settings, setSettings] = useState({});
   const [loading, setLoading] = useState(true);
   const [actionMsg, setActionMsg] = useState('');
+  const [busy, setBusy] = useState('');
+  const [freezeInput, setFreezeInput] = useState('');
 
   const fetchData = async () => {
-    const res = await fetch('/api/overview');
-    if (res.ok) setData(await res.json());
+    const [d, s] = await Promise.all([
+      fetch('/api/overview').then(r => r.ok ? r.json() : null),
+      fetch('/api/settings').then(r => r.ok ? r.json() : {}),
+    ]);
+    if (d) setData(d);
+    setSettings(s || {});
     setLoading(false);
   };
 
   useEffect(() => { fetchData(); const i = setInterval(fetchData, 30000); return () => clearInterval(i); }, []);
+
+  const toggleSetting = async (key, value) => {
+    setBusy(key);
+    const res = await fetch('/api/settings', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ key, value }) });
+    const d = await res.json();
+    setActionMsg(d.success ? `✓ ${key.replace(/_/g,' ')} updated` : `Error: ${d.error}`);
+    await fetchData();
+    setBusy('');
+    setTimeout(() => setActionMsg(''), 3000);
+  };
+
+  const quickFreeze = async (freeze) => {
+    if (!freezeInput.trim()) return;
+    setBusy('freeze');
+    const res = await fetch('/api/users', { method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ action: freeze ? 'freeze_account' : 'unfreeze_account', walletAddress: freezeInput.trim() }) });
+    const d = await res.json();
+    setActionMsg(d.success ? `✓ Account ${freeze ? 'frozen' : 'unfrozen'}` : `Error: ${d.error}`);
+    setBusy('');
+    setTimeout(() => setActionMsg(''), 4000);
+  };
 
   const approveDeposit = async (depositId, walletAddress) => {
     const res = await fetch('/api/users', { method:'POST', headers:{'Content-Type':'application/json'},
@@ -55,6 +83,30 @@ export default function Overview() {
           {actionMsg}
         </div>
       )}
+
+      {/* Quick Controls — the most-used actions, one click, no page navigation */}
+      <div className="card" style={{ marginBottom:'1.5rem', border:'1px solid rgba(0,212,255,0.2)' }}>
+        <div style={{ fontWeight:700, marginBottom:'1rem', display:'flex', alignItems:'center', gap:'.5rem' }}>
+          🎛️ Quick Controls
+        </div>
+        <div style={{ display:'flex', gap:'.75rem', flexWrap:'wrap', marginBottom:'1rem' }}>
+          <button className={`btn ${settings.trading_halted ? 'btn-success' : 'btn-danger'}`} disabled={busy==='trading_halted'}
+            onClick={() => toggleSetting('trading_halted', !settings.trading_halted)}>
+            {settings.trading_halted ? '▶ Resume New Trades' : '⏸ Halt New Trades'}
+          </button>
+          <button className={`btn ${settings.maintenance_mode ? 'btn-success' : 'btn-danger'}`} disabled={busy==='maintenance_mode'}
+            onClick={() => toggleSetting('maintenance_mode', !settings.maintenance_mode)}>
+            {settings.maintenance_mode ? '▶ Exit Maintenance' : '🔒 Full Maintenance Mode'}
+          </button>
+          <a href="/risk-controls" className="btn" style={{ background:'rgba(255,255,255,0.05)' }}>🚨 Per-Asset Halt / Emergency Close-All →</a>
+        </div>
+        <div style={{ display:'flex', gap:'.5rem', alignItems:'center', paddingTop:'.75rem', borderTop:'1px solid rgba(255,255,255,0.06)' }}>
+          <input className="input" placeholder="Wallet address to freeze/unfreeze"
+            value={freezeInput} onChange={e => setFreezeInput(e.target.value)} style={{ flex:1, minWidth:200 }} />
+          <button className="btn btn-danger btn-sm" disabled={busy==='freeze' || !freezeInput.trim()} onClick={() => quickFreeze(true)}>Freeze</button>
+          <button className="btn btn-success btn-sm" disabled={busy==='freeze' || !freezeInput.trim()} onClick={() => quickFreeze(false)}>Unfreeze</button>
+        </div>
+      </div>
 
       {/* Main stats */}
       <div className="grid-4">
