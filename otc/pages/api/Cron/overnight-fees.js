@@ -1,4 +1,4 @@
-import { connectToDatabase } from '../../lib/mongodb';
+import { connectToDatabase } from '../../../lib/mongodb';
 
 // This route is called by Vercel Cron at midnight UTC every day
 // vercel.json: { "crons": [{ "path": "/api/cron/overnight-fees", "schedule": "0 0 * * *" }] }
