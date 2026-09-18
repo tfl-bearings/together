@@ -83,7 +83,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
       <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:'1.5rem', flexWrap:'wrap', gap:'1rem' }}>
         <div>
           <div className="page-title">Trade</div>
-          <div style={{ color:'rgba(255,255,255,0.4)', fontSize:'.82rem', marginTop:'.2rem' }}>OTC market — trade crypto, metals & stocks with USDT</div>
+          <div style={{ color:'rgba(255,255,255,0.4)', fontSize:'.82rem', marginTop:'.2rem' }}>Trade crypto, metals & stocks with USDT</div>
         </div>
         <div style={{ display:'flex', alignItems:'center', gap:'.75rem' }}>
           {walletConnected && (
@@ -261,7 +261,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
             </button>
 
             <div style={{ marginTop:'.75rem', fontSize:'.72rem', color:'rgba(255,255,255,0.25)', textAlign:'center', lineHeight:'1.5' }}>
-              Spread: 0.3% | OTC market — prices sourced from live feeds
+              Spread: 0.3% | Prices sourced from live feeds
             </div>
           </div>
         </div>

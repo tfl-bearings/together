@@ -14,7 +14,7 @@ export default function Landing() {
   return (
     <>
       <Head>
-        <title>SnipeXTrade — OTC Trading Platform</title>
+        <title>SnipeXTrade — Trade Crypto, Metals & Stocks with USDT</title>
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
       </Head>
@@ -46,14 +46,14 @@ export default function Landing() {
         <div style={{ position:'absolute', top:'20%', left:'50%', transform:'translateX(-50%)', width:600, height:600, background:'radial-gradient(circle, rgba(0,212,255,0.06) 0%, transparent 70%)', pointerEvents:'none' }} />
         <div style={{ maxWidth:750, position:'relative' }}>
           <div style={{ display:'inline-block', background:'rgba(0,255,170,0.08)', border:'1px solid rgba(0,255,170,0.2)', borderRadius:20, padding:'.35rem 1rem', fontSize:'.8rem', fontWeight:600, color:'#00ffaa', marginBottom:'1.5rem', letterSpacing:'.5px' }}>
-            ⚡ OTC TRADING PLATFORM
+            ⚡ INSTANT EXECUTION, NO SLIPPAGE
           </div>
           <h1 style={{ fontSize:'clamp(2.5rem, 6vw, 4rem)', fontWeight:800, letterSpacing:'-1px', lineHeight:1.1, marginBottom:'1.25rem' }}>
             Trade Crypto, Metals<br />& Stocks with{' '}
             <span style={{ background:'linear-gradient(135deg,#00d4ff,#00ffaa)', WebkitBackgroundClip:'text', WebkitTextFillColor:'transparent' }}>USDT</span>
           </h1>
           <p style={{ fontSize:'1.1rem', color:'rgba(255,255,255,0.55)', lineHeight:1.7, maxWidth:550, margin:'0 auto 2.5rem' }}>
-            Professional OTC market with live prices, up to 10x leverage, and instant execution. No volatility surprises — trade in stable USDT.
+            Live prices, up to 10x leverage, and instant execution. No volatility surprises — trade in stable USDT.
           </p>
           <div style={{ display:'flex', gap:'1rem', justifyContent:'center', flexWrap:'wrap' }}>
             <Link href="/trade" className="btn btn-primary" style={{ fontSize:'1rem', padding:'.8rem 2rem' }}>Start Trading →</Link>
