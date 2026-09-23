@@ -52,6 +52,23 @@ export default async function handler(req, res) {
           await db.collection('users').updateOne({ walletAddress }, { $set: { frozen: false, tradingFrozen: false, withdrawalFrozen: false, updatedAt: new Date() } });
           break;
 
+        case 'ban_user':
+          // Distinct from freeze — freeze is a temporary hold (e.g. suspicious activity pending review),
+          // ban is a permanent consequence for a confirmed ToS violation. Blocks trading and withdrawal,
+          // same as freeze mechanically, but tracked/labeled separately so the two aren't confused later.
+          await db.collection('users').updateOne(
+            { walletAddress },
+            { $set: { banned: true, bannedAt: new Date(), bannedReason: reason || '', tradingFrozen: true, withdrawalFrozen: true, updatedAt: new Date() } }
+          );
+          break;
+
+        case 'unban_user':
+          await db.collection('users').updateOne(
+            { walletAddress },
+            { $set: { banned: false, tradingFrozen: false, withdrawalFrozen: false, updatedAt: new Date() } }
+          );
+          break;
+
         case 'freeze_trading':
           await db.collection('users').updateOne({ walletAddress }, { $set: { tradingFrozen: true, updatedAt: new Date() } });
           break;

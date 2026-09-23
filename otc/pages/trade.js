@@ -16,6 +16,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const [assetModalOpen, setAssetModalOpen] = useState(false);
 
   const fetchPrices = useCallback(async () => {
     setRefreshing(true);
@@ -54,6 +55,8 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
     category === 'All' || a.category === category.toLowerCase()
   );
 
+  const fmtPrice = (p) => p < 0.01 ? p.toFixed(6) : p < 1 ? p.toFixed(4) : p.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
   const openTrade = async () => {
     if (!walletConnected) { onConnect(); return; }
     if (!amount || parseFloat(amount) <= 0) { setError('Enter an amount'); return; }
@@ -66,7 +69,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
       });
       const data = await res.json();
       if (data.success) {
-        setSuccess(`${direction.toUpperCase()} ${selected} opened at $${data.entryPrice?.toFixed(4)} ✓`);
+        setSuccess(`${direction.toUpperCase()} ${selected} opened at $${data.entryPrice?.toFixed(4)} \u2713`);
         setAmount('');
         fetchBalance();
         setTimeout(() => setSuccess(''), 5000);
@@ -83,120 +86,88 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
       <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:'1.5rem', flexWrap:'wrap', gap:'1rem' }}>
         <div>
           <div className="page-title">Trade</div>
-          <div style={{ color:'rgba(255,255,255,0.4)', fontSize:'.82rem', marginTop:'.2rem' }}>Trade crypto, metals & stocks with USDT</div>
+          <div style={{ color:'var(--text2)', fontSize:'.82rem', marginTop:'.2rem' }}>Trade crypto, metals & stocks with USDT</div>
         </div>
         <div style={{ display:'flex', alignItems:'center', gap:'.75rem' }}>
           {walletConnected && (
-            <div style={{ background:'rgba(0,255,170,0.06)', border:'1px solid rgba(0,255,170,0.15)', borderRadius:8, padding:'.4rem .85rem', fontSize:'.82rem' }}>
-              Balance: <strong style={{ color:'#00ffaa' }}>${balance.toFixed(2)} USDT</strong>
+            <div style={{ background:'var(--accent-bg)', border:'1px solid var(--border)', borderRadius:8, padding:'.4rem .85rem', fontSize:'.82rem' }}>
+              Balance: <strong className="mono" style={{ color:'var(--accent)' }}>${balance.toFixed(2)} USDT</strong>
             </div>
           )}
           <button className="btn btn-secondary" onClick={fetchPrices} style={{ fontSize:'.78rem', padding:'.4rem .8rem' }}>
-            {refreshing ? '⟳' : '↻'} Refresh
+            {refreshing ? '\u27F3' : '\u21BB'} Refresh
           </button>
         </div>
       </div>
 
       <div style={{ display:'grid', gridTemplateColumns:'1fr 360px', gap:'1.5rem', alignItems:'start' }}>
 
-        {/* Asset list */}
+        {/* Chart placeholder + selected-asset panel */}
         <div>
-          {/* Category filter */}
-          <div style={{ display:'flex', gap:'.5rem', marginBottom:'1rem', flexWrap:'wrap' }}>
-            {CATEGORIES.map(c => (
-              <button key={c} onClick={() => setCategory(c)}
-                style={{ padding:'.35rem .85rem', borderRadius:20, border:'1px solid', fontSize:'.78rem', fontWeight:600, cursor:'pointer', fontFamily:'inherit',
-                  background: category===c ? 'rgba(0,255,170,0.12)' : 'transparent',
-                  borderColor: category===c ? 'rgba(0,255,170,0.4)' : 'rgba(255,255,255,0.1)',
-                  color: category===c ? '#00ffaa' : 'rgba(255,255,255,0.5)' }}>
-                {c}
-              </button>
-            ))}
-          </div>
-
           <div className="card" style={{ padding:0, overflow:'hidden' }}>
-            <table style={{ width:'100%', borderCollapse:'collapse', fontSize:'.84rem' }}>
-              <thead>
-                <tr>
-                  <th>Asset</th>
-                  <th>Price</th>
-                  <th>24h Change</th>
-                  <th>Spread</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.length === 0 ? (
-                  <tr><td colSpan={5}><div className="empty-state">Loading prices...</div></td></tr>
-                ) : filtered.map(([symbol, a]) => (
-                  <tr key={symbol} onClick={() => setSelected(symbol)} style={{ cursor:'pointer', background: selected===symbol ? 'rgba(0,255,170,0.04)' : '' }}>
-                    <td>
-                      <div style={{ display:'flex', alignItems:'center', gap:'.6rem' }}>
-                        <span style={{ fontSize:'1.2rem' }}>{a.icon}</span>
-                        <div>
-                          <div style={{ fontWeight:600 }}>{a.symbol}</div>
-                          <div style={{ fontSize:'.72rem', color:'rgba(255,255,255,0.35)' }}>{a.name}</div>
-                        </div>
-                      </div>
-                    </td>
-                    <td style={{ fontFamily:'monospace', fontWeight:600 }}>
-                      ${a.price < 0.01 ? a.price.toFixed(6) : a.price < 1 ? a.price.toFixed(4) : a.price.toLocaleString('en-US', { minimumFractionDigits:2, maximumFractionDigits:2 })}
-                    </td>
-                    <td>
-                      <span style={{ color: (a.change24h||0) >= 0 ? '#00ffaa' : '#ff5050', fontWeight:600 }}>
-                        {(a.change24h||0) >= 0 ? '+' : ''}{(a.change24h||0).toFixed(2)}%
-                      </span>
-                    </td>
-                    <td style={{ color:'rgba(255,255,255,0.35)', fontSize:'.78rem' }}>0.3%</td>
-                    <td>
-                      {selected === symbol && <span style={{ color:'#00ffaa', fontSize:'.75rem' }}>● Selected</span>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+
+            {/* Asset selector trigger (opens modal) */}
+            <div style={{ padding:'1rem 1.25rem', borderBottom:'1px solid var(--border)', display:'flex', alignItems:'center', justifyContent:'space-between', flexWrap:'wrap', gap:'.75rem' }}>
+              <button onClick={() => setAssetModalOpen(true)} style={{
+                display:'flex', alignItems:'center', gap:'.65rem', background:'var(--surface)', border:'1px solid var(--border-strong)',
+                borderRadius:10, padding:'.5rem .9rem .5rem .5rem', cursor:'pointer', fontFamily:'inherit' }}>
+                <span style={{ fontSize:'1.3rem', width:32, height:32, display:'flex', alignItems:'center', justifyContent:'center', background:'var(--accent-bg)', borderRadius:'50%' }}>
+                  {asset?.icon || '\u26A1'}
+                </span>
+                <span style={{ textAlign:'left' }}>
+                  <div style={{ fontWeight:700, fontSize:'.9rem', color:'var(--text)' }}>{asset?.name || selected}</div>
+                  <div style={{ fontSize:'.7rem', color:'var(--text2)' }}>{selected} / USDT</div>
+                </span>
+                <span style={{ color:'var(--text2)', marginLeft:'.2rem' }}>\u25BE</span>
+              </button>
+              <div style={{ display:'flex', alignItems:'baseline', gap:'.6rem' }}>
+                <div className="mono" style={{ fontSize:'1.35rem', fontWeight:700, color:'var(--text)' }}>
+                  ${price < 1 ? price.toFixed(4) : price.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})}
+                </div>
+                <div className="mono" style={{ fontSize:'.85rem', fontWeight:600, padding:'.2rem .5rem', borderRadius:6,
+                  color: (asset?.change24h||0) >= 0 ? 'var(--accent)' : 'var(--danger)',
+                  background: (asset?.change24h||0) >= 0 ? 'var(--accent-bg)' : 'var(--danger-bg)' }}>
+                  {(asset?.change24h||0) >= 0 ? '+' : ''}{(asset?.change24h||0).toFixed(2)}%
+                </div>
+              </div>
+            </div>
+
+            {/* Chart area \u2014 placeholder until a real charting library is wired in */}
+            <div style={{
+              height: 360, position:'relative', overflow:'hidden',
+              background: 'radial-gradient(ellipse 500px 260px at 50% 0%, var(--accent-bg) 0%, transparent 72%), var(--bg)'
+            }}>
+              <div style={{ position:'absolute', inset:0, display:'flex', alignItems:'center', justifyContent:'center', flexDirection:'column', gap:'.5rem' }}>
+                <div style={{ color:'var(--text3)', fontSize:'.85rem' }}>Live chart coming soon</div>
+                <div style={{ color:'var(--text3)', fontSize:'.72rem' }}>This panel is reserved for a real-time candlestick chart</div>
+              </div>
+            </div>
           </div>
         </div>
 
         {/* Trade panel */}
         <div style={{ position:'sticky', top:'80px' }}>
           <div className="card">
-            {/* Asset header */}
-            <div style={{ display:'flex', alignItems:'center', gap:'.75rem', marginBottom:'1.25rem', paddingBottom:'1rem', borderBottom:'1px solid rgba(255,255,255,0.06)' }}>
-              <span style={{ fontSize:'1.8rem' }}>{asset?.icon || '📈'}</span>
-              <div>
-                <div style={{ fontWeight:700, fontSize:'1rem' }}>{asset?.name || selected}</div>
-                <div style={{ fontFamily:'monospace', fontSize:'1.1rem', fontWeight:700, color:'#00ffaa' }}>
-                  ${price < 1 ? price.toFixed(4) : price.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})}
-                </div>
-              </div>
-              <div style={{ marginLeft:'auto', textAlign:'right' }}>
-                <div style={{ fontSize:'.72rem', color:'rgba(255,255,255,0.35)' }}>24h</div>
-                <div style={{ fontWeight:600, color: (asset?.change24h||0) >= 0 ? '#00ffaa' : '#ff5050' }}>
-                  {(asset?.change24h||0) >= 0 ? '+' : ''}{(asset?.change24h||0).toFixed(2)}%
-                </div>
-              </div>
-            </div>
-
             {/* Buy / Sell toggle */}
             <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:'.5rem', marginBottom:'1.25rem' }}>
               <button className={`btn ${direction==='buy' ? 'btn-buy' : 'btn-secondary'} btn-full`} onClick={() => setDirection('buy')}>
-                ▲ BUY
+                \u25B2 BUY
               </button>
               <button className={`btn ${direction==='sell' ? 'btn-sell' : 'btn-secondary'} btn-full`} onClick={() => setDirection('sell')}>
-                ▼ SELL
+                \u25BC SELL
               </button>
             </div>
 
             {/* Amount */}
             <div style={{ marginBottom:'1rem' }}>
               <div className="input-label">Amount (USDT)</div>
-              <input className="input" type="number" placeholder="Min $10" value={amount} onChange={e => setAmount(e.target.value)} min="10" />
+              <input className="input mono" type="number" placeholder="Min $10" value={amount} onChange={e => setAmount(e.target.value)} min="10" />
               {walletConnected && (
                 <div style={{ display:'flex', gap:'.4rem', marginTop:'.4rem' }}>
                   {[25, 50, 75, 100].map(pct => (
                     <button key={pct} onClick={() => setAmount(((balance * pct) / 100).toFixed(2))}
-                      style={{ flex:1, padding:'.2rem', background:'rgba(255,255,255,0.04)', border:'1px solid rgba(255,255,255,0.08)', borderRadius:6, color:'rgba(255,255,255,0.5)', fontSize:'.7rem', cursor:'pointer', fontFamily:'inherit' }}>
+                      className="mono"
+                      style={{ flex:1, padding:'.2rem', background:'var(--surface)', border:'1px solid var(--border)', borderRadius:6, color:'var(--text2)', fontSize:'.7rem', cursor:'pointer', fontFamily:'inherit' }}>
                       {pct}%
                     </button>
                   ))}
@@ -210,10 +181,11 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
               <div style={{ display:'grid', gridTemplateColumns:'repeat(4,1fr)', gap:'.4rem' }}>
                 {LEVERAGES.map(l => (
                   <button key={l} onClick={() => setLeverage(l)}
+                    className="mono"
                     style={{ padding:'.4rem', borderRadius:8, border:'1px solid', cursor:'pointer', fontFamily:'inherit', fontWeight:700, fontSize:'.82rem',
-                      background: leverage===l ? 'rgba(0,212,255,0.1)' : 'rgba(255,255,255,0.03)',
-                      borderColor: leverage===l ? 'rgba(0,212,255,0.4)' : 'rgba(255,255,255,0.08)',
-                      color: leverage===l ? '#00d4ff' : 'rgba(255,255,255,0.5)' }}>
+                      background: leverage===l ? 'var(--accent-bg)' : 'var(--surface)',
+                      borderColor: leverage===l ? 'var(--border-strong)' : 'var(--border)',
+                      color: leverage===l ? 'var(--accent)' : 'var(--text2)' }}>
                     {l}x
                   </button>
                 ))}
@@ -222,50 +194,98 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
 
             {/* Trade summary */}
             {amount && parseFloat(amount) > 0 && (
-              <div style={{ background:'rgba(255,255,255,0.02)', border:'1px solid rgba(255,255,255,0.06)', borderRadius:8, padding:'.85rem', marginBottom:'1rem', fontSize:'.8rem' }}>
+              <div style={{ background:'var(--surface)', border:'1px solid var(--border)', borderRadius:8, padding:'.85rem', marginBottom:'1rem', fontSize:'.8rem' }}>
                 <div style={{ display:'flex', justifyContent:'space-between', marginBottom:'.4rem' }}>
                   <span className="muted">Entry price</span>
-                  <span style={{ fontFamily:'monospace' }}>${displayPrice < 1 ? displayPrice.toFixed(4) : displayPrice.toFixed(2)}</span>
+                  <span className="mono">${displayPrice < 1 ? displayPrice.toFixed(4) : displayPrice.toFixed(2)}</span>
                 </div>
                 <div style={{ display:'flex', justifyContent:'space-between', marginBottom:'.4rem' }}>
                   <span className="muted">Margin</span>
-                  <span>${parseFloat(amount).toFixed(2)} USDT</span>
+                  <span className="mono">${parseFloat(amount).toFixed(2)} USDT</span>
                 </div>
                 <div style={{ display:'flex', justifyContent:'space-between', marginBottom:'.4rem' }}>
                   <span className="muted">Exposure</span>
-                  <span>${exposure.toFixed(2)} USDT</span>
+                  <span className="mono">${exposure.toFixed(2)} USDT</span>
                 </div>
-                <div style={{ display:'flex', justifyContent:'space-between', paddingTop:'.4rem', borderTop:'1px solid rgba(255,255,255,0.06)' }}>
+                <div style={{ display:'flex', justifyContent:'space-between', paddingTop:'.4rem', borderTop:'1px solid var(--border)' }}>
                   <span className="muted">Est. P&L per 1%</span>
-                  <span style={{ color:'#00ffaa' }}>+${estimatedPnl1Pct.toFixed(2)}</span>
+                  <span className="mono" style={{ color:'var(--accent)' }}>+${estimatedPnl1Pct.toFixed(2)}</span>
                 </div>
               </div>
             )}
 
             {error && (
-              <div style={{ background:'rgba(255,80,80,0.06)', border:'1px solid rgba(255,80,80,0.2)', borderRadius:8, padding:'.65rem .9rem', marginBottom:'.85rem', fontSize:'.8rem', color:'#ff5050' }}>
-                ⚠ {error}
+              <div style={{ background:'var(--danger-bg)', border:'1px solid var(--border-strong)', borderRadius:8, padding:'.65rem .9rem', marginBottom:'.85rem', fontSize:'.8rem', color:'var(--danger)' }}>
+                \u26A0 {error}
               </div>
             )}
             {success && (
-              <div style={{ background:'rgba(0,255,170,0.06)', border:'1px solid rgba(0,255,170,0.2)', borderRadius:8, padding:'.65rem .9rem', marginBottom:'.85rem', fontSize:'.8rem', color:'#00ffaa' }}>
-                ✓ {success}
+              <div style={{ background:'var(--accent-bg)', border:'1px solid var(--border-strong)', borderRadius:8, padding:'.65rem .9rem', marginBottom:'.85rem', fontSize:'.8rem', color:'var(--accent)' }}>
+                \u2713 {success}
               </div>
             )}
 
             <button className={`btn ${direction==='buy' ? 'btn-buy' : 'btn-sell'} btn-full`}
               onClick={openTrade} disabled={loading}>
               {loading ? <><span className="spinner" style={{width:14,height:14}} /> Opening...</>
-                : walletConnected ? `${direction === 'buy' ? '▲ BUY' : '▼ SELL'} ${selected}`
+                : walletConnected ? `${direction === 'buy' ? '\u25B2 BUY' : '\u25BC SELL'} ${selected}`
                 : 'Connect Wallet to Trade'}
             </button>
 
-            <div style={{ marginTop:'.75rem', fontSize:'.72rem', color:'rgba(255,255,255,0.25)', textAlign:'center', lineHeight:'1.5' }}>
+            <div style={{ marginTop:'.75rem', fontSize:'.72rem', color:'var(--text3)', textAlign:'center', lineHeight:'1.5' }}>
               Spread: 0.3% | Prices sourced from live feeds
             </div>
           </div>
         </div>
       </div>
+
+      {/* Asset selector modal */}
+      {assetModalOpen && (
+        <div className="modal-overlay" onClick={() => setAssetModalOpen(false)}>
+          <div className="modal" style={{ maxWidth: 560 }} onClick={e => e.stopPropagation()}>
+            <div className="modal-hd" style={{ display:'flex', alignItems:'center', justifyContent:'space-between' }}>
+              <div>
+                <div className="modal-title">Select asset</div>
+                <div className="modal-sub">Crypto, metals and stocks \u2014 settled in USDT</div>
+              </div>
+              <button onClick={() => setAssetModalOpen(false)} style={{ background:'transparent', border:'none', color:'var(--text2)', fontSize:'1.2rem', cursor:'pointer', padding:'.25rem .5rem' }}>\u2715</button>
+            </div>
+
+            <div style={{ padding:'.85rem 1.5rem 0', display:'flex', gap:'.4rem', flexWrap:'wrap' }}>
+              {CATEGORIES.map(c => (
+                <button key={c} onClick={() => setCategory(c)}
+                  style={{ padding:'.35rem .85rem', borderRadius:20, border:'1px solid', fontSize:'.78rem', fontWeight:600, cursor:'pointer', fontFamily:'inherit',
+                    background: category===c ? 'var(--accent-bg)' : 'var(--surface)',
+                    borderColor: category===c ? 'var(--border-strong)' : 'var(--border)',
+                    color: category===c ? 'var(--accent)' : 'var(--text2)' }}>
+                  {c}
+                </button>
+              ))}
+            </div>
+
+            <div className="modal-body" style={{ paddingTop:'1rem', maxHeight: 400, overflowY:'auto' }}>
+              {filtered.length === 0 ? (
+                <div className="empty-state">Loading prices...</div>
+              ) : filtered.map(([symbol, a]) => (
+                <div key={symbol} onClick={() => { setSelected(symbol); setAssetModalOpen(false); }}
+                  style={{ display:'flex', alignItems:'center', padding:'.6rem .5rem', borderRadius:8, cursor:'pointer',
+                    background: selected===symbol ? 'var(--accent-bg)' : 'transparent' }}>
+                  <span style={{ fontSize:'1.2rem', width:32, textAlign:'center' }}>{a.icon}</span>
+                  <div style={{ flex:1, marginLeft:'.5rem' }}>
+                    <div style={{ fontWeight:600, fontSize:'.85rem' }}>{a.symbol}</div>
+                    <div style={{ fontSize:'.72rem', color:'var(--text3)' }}>{a.name}</div>
+                  </div>
+                  <div className="mono" style={{ fontSize:'.82rem', fontWeight:600, width:110, textAlign:'right' }}>${fmtPrice(a.price)}</div>
+                  <div className="mono" style={{ fontSize:'.78rem', fontWeight:600, width:80, textAlign:'right', color: (a.change24h||0) >= 0 ? 'var(--accent)' : 'var(--danger)' }}>
+                    {(a.change24h||0) >= 0 ? '+' : ''}{(a.change24h||0).toFixed(2)}%
+                  </div>
+                  <div className="mono" style={{ fontSize:'.72rem', color:'var(--text3)', width:60, textAlign:'right' }}>0.3%</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

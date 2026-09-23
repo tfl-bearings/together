@@ -56,6 +56,7 @@ export default async function handler(req, res) {
     const user = await db.collection('users').findOne({ walletAddress });
     if (!user) return res.status(404).json({ error: 'User not found. Please connect your wallet first.' });
     if (user.frozen) return res.status(403).json({ error: 'Your account has been frozen. Please contact support.' });
+    if (user.banned) return res.status(403).json({ error: 'Your account has been banned for a Terms of Service violation. Contact support if you believe this is a mistake.' });
     if (user.tradingFrozen) return res.status(403).json({ error: 'Trading is currently restricted on your account. Please contact support.' });
 
     // --- AI-signal routed trades: these execute on a real exchange, not our internal book. ---

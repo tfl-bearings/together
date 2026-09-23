@@ -72,11 +72,24 @@ export default function App({ Component, pageProps }) {
   const [connecting, setConnecting] = useState(false);
   const [maintenance, setMaintenance] = useState(false);
   const [maintenanceMsg, setMaintenanceMsg] = useState('');
+  const [theme, setTheme] = useState('dark');
 
   useEffect(() => {
     const saved = localStorage.getItem('walletAddress');
     if (saved) { setWalletAddress(saved); setWalletConnected(true); }
   }, []);
+
+  useEffect(() => {
+    const savedTheme = localStorage.getItem('theme');
+    if (savedTheme === 'light' || savedTheme === 'dark') setTheme(savedTheme);
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem('theme', theme);
+  }, [theme]);
+
+  const toggleTheme = () => setTheme(t => t === 'dark' ? 'light' : 'dark');
 
   useEffect(() => {
     fetch('/api/maintenance-status').then(r => r.json()).then(d => {
@@ -143,39 +156,58 @@ export default function App({ Component, pageProps }) {
     <>
       <Head>
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+        <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
       </Head>
       <CursorCanvas />
 
       <style>{`
         *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-        html, body { height: 100%; background: #060810; color: #fff; font-family: 'Space Grotesk', sans-serif; }
+
+        /* Theme tokens — one tinted ramp per mode. Dark: tinted navy. Light: warm paper, not stark white. */
+        :root {
+          --bg: #0A0D14; --surface: #10141D; --surface2: #191F2B;
+          --border: #242C3B; --border-strong: #333C4F;
+          --text: #EDF0F6; --text2: #8A93A6; --text3: #545D70;
+          --accent: #00C2A8; --accent-bg: #122A28; --on-accent: #052B25;
+          --danger: #FF5470; --danger-bg: #3A1420;
+          --font-mono: 'IBM Plex Mono', monospace;
+        }
+        [data-theme="light"] {
+          --bg: #F7F4EE; --surface: #F1EBDC; --surface2: #FFFFFF;
+          --border: #E3DBC5; --border-strong: #D2C7AC;
+          --text: #241F16; --text2: #726B5B; --text3: #968E7A;
+          --accent: #00947D; --accent-bg: #E1F2EE; --on-accent: #FFFFFF;
+          --danger: #D93A56; --danger-bg: #FBE6EA;
+        }
+
+        html, body { height: 100%; background: var(--bg); color: var(--text); font-family: 'Space Grotesk', sans-serif; transition: background .15s ease, color .15s ease; }
         a { color: inherit; text-decoration: none; }
 
         /* Navbar */
-        .navbar { position: fixed; top: 0; left: 0; right: 0; height: 56px; background: rgba(6,8,16,0.95); backdrop-filter: blur(12px); border-bottom: 1px solid rgba(255,255,255,0.06); display: flex; align-items: center; justify-content: space-between; padding: 0 1.5rem; z-index: 100; }
+        .navbar { position: fixed; top: 0; left: 0; right: 0; height: 56px; background: var(--surface); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; padding: 0 1.5rem; z-index: 100; }
         .nav-logo { font-weight: 800; font-size: 1rem; letter-spacing: -0.5px; }
-        .nav-logo .x { color: #00d4ff; }
-        .nav-logo .trade { color: #00ffaa; }
-        .connect-btn { background: linear-gradient(135deg, #00d4ff, #00ffaa); color: #000; font-weight: 700; font-size: .8rem; padding: .4rem 1rem; border: none; border-radius: 8px; cursor: pointer; font-family: inherit; }
-        .wallet-badge { background: rgba(0,255,170,0.08); border: 1px solid rgba(0,255,170,0.2); border-radius: 8px; padding: .3rem .75rem; font-size: .75rem; color: #00ffaa; cursor: pointer; display: flex; align-items: center; gap: .5rem; }
+        .nav-logo .x { color: var(--accent); }
+        .nav-logo .trade { color: var(--accent); }
+        .connect-btn { background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: .8rem; padding: .4rem 1rem; border: none; border-radius: 8px; cursor: pointer; font-family: inherit; }
+        .wallet-badge { background: var(--accent-bg); border: 1px solid var(--border); border-radius: 8px; padding: .3rem .75rem; font-size: .75rem; color: var(--accent); cursor: pointer; display: flex; align-items: center; gap: .5rem; }
+        .theme-toggle { width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; background: var(--surface2); border: 1px solid var(--border); border-radius: 9px; cursor: pointer; margin-right: .6rem; }
 
         /* Layout */
         .main-layout { display: flex; padding-top: 56px; min-height: 100vh; }
-        .sidebar { width: 220px; position: fixed; top: 56px; left: 0; bottom: 0; background: rgba(255,255,255,0.02); border-right: 1px solid rgba(255,255,255,0.05); padding: 1.5rem 1rem; overflow-y: auto; }
+        .sidebar { width: 220px; position: fixed; top: 56px; left: 0; bottom: 0; background: var(--surface); border-right: 1px solid var(--border); padding: 1.5rem 1rem; overflow-y: auto; }
         .nav-section { margin-bottom: 1.5rem; }
-        .nav-section-label { font-size: .65rem; font-weight: 700; letter-spacing: 1px; color: rgba(255,255,255,0.25); padding: 0 .5rem; margin-bottom: .5rem; }
-        .nav-item { display: flex; align-items: center; gap: .6rem; padding: .5rem .75rem; border-radius: 8px; font-size: .85rem; color: rgba(255,255,255,0.5); transition: all .15s; margin-bottom: 2px; cursor: pointer; }
-        .nav-item:hover { background: rgba(255,255,255,0.04); color: rgba(255,255,255,0.8); }
-        .nav-item.active { background: rgba(0,255,170,0.08); color: #00ffaa; border: 1px solid rgba(0,255,170,0.15); }
-        .content { margin-left: 220px; flex: 1; padding: 2rem; max-width: calc(100vw - 220px); }
+        .nav-section-label { font-size: .65rem; font-weight: 700; letter-spacing: 1px; color: var(--text3); padding: 0 .5rem; margin-bottom: .5rem; }
+        .nav-item { display: flex; align-items: center; gap: .6rem; padding: .5rem .75rem; border-radius: 8px; font-size: .85rem; color: var(--text2); transition: all .15s; margin-bottom: 2px; cursor: pointer; }
+        .nav-item:hover { background: var(--surface2); color: var(--text); }
+        .nav-item.active { background: var(--accent-bg); color: var(--accent); border: 1px solid var(--border-strong); }
+        .content { margin-left: 220px; flex: 1; padding: 2rem; max-width: calc(100vw - 220px); background: var(--bg); }
 
         /* Cards */
-        .card { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.07); border-radius: 12px; padding: 1.25rem; }
-        .card-title { font-size: .72rem; font-weight: 600; letter-spacing: .5px; color: rgba(255,255,255,0.35); text-transform: uppercase; margin-bottom: .4rem; }
-        .card-value { font-size: 1.6rem; font-weight: 700; }
-        .card-value.green { color: #00ffaa; }
-        .card-value.red { color: #ff5050; }
+        .card { background: var(--surface2); border: 1px solid var(--border); border-radius: 12px; padding: 1.25rem; }
+        .card-title { font-size: .72rem; font-weight: 600; letter-spacing: .5px; color: var(--text3); text-transform: uppercase; margin-bottom: .4rem; }
+        .card-value { font-size: 1.6rem; font-weight: 700; font-family: var(--font-mono); }
+        .card-value.green { color: var(--accent); }
+        .card-value.red { color: var(--danger); }
         .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; }
         .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
         .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; }
@@ -183,60 +215,60 @@ export default function App({ Component, pageProps }) {
 
         /* Buttons */
         .btn { display: inline-flex; align-items: center; gap: .4rem; font-family: inherit; font-weight: 600; font-size: .85rem; padding: .55rem 1.1rem; border-radius: 8px; border: none; cursor: pointer; transition: all .15s; }
-        .btn-primary { background: linear-gradient(135deg, #00d4ff, #00ffaa); color: #000; }
-        .btn-primary:hover { opacity: .9; }
-        .btn-secondary { background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.8); border: 1px solid rgba(255,255,255,0.1); }
-        .btn-secondary:hover { background: rgba(255,255,255,0.1); }
-        .btn-danger { background: rgba(255,80,80,0.12); color: #ff5050; border: 1px solid rgba(255,80,80,0.25); }
-        .btn-buy { background: rgba(0,255,170,0.12); color: #00ffaa; border: 1px solid rgba(0,255,170,0.25); font-weight: 700; }
-        .btn-buy:hover { background: rgba(0,255,170,0.2); }
-        .btn-sell { background: rgba(255,80,80,0.12); color: #ff5050; border: 1px solid rgba(255,80,80,0.25); font-weight: 700; }
-        .btn-sell:hover { background: rgba(255,80,80,0.2); }
+        .btn-primary { background: var(--accent); color: var(--on-accent); }
+        .btn-primary:hover { opacity: .88; }
+        .btn-secondary { background: var(--surface2); color: var(--text); border: 1px solid var(--border-strong); }
+        .btn-secondary:hover { background: var(--surface); }
+        .btn-danger { background: var(--danger-bg); color: var(--danger); border: 1px solid var(--border-strong); }
+        .btn-buy { background: var(--accent-bg); color: var(--accent); border: 1px solid var(--border-strong); font-weight: 700; }
+        .btn-buy:hover { opacity: .85; }
+        .btn-sell { background: var(--danger-bg); color: var(--danger); border: 1px solid var(--border-strong); font-weight: 700; }
+        .btn-sell:hover { opacity: .85; }
         .btn:disabled { opacity: .4; cursor: not-allowed; }
         .btn-full { width: 100%; justify-content: center; padding: .75rem; }
 
         /* Badges */
-        .badge { display: inline-block; font-size: .7rem; font-weight: 700; padding: .15rem .5rem; border-radius: 4px; letter-spacing: .3px; }
-        .badge-green { background: rgba(0,255,170,0.12); color: #00ffaa; }
-        .badge-red { background: rgba(255,80,80,0.12); color: #ff5050; }
-        .badge-blue { background: rgba(0,212,255,0.12); color: #00d4ff; }
+        .badge { display: inline-block; font-size: .7rem; font-weight: 700; padding: .15rem .5rem; border-radius: 4px; letter-spacing: .3px; font-family: var(--font-mono); }
+        .badge-green { background: var(--accent-bg); color: var(--accent); }
+        .badge-red { background: var(--danger-bg); color: var(--danger); }
+        .badge-blue { background: var(--accent-bg); color: var(--accent); }
         .badge-yellow { background: rgba(255,170,0,0.12); color: #ffaa00; }
 
         /* Table */
         .table-wrap { overflow-x: auto; }
         table { width: 100%; border-collapse: collapse; font-size: .82rem; }
-        th { text-align: left; padding: .6rem .75rem; font-size: .68rem; font-weight: 700; letter-spacing: .5px; color: rgba(255,255,255,0.3); text-transform: uppercase; border-bottom: 1px solid rgba(255,255,255,0.06); }
-        td { padding: .7rem .75rem; border-bottom: 1px solid rgba(255,255,255,0.04); }
+        th { text-align: left; padding: .6rem .75rem; font-size: .68rem; font-weight: 700; letter-spacing: .5px; color: var(--text3); text-transform: uppercase; border-bottom: 1px solid var(--border); }
+        td { padding: .7rem .75rem; border-bottom: 1px solid var(--border); }
         tr:last-child td { border-bottom: none; }
-        tr:hover td { background: rgba(255,255,255,0.02); }
+        tr:hover td { background: var(--surface); }
 
         /* Inputs */
-        .input { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: .65rem .9rem; color: #fff; font-family: inherit; font-size: .9rem; width: 100%; outline: none; transition: border .15s; }
-        .input:focus { border-color: rgba(0,255,170,0.4); }
-        .input-label { font-size: .75rem; color: rgba(255,255,255,0.45); margin-bottom: .35rem; font-weight: 600; }
+        .input { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: .65rem .9rem; color: var(--text); font-family: inherit; font-size: .9rem; width: 100%; outline: none; transition: border .15s; }
+        .input:focus { border-color: var(--accent); }
+        .input-label { font-size: .75rem; color: var(--text2); margin-bottom: .35rem; font-weight: 600; }
 
         /* Modal */
-        .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.8); backdrop-filter: blur(6px); z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 1rem; }
-        .modal { background: #0d0f1a; border: 1px solid rgba(255,255,255,0.12); border-radius: 16px; width: 100%; max-width: 480px; overflow: hidden; }
-        .modal-hd { padding: 1.3rem 1.5rem 1rem; border-bottom: 1px solid rgba(255,255,255,0.07); }
+        .modal-overlay { position: fixed; inset: 0; background: rgba(4,6,10,0.65); backdrop-filter: blur(6px); z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 1rem; }
+        .modal { background: var(--surface2); border: 1px solid var(--border); border-radius: 16px; width: 100%; max-width: 480px; overflow: hidden; }
+        .modal-hd { padding: 1.3rem 1.5rem 1rem; border-bottom: 1px solid var(--border); }
         .modal-title { font-weight: 700; font-size: 1.05rem; }
-        .modal-sub { color: rgba(255,255,255,0.4); font-size: .82rem; margin-top: .2rem; }
+        .modal-sub { color: var(--text2); font-size: .82rem; margin-top: .2rem; }
         .modal-body { padding: 1.3rem 1.5rem; }
         .modal-footer { padding: .75rem 1.5rem 1.2rem; display: flex; justify-content: flex-end; gap: .75rem; }
 
         /* Bottom nav (mobile) */
-        .bottom-nav { display: none; position: fixed; bottom: 0; left: 0; right: 0; background: rgba(6,8,16,0.97); border-top: 1px solid rgba(255,255,255,0.07); padding: .4rem 0 .5rem; z-index: 100; }
-        .bn-item { display: flex; flex-direction: column; align-items: center; gap: .15rem; font-size: .58rem; color: rgba(255,255,255,0.4); padding: .2rem .5rem; min-width: 48px; cursor: pointer; }
-        .bn-item.active { color: #00ffaa; }
+        .bottom-nav { display: none; position: fixed; bottom: 0; left: 0; right: 0; background: var(--surface); border-top: 1px solid var(--border); padding: .4rem 0 .5rem; z-index: 100; }
+        .bn-item { display: flex; flex-direction: column; align-items: center; gap: .15rem; font-size: .58rem; color: var(--text2); padding: .2rem .5rem; min-width: 48px; cursor: pointer; }
+        .bn-item.active { color: var(--accent); }
         .bn-icon { font-size: 1.1rem; }
 
         /* Misc */
-        .empty-state { padding: 2rem; text-align: center; color: rgba(255,255,255,0.3); font-size: .85rem; }
-        .divider { height: 1px; background: rgba(255,255,255,0.06); margin: 1rem 0; }
-        .green { color: #00ffaa; }
-        .red { color: #ff5050; }
-        .muted { color: rgba(255,255,255,0.4); }
-        .mono { font-family: monospace; }
+        .empty-state { padding: 2rem; text-align: center; color: var(--text3); font-size: .85rem; }
+        .divider { height: 1px; background: var(--border); margin: 1rem 0; }
+        .green { color: var(--accent); }
+        .red { color: var(--danger); }
+        .muted { color: var(--text2); }
+        .mono { font-family: var(--font-mono); }
 
         @media (max-width: 768px) {
           .sidebar { display: none; }
@@ -248,7 +280,7 @@ export default function App({ Component, pageProps }) {
 
         @keyframes spin { to { transform: rotate(360deg); } }
         @keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:.4; } }
-        .spinner { width: 20px; height: 20px; border: 2px solid rgba(255,255,255,0.1); border-top-color: #00ffaa; border-radius: 50%; animation: spin .8s linear infinite; }
+        .spinner { width: 20px; height: 20px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
       `}</style>
 
       {/* Navbar */}
@@ -257,14 +289,23 @@ export default function App({ Component, pageProps }) {
           <Link href="/" className="nav-logo">
             SNIPE<span className="x">X</span><span className="trade">TRADE</span>
           </Link>
-          {walletConnected ? (
-            <div className="wallet-badge" onClick={disconnectWallet} title="Click to disconnect">
-              <div style={{ width:7, height:7, borderRadius:'50%', background:'#00ffaa' }} />
-              {walletAddress.slice(0,6)}...{walletAddress.slice(-4)}
-            </div>
-          ) : (
-            <button className="connect-btn" onClick={() => setShowWalletModal(true)}>Connect Wallet</button>
-          )}
+          <div style={{ display:'flex', alignItems:'center' }}>
+            <button className="theme-toggle" onClick={toggleTheme} aria-label="Toggle light and dark theme" title="Toggle theme">
+              {theme === 'dark' ? (
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 1.7C5.4 1.7 3.4 3.7 3.4 6.1C3.4 7.7 4.2 8.9 5.4 9.8C5.9 10.1 6.1 10.5 6.1 11V11.5H9.9V11C9.9 10.5 10.1 10.1 10.6 9.8C11.8 8.9 12.6 7.7 12.6 6.1C12.6 3.7 10.6 1.7 8 1.7Z" stroke="rgba(255,255,255,0.6)" strokeWidth="1.3"/><path d="M6.4 13.3H9.6" stroke="rgba(255,255,255,0.6)" strokeWidth="1.3" strokeLinecap="round"/></svg>
+              ) : (
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 1.7C5.4 1.7 3.4 3.7 3.4 6.1C3.4 7.7 4.2 8.9 5.4 9.8C5.9 10.1 6.1 10.5 6.1 11V11.5H9.9V11C9.9 10.5 10.1 10.1 10.6 9.8C11.8 8.9 12.6 7.7 12.6 6.1C12.6 3.7 10.6 1.7 8 1.7Z" stroke="#7A5C15" strokeWidth="1.3" fill="#FBE9B8"/><path d="M6.4 13.3H9.6" stroke="#7A5C15" strokeWidth="1.3" strokeLinecap="round"/></svg>
+              )}
+            </button>
+            {walletConnected ? (
+              <div className="wallet-badge" onClick={disconnectWallet} title="Click to disconnect">
+                <div style={{ width:7, height:7, borderRadius:'50%', background:'var(--accent)' }} />
+                {walletAddress.slice(0,6)}...{walletAddress.slice(-4)}
+              </div>
+            ) : (
+              <button className="connect-btn" onClick={() => setShowWalletModal(true)}>Connect Wallet</button>
+            )}
+          </div>
         </nav>
       )}
 

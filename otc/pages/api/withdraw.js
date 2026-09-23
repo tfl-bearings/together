@@ -26,6 +26,7 @@ export default async function handler(req, res) {
     const user = await db.collection('users').findOne({ walletAddress });
     if (!user) return res.status(404).json({ error: 'User not found.' });
     if (user.frozen) return res.status(403).json({ error: 'Your account is frozen. Contact support.' });
+    if (user.banned) return res.status(403).json({ error: 'Your account has been banned for a Terms of Service violation. Contact support if you believe this is a mistake.' });
     if (user.withdrawalFrozen) return res.status(403).json({ error: 'Withdrawals are currently restricted on your account. Please contact support.' });
 
     // KYC check for large withdrawals

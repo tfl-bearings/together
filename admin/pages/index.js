@@ -42,6 +42,27 @@ export default function Overview() {
     setTimeout(() => setActionMsg(''), 4000);
   };
 
+  const quickBan = async (ban) => {
+    if (!freezeInput.trim()) return;
+    if (ban) {
+      const reason = prompt('Reason for ban (visible in admin logs):');
+      if (reason === null) return; // cancelled
+      setBusy('ban');
+      const res = await fetch('/api/users', { method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ action: 'ban_user', walletAddress: freezeInput.trim(), reason }) });
+      const d = await res.json();
+      setActionMsg(d.success ? `✓ Account banned` : `Error: ${d.error}`);
+    } else {
+      setBusy('ban');
+      const res = await fetch('/api/users', { method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ action: 'unban_user', walletAddress: freezeInput.trim() }) });
+      const d = await res.json();
+      setActionMsg(d.success ? `✓ Account unbanned` : `Error: ${d.error}`);
+    }
+    setBusy('');
+    setTimeout(() => setActionMsg(''), 4000);
+  };
+
   const approveDeposit = async (depositId, walletAddress) => {
     const res = await fetch('/api/users', { method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({ action:'approve_deposit', walletAddress, depositId }) });
@@ -101,10 +122,12 @@ export default function Overview() {
           <a href="/risk-controls" className="btn" style={{ background:'rgba(255,255,255,0.05)' }}>🚨 Per-Asset Halt / Emergency Close-All →</a>
         </div>
         <div style={{ display:'flex', gap:'.5rem', alignItems:'center', paddingTop:'.75rem', borderTop:'1px solid rgba(255,255,255,0.06)' }}>
-          <input className="input" placeholder="Wallet address to freeze/unfreeze"
+          <input className="input" placeholder="Wallet address"
             value={freezeInput} onChange={e => setFreezeInput(e.target.value)} style={{ flex:1, minWidth:200 }} />
           <button className="btn btn-danger btn-sm" disabled={busy==='freeze' || !freezeInput.trim()} onClick={() => quickFreeze(true)}>Freeze</button>
           <button className="btn btn-success btn-sm" disabled={busy==='freeze' || !freezeInput.trim()} onClick={() => quickFreeze(false)}>Unfreeze</button>
+          <button className="btn btn-danger btn-sm" disabled={busy==='ban' || !freezeInput.trim()} onClick={() => quickBan(true)}>Ban</button>
+          <button className="btn btn-success btn-sm" disabled={busy==='ban' || !freezeInput.trim()} onClick={() => quickBan(false)}>Unban</button>
         </div>
       </div>
 
