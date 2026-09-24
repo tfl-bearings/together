@@ -10,6 +10,7 @@ const NAV = [
   { href: '/trades',      icon: '⚡', label: 'Trades' },
   { href: '/risk-controls', icon: '🚨', label: 'Risk Controls' },
   { href: '/withdrawals', icon: '💸', label: 'Withdrawals' },
+  { href: '/kyc',         icon: '🪪', label: 'KYC Review' },
   { href: '/deposits',    icon: '💰', label: 'Deposits' },
   { href: '/support',     icon: '💬', label: 'Support' },
   { href: '/settings',    icon: '⚙️', label: 'Settings' },

@@ -59,6 +59,7 @@ const navItems = [
   ]},
   { section: 'ACCOUNT', items: [
     { href: '/wallet', label: 'Wallet', icon: '💳' },
+    { href: '/kyc', label: 'Verification', icon: '🪪' },
     { href: '/settings', label: 'Settings', icon: '⚙️' },
     { href: '/support', label: 'Support', icon: '💬' },
   ]},

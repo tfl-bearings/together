@@ -8,7 +8,6 @@ const SETTINGS = [
   { key:'withdrawal_fee_usdt', label:'Withdrawal Fee (USDT)', desc:'Flat fee per withdrawal. Default: 1', type:'number', default:1 },
   { key:'min_trade_usdt', label:'Min Trade (USDT)', desc:'Minimum trade size. Default: 10', type:'number', default:10 },
   { key:'max_trade_usdt', label:'Max Trade (USDT)', desc:'Maximum trade size per order. Default: 50000', type:'number', default:50000 },
-  { key:'kyc_threshold_usdt', label:'KYC Threshold (USDT)', desc:'KYC required above this withdrawal amount. Default: 10000', type:'number', default:10000 },
   { key:'maintenance_mode', label:'Maintenance Mode', desc:'Shuts down platform for all users', type:'bool', default:false },
 ];
 

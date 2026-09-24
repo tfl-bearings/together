@@ -1,9 +1,17 @@
 import crypto from 'crypto';
 
-const ENCRYPTION_KEY = process.env.ENCRYPTION_KEY || 'snipex_pro_2026_default_key';
+// No hardcoded fallback — this key encrypts sensitive data (KYC documents), so a
+// guessable default sitting in source code would defeat the encryption entirely.
+function getEncryptionKey() {
+  const key = process.env.ENCRYPTION_KEY;
+  if (!key || key.length < 32) {
+    throw new Error('ENCRYPTION_KEY env var is missing or too short (32+ chars required).');
+  }
+  return key;
+}
 
 function getDerivedKey() {
-  return crypto.createHash('sha256').update(ENCRYPTION_KEY).digest();
+  return crypto.createHash('sha256').update(getEncryptionKey()).digest();
 }
 
 export function encrypt(text) {

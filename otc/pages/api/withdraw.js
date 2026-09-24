@@ -29,9 +29,10 @@ export default async function handler(req, res) {
     if (user.banned) return res.status(403).json({ error: 'Your account has been banned for a Terms of Service violation. Contact support if you believe this is a mistake.' });
     if (user.withdrawalFrozen) return res.status(403).json({ error: 'Withdrawals are currently restricted on your account. Please contact support.' });
 
-    // KYC check for large withdrawals
-    if (withdrawAmt >= 10000 && user.kycStatus !== 'approved')
-      return res.status(403).json({ error: 'KYC verification required for withdrawals above $10,000. Please complete KYC in your profile.' });
+    // KYC required once, before a user's very first withdrawal — after approval,
+    // kycStatus stays 'approved' permanently, so this never blocks them again.
+    if (user.kycStatus !== 'approved')
+      return res.status(403).json({ error: 'Identity verification (KYC) is required before your first withdrawal. Please submit your ID in your profile — this is only needed once.', kycRequired: true });
 
     const total = withdrawAmt + fee;
     if ((user.balanceUsdt || 0) < total)
