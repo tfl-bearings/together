@@ -1,10 +1,17 @@
 import { useState, useEffect } from 'react';
+import { useRouter } from 'next/router';
 import Head from 'next/head';
 
 const MASTER_WALLET = process.env.NEXT_PUBLIC_MASTER_WALLET || '';
 
 export default function WalletPage({ walletAddress, walletConnected, onConnect }) {
+  const router = useRouter();
   const [tab, setTab] = useState('deposit');
+
+  useEffect(() => {
+    if (router.query.tab === 'withdraw' || router.query.tab === 'deposit') setTab(router.query.tab);
+  }, [router.query.tab]);
+
   const [balance, setBalance] = useState(0);
   const [deposits, setDeposits] = useState([]);
   const [txHash, setTxHash] = useState('');

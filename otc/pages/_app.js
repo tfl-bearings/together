@@ -69,15 +69,25 @@ export default function App({ Component, pageProps }) {
   const router = useRouter();
   const [walletAddress, setWalletAddress] = useState('');
   const [walletConnected, setWalletConnected] = useState(false);
-  const [showWalletModal, setShowWalletModal] = useState(false);
-  const [connecting, setConnecting] = useState(false);
+  const [userEmail, setUserEmail] = useState('');
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [authMode, setAuthMode] = useState('signup'); // 'signup' | 'login'
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authError, setAuthError] = useState('');
+  const [authLoading, setAuthLoading] = useState(false);
   const [maintenance, setMaintenance] = useState(false);
   const [maintenanceMsg, setMaintenanceMsg] = useState('');
   const [theme, setTheme] = useState('dark');
 
   useEffect(() => {
-    const saved = localStorage.getItem('walletAddress');
-    if (saved) { setWalletAddress(saved); setWalletConnected(true); }
+    fetch('/api/session').then(r => r.json()).then(d => {
+      if (d.loggedIn) {
+        setWalletAddress(d.walletAddress);
+        setUserEmail(d.email);
+        setWalletConnected(true);
+      }
+    }).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -99,38 +109,33 @@ export default function App({ Component, pageProps }) {
     }).catch(() => {});
   }, []);
 
-  const connectWallet = async (type) => {
-    setConnecting(true);
+  const submitAuth = async () => {
+    setAuthError('');
+    if (!authEmail.trim() || !authPassword) { setAuthError('Enter your email and password.'); return; }
+    setAuthLoading(true);
     try {
-      let address = '';
-      if (type === 'phantom') {
-        const sol = window.solana || window.phantom?.solana;
-        if (!sol?.isPhantom) { window.open('https://phantom.app/', '_blank'); setConnecting(false); return; }
-        const r = await sol.connect(); address = r.publicKey.toString();
-      } else if (type === 'solflare') {
-        const sf = window.solflare;
-        if (!sf?.isSolflare) { window.open('https://solflare.com/', '_blank'); setConnecting(false); return; }
-        await sf.connect(); address = sf.publicKey.toString();
-      } else if (type === 'metamask') {
-        if (!window.ethereum) { window.open('https://metamask.io/', '_blank'); setConnecting(false); return; }
-        const accs = await window.ethereum.request({ method: 'eth_requestAccounts' }); address = accs[0];
-      }
-      if (address) {
-        localStorage.setItem('walletAddress', address);
-        setWalletAddress(address);
+      const res = await fetch(`/api/${authMode === 'signup' ? 'signup' : 'login'}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: authEmail.trim(), password: authPassword }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setWalletAddress(data.walletAddress);
+        setUserEmail(data.email);
         setWalletConnected(true);
-        setShowWalletModal(false);
-        // Register user in DB
-        await fetch('/api/register', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ walletAddress: address }) }).catch(() => {});
+        setShowAuthModal(false);
+        setAuthEmail(''); setAuthPassword('');
         router.push('/dashboard');
+      } else {
+        setAuthError(data.error || 'Something went wrong.');
       }
-    } catch (e) { console.error(e); }
-    setConnecting(false);
+    } catch (e) { setAuthError('Network error. Please try again.'); }
+    setAuthLoading(false);
   };
 
-  const disconnectWallet = () => {
-    localStorage.removeItem('walletAddress');
-    setWalletAddress(''); setWalletConnected(false);
+  const logout = async () => {
+    await fetch('/api/logout', { method: 'POST' }).catch(() => {});
+    setWalletAddress(''); setUserEmail(''); setWalletConnected(false);
     router.push('/');
   };
 
@@ -299,50 +304,60 @@ export default function App({ Component, pageProps }) {
               )}
             </button>
             {walletConnected ? (
-              <div className="wallet-badge" onClick={disconnectWallet} title="Click to disconnect">
-                <div style={{ width:7, height:7, borderRadius:'50%', background:'var(--accent)' }} />
-                {walletAddress.slice(0,6)}...{walletAddress.slice(-4)}
-              </div>
+              <>
+                <Link href="/wallet?tab=withdraw" className="btn btn-secondary" style={{ fontSize:'.8rem', padding:'.4rem .9rem', marginRight:'.5rem' }}>Withdraw</Link>
+                <Link href="/wallet?tab=deposit" className="btn btn-primary" style={{ fontSize:'.8rem', padding:'.4rem .9rem', marginRight:'.75rem' }}>Deposit</Link>
+                <div className="wallet-badge" onClick={logout} title="Click to log out">
+                  <div style={{ width:7, height:7, borderRadius:'50%', background:'var(--accent)' }} />
+                  {userEmail}
+                </div>
+              </>
             ) : (
-              <button className="connect-btn" onClick={() => setShowWalletModal(true)}>Connect Wallet</button>
+              <button className="connect-btn" onClick={() => { setAuthMode('signup'); setAuthError(''); setShowAuthModal(true); }}>Sign Up</button>
             )}
           </div>
         </nav>
       )}
 
-      {/* Wallet modal */}
-      {showWalletModal && (
-        <div className="modal-overlay" onClick={() => setShowWalletModal(false)}>
+      {/* Auth modal */}
+      {showAuthModal && (
+        <div className="modal-overlay" onClick={() => setShowAuthModal(false)}>
           <div className="modal" onClick={e => e.stopPropagation()}>
-            {connecting && (
+            {authLoading && (
               <div style={{ position:'absolute', inset:0, background:'rgba(6,8,16,0.9)', display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', gap:'1rem', borderRadius:16, zIndex:10 }}>
                 <div className="spinner" />
-                <div style={{ fontSize:'.85rem', color:'#00ffaa' }}>Connecting...</div>
+                <div style={{ fontSize:'.85rem', color:'var(--accent)' }}>{authMode === 'signup' ? 'Creating account...' : 'Logging in...'}</div>
               </div>
             )}
             <div className="modal-hd">
-              <div className="modal-title">Connect Wallet</div>
-              <div className="modal-sub">Choose your wallet to access SnipeXTrade</div>
+              <div className="modal-title">{authMode === 'signup' ? 'Create your account' : 'Log in'}</div>
+              <div className="modal-sub">{authMode === 'signup' ? 'Sign up to deposit and start trading' : 'Welcome back to SnipeXTrade'}</div>
             </div>
-            <div className="modal-body" style={{ display:'flex', flexDirection:'column', gap:'.75rem' }}>
-              {[
-                { id:'phantom', name:'Phantom', desc:'Solana wallet', logo:'https://phantom.app/img/phantom-logo.png' },
-                { id:'solflare', name:'Solflare', desc:'Solana wallet', logo:'https://solflare.com/assets/logo.svg' },
-                { id:'metamask', name:'MetaMask', desc:'EVM wallet', logo:'https://upload.wikimedia.org/wikipedia/commons/3/36/MetaMask_Fox.svg' },
-              ].map(w => (
-                <div key={w.id} onClick={() => connectWallet(w.id)} style={{ display:'flex', alignItems:'center', gap:'1rem', padding:'.85rem 1rem', background:'rgba(255,255,255,0.03)', border:'1px solid rgba(255,255,255,0.07)', borderRadius:10, cursor:'pointer', transition:'all .15s' }}
-                  onMouseEnter={e => e.currentTarget.style.borderColor='rgba(0,255,170,0.3)'}
-                  onMouseLeave={e => e.currentTarget.style.borderColor='rgba(255,255,255,0.07)'}>
-                  <img src={w.logo} alt={w.name} style={{ width:32, height:32, objectFit:'contain' }} onError={e => e.target.style.display='none'} />
-                  <div>
-                    <div style={{ fontWeight:600, fontSize:'.9rem' }}>{w.name}</div>
-                    <div style={{ fontSize:'.75rem', color:'rgba(255,255,255,0.4)' }}>{w.desc}</div>
-                  </div>
-                </div>
-              ))}
+            <div className="modal-body" style={{ display:'flex', flexDirection:'column', gap:'.85rem' }}>
+              <div>
+                <div className="input-label">Email</div>
+                <input className="input" type="email" value={authEmail} onChange={e => setAuthEmail(e.target.value)} placeholder="you@example.com" />
+              </div>
+              <div>
+                <div className="input-label">Password</div>
+                <input className="input" type="password" value={authPassword} onChange={e => setAuthPassword(e.target.value)}
+                  placeholder={authMode === 'signup' ? 'At least 8 characters' : 'Your password'}
+                  onKeyDown={e => e.key === 'Enter' && submitAuth()} />
+              </div>
+              {authError && <div style={{ color:'var(--danger)', fontSize:'.8rem' }}>⚠ {authError}</div>}
+              <button className="btn btn-primary btn-full" onClick={submitAuth} disabled={authLoading}>
+                {authMode === 'signup' ? 'Create account' : 'Log in'}
+              </button>
+              <div style={{ textAlign:'center', fontSize:'.8rem', color:'var(--text2)' }}>
+                {authMode === 'signup' ? (
+                  <>Already have an account? <a onClick={() => { setAuthMode('login'); setAuthError(''); }} style={{ color:'var(--accent)', cursor:'pointer' }}>Log in</a></>
+                ) : (
+                  <>New here? <a onClick={() => { setAuthMode('signup'); setAuthError(''); }} style={{ color:'var(--accent)', cursor:'pointer' }}>Create an account</a></>
+                )}
+              </div>
             </div>
             <div className="modal-footer">
-              <button className="btn btn-secondary" onClick={() => setShowWalletModal(false)}>Cancel</button>
+              <button className="btn btn-secondary" onClick={() => setShowAuthModal(false)}>Cancel</button>
             </div>
           </div>
         </div>
@@ -367,7 +382,7 @@ export default function App({ Component, pageProps }) {
             ))}
           </aside>
           <main className="content">
-            <Component {...pageProps} walletAddress={walletAddress} walletConnected={walletConnected} onConnect={() => setShowWalletModal(true)} />
+            <Component {...pageProps} walletAddress={walletAddress} walletConnected={walletConnected} onConnect={() => { setAuthMode('signup'); setAuthError(''); setShowAuthModal(true); }} />
           </main>
         </div>
       )}
@@ -388,7 +403,7 @@ export default function App({ Component, pageProps }) {
             </Link>
           ))}
           {!walletConnected && (
-            <button onClick={() => setShowWalletModal(true)} style={{ fontSize:'.6rem', padding:'.3rem .5rem', background:'linear-gradient(135deg,#00d4ff,#00ffaa)', border:'none', borderRadius:6, color:'#000', fontWeight:700, cursor:'pointer' }}>Connect</button>
+            <button onClick={() => { setAuthMode('signup'); setAuthError(''); setShowAuthModal(true); }} style={{ fontSize:'.6rem', padding:'.3rem .5rem', background:'var(--accent)', border:'none', borderRadius:6, color:'var(--on-accent)', fontWeight:700, cursor:'pointer' }}>Sign Up</button>
           )}
         </nav>
       )}
