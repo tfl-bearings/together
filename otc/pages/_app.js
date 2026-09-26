@@ -1,3 +1,4 @@
+// SnipeXTrade — customer-facing app (otc). Root Directory: otc on Vercel. Needs MONGODB_URI and other env vars set on this project specifically.
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/router';
 import Head from 'next/head';
