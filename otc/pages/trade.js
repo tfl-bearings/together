@@ -123,9 +123,15 @@ function PriceChart({ symbol, category, trades = [] }) {
       trades.forEach(t => {
         const color = t.direction === 'buy' ? accent : danger;
         if (t.status === 'open') {
+          // Live running P&L on the entry line itself — same convention as
+          // MetaTrader/most real brokers: BUY/SELL up front, running P&L
+          // right where the position actually is. Redraws automatically
+          // every 30s as fresh P&L comes in from the trades prop.
+          const pnl = typeof t.pnl === 'number' ? t.pnl : 0;
+          const pnlText = `${pnl >= 0 ? '+' : '-'}$${Math.abs(pnl).toFixed(2)}`;
           const line = seriesRef.current.createPriceLine({
             price: t.entryPrice, color, lineWidth: 1, lineStyle: LineStyle.Dashed,
-            axisLabelVisible: true, title: `${t.direction.toUpperCase()} $${t.amount?.toFixed(0)}`,
+            axisLabelVisible: true, title: `${t.direction.toUpperCase()} $${t.amount?.toFixed(0)}  ${pnlText}`,
           });
           priceLinesRef.current.push(line);
         }
