@@ -231,6 +231,42 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
   const [refreshing, setRefreshing] = useState(false);
   const [assetModalOpen, setAssetModalOpen] = useState(false);
   const [userTrades, setUserTrades] = useState([]);
+  const [demoMode, setDemoMode] = useState(false);
+  const [demoData, setDemoData] = useState(null);
+  const [demoStartAmount, setDemoStartAmount] = useState('1000');
+  const [demoStarting, setDemoStarting] = useState(false);
+
+  const fetchDemo = useCallback(async () => {
+    if (!walletAddress) return;
+    try {
+      const res = await fetch(`/api/demo-dashboard?wallet=${walletAddress}`);
+      const data = await res.json();
+      if (!data.error) setDemoData(data);
+    } catch (_) {}
+  }, [walletAddress]);
+
+  useEffect(() => { fetchDemo(); const i = setInterval(fetchDemo, 15000); return () => clearInterval(i); }, [fetchDemo]);
+
+  const startDemo = async () => {
+    setDemoStarting(true);
+    try {
+      const res = await fetch('/api/demo-init', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ walletAddress, amount: parseFloat(demoStartAmount) }),
+      });
+      const d = await res.json();
+      if (d.success) { await fetchDemo(); } else { setError(d.error); }
+    } catch (_) { setError('Network error.'); }
+    setDemoStarting(false);
+  };
+
+  const toggleDemoBot = async (enabled) => {
+    await fetch('/api/demo-bot-toggle', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ walletAddress, enabled }),
+    });
+    fetchDemo();
+  };
 
   const fetchPrices = useCallback(async () => {
     setRefreshing(true);
@@ -279,16 +315,20 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
     if (!amount || parseFloat(amount) <= 0) { setError('Enter an amount'); return; }
     setLoading(true); setError(''); setSuccess('');
     try {
-      const res = await fetch('/api/open-trade', {
+      const endpoint = demoMode ? '/api/demo-trade' : '/api/open-trade';
+      const body = demoMode
+        ? { action: 'open', walletAddress, symbol: selected, direction, amount: parseFloat(amount), leverage }
+        : { walletAddress, symbol: selected, direction, amount: parseFloat(amount), leverage };
+      const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ walletAddress, symbol: selected, direction, amount: parseFloat(amount), leverage }),
+        body: JSON.stringify(body),
       });
       const data = await res.json();
       if (data.success) {
-        setSuccess(`${direction.toUpperCase()} ${selected} opened at $${data.entryPrice?.toFixed(4)} \u2713`);
+        setSuccess(`${demoMode ? '[DEMO] ' : ''}${direction.toUpperCase()} ${selected} opened at $${data.entryPrice?.toFixed(4)} \u2713`);
         setAmount('');
-        fetchBalance();
+        demoMode ? fetchDemo() : fetchBalance();
         setTimeout(() => setSuccess(''), 5000);
       } else {
         setError(data.error || 'Trade failed');
@@ -306,9 +346,20 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
           <div style={{ color:'var(--text2)', fontSize:'.82rem', marginTop:'.2rem' }}>Trade crypto, metals & stocks with USDT</div>
         </div>
         <div style={{ display:'flex', alignItems:'center', gap:'.75rem' }}>
-          {walletConnected && (
+          <button onClick={() => setDemoMode(m => !m)}
+            style={{ display:'flex', alignItems:'center', gap:'.5rem', padding:'.4rem .85rem', borderRadius:8, border:'1px solid', cursor:'pointer', fontFamily:'inherit', fontSize:'.8rem', fontWeight:600,
+              background: demoMode ? 'rgba(255,170,0,0.1)' : 'var(--surface)', borderColor: demoMode ? 'rgba(255,170,0,0.4)' : 'var(--border)', color: demoMode ? '#ffaa00' : 'var(--text2)' }}>
+            <span style={{ width:7, height:7, borderRadius:'50%', background: demoMode ? '#ffaa00' : 'var(--text3)' }} />
+            {demoMode ? 'DEMO MODE — no real funds' : 'Switch to Demo'}
+          </button>
+          {walletConnected && !demoMode && (
             <div style={{ background:'var(--accent-bg)', border:'1px solid var(--border)', borderRadius:8, padding:'.4rem .85rem', fontSize:'.82rem' }}>
               Balance: <strong className="mono" style={{ color:'var(--accent)' }}>${balance.toFixed(2)} USDT</strong>
+            </div>
+          )}
+          {walletConnected && demoMode && demoData?.demoModeEnabled && (
+            <div style={{ background:'rgba(255,170,0,0.08)', border:'1px solid rgba(255,170,0,0.3)', borderRadius:8, padding:'.4rem .85rem', fontSize:'.82rem' }}>
+              Demo Balance: <strong className="mono" style={{ color:'#ffaa00' }}>${(demoData.demoBalance || 0).toFixed(2)} USDT</strong>
             </div>
           )}
           <button className="btn btn-secondary" onClick={fetchPrices} style={{ fontSize:'.78rem', padding:'.4rem .8rem' }}>
@@ -350,13 +401,36 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
             </div>
 
             {/* Chart */}
-            <PriceChart symbol={selected} category={asset?.category} trades={userTrades.filter(t => t.symbol === selected)} />
+            <PriceChart symbol={selected} category={asset?.category} trades={(demoMode ? [...(demoData?.openTrades||[]), ...(demoData?.closedTrades||[])] : userTrades).filter(t => t.symbol === selected)} />
           </div>
         </div>
 
         {/* Trade panel */}
         <div style={{ position:'sticky', top:'80px' }}>
+          {demoMode && !demoData?.demoModeEnabled ? (
+            <div className="card">
+              <div style={{ fontWeight:700, marginBottom:'.5rem' }}>Start Demo Trading</div>
+              <div style={{ color:'var(--text2)', fontSize:'.82rem', marginBottom:'1rem' }}>Pick a virtual starting balance — no real funds involved. Reset anytime.</div>
+              <div className="input-label">Starting balance ($10 – $10,000)</div>
+              <input className="input mono" type="number" min="10" max="10000" value={demoStartAmount} onChange={e => setDemoStartAmount(e.target.value)} style={{ marginBottom:'1rem' }} />
+              <button className="btn btn-primary btn-full" onClick={startDemo} disabled={demoStarting || !walletConnected}>
+                {!walletConnected ? 'Sign up to start demo' : demoStarting ? 'Starting...' : 'Start Demo'}
+              </button>
+            </div>
+          ) : (
           <div className="card">
+            {demoMode && demoData?.demoModeEnabled && (
+              <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', padding:'.6rem .75rem', background:'rgba(255,170,0,0.06)', border:'1px solid rgba(255,170,0,0.25)', borderRadius:8, marginBottom:'1.1rem' }}>
+                <div>
+                  <div style={{ fontSize:'.8rem', fontWeight:600, color:'#ffaa00' }}>AlgoBot (Demo)</div>
+                  <div style={{ fontSize:'.7rem', color:'var(--text3)' }}>Real signals, simulated on your demo balance</div>
+                </div>
+                <button onClick={() => toggleDemoBot(!demoData.demoBotEnabled)}
+                  style={{ width:40, height:22, borderRadius:11, border:'none', cursor:'pointer', position:'relative', background: demoData.demoBotEnabled ? '#ffaa00' : 'var(--border-strong)' }}>
+                  <span style={{ position:'absolute', top:2, left: demoData.demoBotEnabled ? 20 : 2, width:18, height:18, borderRadius:'50%', background:'#fff', transition:'left .15s' }} />
+                </button>
+              </div>
+            )}
             {/* Buy / Sell toggle */}
             <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:'.5rem', marginBottom:'1.25rem' }}>
               <button className={`btn ${direction==='buy' ? 'btn-buy' : 'btn-secondary'} btn-full`} onClick={() => setDirection('buy')}>
@@ -437,7 +511,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
             <button className={`btn ${direction==='buy' ? 'btn-buy' : 'btn-sell'} btn-full`}
               onClick={openTrade} disabled={loading}>
               {loading ? <><span className="spinner" style={{width:14,height:14}} /> Opening...</>
-                : walletConnected ? `${direction === 'buy' ? '\u25B2 BUY' : '\u25BC SELL'} ${selected}`
+                : walletConnected ? `${direction === 'buy' ? '\u25B2 BUY' : '\u25BC SELL'} ${selected}${demoMode ? ' (Demo)' : ''}`
                 : 'Sign Up to Trade'}
             </button>
 
@@ -445,6 +519,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
               Spread: 0.3% | Prices sourced from live feeds
             </div>
           </div>
+          )}
         </div>
       </div>
 

@@ -27,14 +27,9 @@ export default async function handler(req, res) {
 
   const { db } = await connectToDatabase();
   const now = new Date();
-  const summary = { opened: 0, closed: 0, skippedUsers: 0, skippedSymbols: 0, noFill: 0, errors: 0 };
+  const summary = { opened: 0, closed: 0, skippedUsers: 0, skippedSymbols: 0, noFill: 0, errors: 0, demoOpened: 0, demoClosed: 0, demoErrors: 0 };
 
   try {
-    if (!isExchangeConfigured()) {
-      await db.collection('admin_logs').insertOne({ action: 'bot_trading_cycle', adminEmail: 'system', note: 'skipped — exchange not configured', timestamp: now }).catch(() => {});
-      return res.status(200).json({ skipped: true, reason: 'Exchange not configured' });
-    }
-
     const configs = await db.collection('platform_config')
       .find({ key: { $in: ['maintenance_mode', 'trading_halted', 'halted_symbols', 'bot_position_size_percent', 'bot_confidence_threshold'] } })
       .toArray();
@@ -55,16 +50,97 @@ export default async function handler(req, res) {
     const signalsBySymbol = {};
     for (const s of allSignals) signalsBySymbol[s.symbol] = s;
 
-    const activeSubscribers = await db.collection('users').find({
-      aiSubscriptionActive: true,
-      aiSubscriptionExpiresAt: { $gt: now },
-      banned: { $ne: true },
-      tradingFrozen: { $ne: true },
+    // --- Real subscribers — only runs once real exchange credentials exist ---
+    if (isExchangeConfigured()) {
+      const activeSubscribers = await db.collection('users').find({
+        aiSubscriptionActive: true,
+        aiSubscriptionExpiresAt: { $gt: now },
+        banned: { $ne: true },
+        tradingFrozen: { $ne: true },
+      }).toArray();
+
+      for (const user of activeSubscribers) {
+        for (const symbol of AI_ROUTABLE_SYMBOLS) {
+          if (haltedSymbols.includes(symbol)) { summary.skippedSymbols++; continue; }
+
+          const signal = signalsBySymbol[symbol];
+          if (!signal || signal.direction === 'hold' || signal.confidence < confidenceThreshold) continue;
+
+          const marketPrice = prices[symbol]?.price;
+          if (!marketPrice) continue;
+
+          const existingTrade = await db.collection('trades').findOne({
+            walletAddress: user.walletAddress, symbol, status: 'open', viaAiSignal: true, botManaged: true,
+          });
+
+          try {
+            if (existingTrade && existingTrade.direction !== signal.direction) {
+              // Signal flipped — close the bot's position. Mirrors close-trade.js's viaAiSignal branch.
+              const closeDirection = existingTrade.direction === 'buy' ? 'sell' : 'buy';
+              const quantity = (existingTrade.exposure / existingTrade.entryPrice).toFixed(6);
+              const order = await placeMarketOrder({ symbol, side: closeDirection, quantity, referencePrice: marketPrice });
+              const exitPrice = order.avgPrice || marketPrice;
+              const dirMultiplier = existingTrade.direction === 'buy' ? 1 : -1;
+              const pnl = (exitPrice - existingTrade.entryPrice) * dirMultiplier * quantity;
+
+              await db.collection('trades').updateOne(
+                { _id: existingTrade._id },
+                { $set: { status: 'closed', exitPrice, pnl, closedAt: now, updatedAt: now, closeReason: 'bot_signal_flip' } }
+              );
+              await db.collection('users').updateOne(
+                { walletAddress: user.walletAddress },
+                { $inc: { balanceUsdt: existingTrade.amount + pnl } }
+              );
+              summary.closed++;
+            } else if (!existingTrade) {
+              // No position yet and a real directional signal — size and open one.
+              const balance = user.balanceUsdt || 0;
+              const amt = Math.min(balance, Math.max(MIN_TRADE_USDT, balance * (positionSizePercent / 100)));
+              if (amt < MIN_TRADE_USDT || amt > balance) continue;
+
+              const quantity = (amt / marketPrice).toFixed(6);
+              const order = await placeMarketOrder({ symbol, side: signal.direction, quantity, referencePrice: marketPrice });
+              const entryPrice = order.avgPrice || marketPrice;
+
+              await db.collection('users').updateOne({ walletAddress: user.walletAddress }, { $inc: { balanceUsdt: -amt } });
+              await db.collection('trades').insertOne({
+                walletAddress: user.walletAddress, symbol, direction: signal.direction,
+                amount: amt, leverage: 1, exposure: amt, entryPrice, marketPriceAtEntry: marketPrice,
+                spreadPercent: 0, executionVenue: 'external_exchange', exchangeOrderId: order.orderId,
+                viaAiSignal: true, botManaged: true, signalConfidence: signal.confidence, signalReason: signal.reason,
+                status: 'open', pnl: 0, openedAt: now, updatedAt: now,
+              });
+              summary.opened++;
+            }
+            // else: existing position already matches the current signal direction — leave it alone.
+          } catch (e) {
+            if (e.message.includes('did not fill within')) {
+              // Expected and healthy — the no-slippage guarantee doing its job,
+              // not a malfunction. The bot will reassess this symbol next cycle.
+              summary.noFill++;
+            } else {
+              console.error(`[bot-trader] ${user.walletAddress} ${symbol}:`, e.message);
+              summary.errors++;
+            }
+          }
+        }
+      }
+    }
+
+    // --- Demo accounts — real signals, simulated fill at current market price.
+    // No real exchange call: demo money can't touch a real order book, there's
+    // nothing to send. This runs regardless of whether real trading is
+    // configured yet, since demo mode is exactly how you'd evaluate the
+    // strategy before wiring up real execution. Kept in its own collection
+    // (demo_trades) and its own balance field (demoBalance) — never touches
+    // real trades or real funds, no way for the two to cross.
+    const demoUsers = await db.collection('users').find({
+      demoModeEnabled: true, demoBotEnabled: true, banned: { $ne: true },
     }).toArray();
 
-    for (const user of activeSubscribers) {
+    for (const user of demoUsers) {
       for (const symbol of AI_ROUTABLE_SYMBOLS) {
-        if (haltedSymbols.includes(symbol)) { summary.skippedSymbols++; continue; }
+        if (haltedSymbols.includes(symbol)) continue;
 
         const signal = signalsBySymbol[symbol];
         if (!signal || signal.direction === 'hold' || signal.confidence < confidenceThreshold) continue;
@@ -72,69 +148,51 @@ export default async function handler(req, res) {
         const marketPrice = prices[symbol]?.price;
         if (!marketPrice) continue;
 
-        const existingTrade = await db.collection('trades').findOne({
-          walletAddress: user.walletAddress, symbol, status: 'open', viaAiSignal: true, botManaged: true,
-        });
-
         try {
-          if (existingTrade && existingTrade.direction !== signal.direction) {
-            // Signal flipped — close the bot's position. Mirrors close-trade.js's viaAiSignal branch.
-            const closeDirection = existingTrade.direction === 'buy' ? 'sell' : 'buy';
-            const quantity = (existingTrade.exposure / existingTrade.entryPrice).toFixed(6);
-            const order = await placeMarketOrder({ symbol, side: closeDirection, quantity, referencePrice: marketPrice });
-            const exitPrice = order.avgPrice || marketPrice;
-            const dirMultiplier = existingTrade.direction === 'buy' ? 1 : -1;
-            const pnl = (exitPrice - existingTrade.entryPrice) * dirMultiplier * quantity;
+          const existingDemo = await db.collection('demo_trades').findOne({
+            walletAddress: user.walletAddress, symbol, status: 'open', botManaged: true,
+          });
 
-            await db.collection('trades').updateOne(
-              { _id: existingTrade._id },
-              { $set: { status: 'closed', exitPrice, pnl, closedAt: now, updatedAt: now, closeReason: 'bot_signal_flip' } }
+          if (existingDemo && existingDemo.direction !== signal.direction) {
+            const dirMultiplier = existingDemo.direction === 'buy' ? 1 : -1;
+            const pnl = (marketPrice - existingDemo.entryPrice) * dirMultiplier * (existingDemo.exposure / existingDemo.entryPrice);
+
+            await db.collection('demo_trades').updateOne(
+              { _id: existingDemo._id },
+              { $set: { status: 'closed', exitPrice: marketPrice, pnl, closedAt: now, updatedAt: now, closeReason: 'bot_signal_flip' } }
             );
             await db.collection('users').updateOne(
               { walletAddress: user.walletAddress },
-              { $inc: { balanceUsdt: existingTrade.amount + pnl } }
+              { $inc: { demoBalance: existingDemo.amount + pnl } }
             );
-            summary.closed++;
-          } else if (!existingTrade) {
-            // No position yet and a real directional signal — size and open one.
-            const balance = user.balanceUsdt || 0;
+            summary.demoClosed++;
+          } else if (!existingDemo) {
+            const balance = user.demoBalance || 0;
             const amt = Math.min(balance, Math.max(MIN_TRADE_USDT, balance * (positionSizePercent / 100)));
             if (amt < MIN_TRADE_USDT || amt > balance) continue;
 
-            const quantity = (amt / marketPrice).toFixed(6);
-            const order = await placeMarketOrder({ symbol, side: signal.direction, quantity, referencePrice: marketPrice });
-            const entryPrice = order.avgPrice || marketPrice;
-
-            await db.collection('users').updateOne({ walletAddress: user.walletAddress }, { $inc: { balanceUsdt: -amt } });
-            await db.collection('trades').insertOne({
+            await db.collection('users').updateOne({ walletAddress: user.walletAddress }, { $inc: { demoBalance: -amt } });
+            await db.collection('demo_trades').insertOne({
               walletAddress: user.walletAddress, symbol, direction: signal.direction,
-              amount: amt, leverage: 1, exposure: amt, entryPrice, marketPriceAtEntry: marketPrice,
-              spreadPercent: 0, executionVenue: 'external_exchange', exchangeOrderId: order.orderId,
-              viaAiSignal: true, botManaged: true, signalConfidence: signal.confidence, signalReason: signal.reason,
+              amount: amt, leverage: 1, exposure: amt, entryPrice: marketPrice, marketPriceAtEntry: marketPrice,
+              spreadPercent: 0, botManaged: true, signalConfidence: signal.confidence, signalReason: signal.reason,
               status: 'open', pnl: 0, openedAt: now, updatedAt: now,
             });
-            summary.opened++;
+            summary.demoOpened++;
           }
-          // else: existing position already matches the current signal direction — leave it alone.
         } catch (e) {
-          if (e.message.includes('did not fill within')) {
-            // Expected and healthy — the no-slippage guarantee doing its job,
-            // not a malfunction. The bot will reassess this symbol next cycle.
-            summary.noFill++;
-          } else {
-            console.error(`[bot-trader] ${user.walletAddress} ${symbol}:`, e.message);
-            summary.errors++;
-          }
+          console.error(`[bot-trader demo] ${user.walletAddress} ${symbol}:`, e.message);
+          summary.demoErrors++;
         }
       }
     }
 
     await db.collection('admin_logs').insertOne({
       action: 'bot_trading_cycle', adminEmail: 'system', timestamp: now,
-      subscriberCount: activeSubscribers.length, ...summary,
+      demoCount: demoUsers.length, ...summary,
     }).catch(() => {});
 
-    return res.status(200).json({ success: true, subscriberCount: activeSubscribers.length, ...summary });
+    return res.status(200).json({ success: true, demoCount: demoUsers.length, ...summary });
 
   } catch (e) {
     console.error('[bot-trader]', e.message);

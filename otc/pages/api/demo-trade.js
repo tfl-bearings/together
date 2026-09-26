@@ -1,0 +1,80 @@
+import { connectToDatabase } from '../../lib/mongodb';
+import { getAllPrices, applySpread, calculatePnL } from '../../lib/prices';
+import { isRateLimited } from '../../lib/security';
+import { ObjectId } from 'mongodb';
+
+const SPREAD_PERCENT = 0.3; // same spread as real internal trades — demo should feel like the real thing
+const MIN_TRADE_USDT = 10;
+
+export default async function handler(req, res) {
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  if (isRateLimited(req, res, 'demo-trade', 20)) return;
+
+  const { action } = req.body; // 'open' | 'close'
+
+  try {
+    const { db } = await connectToDatabase();
+
+    if (action === 'open') {
+      const { walletAddress, symbol, direction, amount, leverage = 1 } = req.body;
+      const amt = parseFloat(amount);
+      const lev = parseInt(leverage);
+      if (!walletAddress || !symbol || !direction || !amt) return res.status(400).json({ error: 'Missing required fields' });
+      if (amt < MIN_TRADE_USDT) return res.status(400).json({ error: `Minimum demo trade is $${MIN_TRADE_USDT}` });
+
+      const user = await db.collection('users').findOne({ walletAddress });
+      if (!user) return res.status(404).json({ error: 'User not found.' });
+      if (!user.demoModeEnabled) return res.status(400).json({ error: 'Start demo mode first.' });
+      if ((user.demoBalance || 0) < amt)
+        return res.status(400).json({ error: `Insufficient demo balance. You have $${(user.demoBalance || 0).toFixed(2)}, need $${amt.toFixed(2)}.` });
+
+      const prices = await getAllPrices(db);
+      const marketPrice = prices[symbol]?.price;
+      if (!marketPrice) return res.status(503).json({ error: 'Price unavailable. Please try again.' });
+
+      const entryPrice = applySpread(marketPrice, direction, SPREAD_PERCENT);
+      const exposure = amt * lev;
+      const now = new Date();
+
+      await db.collection('users').updateOne({ walletAddress }, { $inc: { demoBalance: -amt } });
+      const result = await db.collection('demo_trades').insertOne({
+        walletAddress, symbol, direction, amount: amt, leverage: lev, exposure,
+        entryPrice, marketPriceAtEntry: marketPrice, spreadPercent: SPREAD_PERCENT,
+        botManaged: false, status: 'open', pnl: 0, openedAt: now, updatedAt: now,
+      });
+
+      return res.status(200).json({ success: true, tradeId: result.insertedId, entryPrice, message: `[DEMO] ${direction.toUpperCase()} ${symbol} opened at $${entryPrice.toFixed(4)}` });
+    }
+
+    if (action === 'close') {
+      const { walletAddress, tradeId } = req.body;
+      if (!walletAddress || !tradeId) return res.status(400).json({ error: 'Missing required fields' });
+
+      const trade = await db.collection('demo_trades').findOne({ _id: new ObjectId(tradeId), walletAddress, status: 'open' });
+      if (!trade) return res.status(404).json({ error: 'Demo trade not found.' });
+
+      const prices = await getAllPrices(db);
+      const marketPrice = prices[trade.symbol]?.price;
+      if (!marketPrice) return res.status(503).json({ error: 'Price unavailable. Please try again.' });
+
+      const closeDirection = trade.direction === 'buy' ? 'sell' : 'buy';
+      const exitPrice = applySpread(marketPrice, closeDirection, SPREAD_PERCENT);
+      const pnl = calculatePnL(trade, exitPrice);
+      const now = new Date();
+
+      await db.collection('demo_trades').updateOne(
+        { _id: trade._id },
+        { $set: { status: 'closed', exitPrice, pnl, closedAt: now, updatedAt: now, closeReason: 'manual' } }
+      );
+      await db.collection('users').updateOne({ walletAddress }, { $inc: { demoBalance: trade.amount + pnl } });
+
+      return res.status(200).json({ success: true, exitPrice, pnl, message: `[DEMO] Closed ${trade.symbol} — ${pnl >= 0 ? '+' : ''}$${pnl.toFixed(2)}` });
+    }
+
+    return res.status(400).json({ error: 'Unknown action' });
+
+  } catch (e) {
+    console.error('[demo-trade]', e.message);
+    return res.status(500).json({ error: 'Could not process demo trade right now.' });
+  }
+}
