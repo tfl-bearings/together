@@ -4,7 +4,7 @@ import { connectToDatabase } from '../../../lib/mongodb';
 // vercel.json: { "crons": [{ "path": "/api/cron/subscription-renewal", "schedule": "0 1 * * *" }] }
 
 const CRON_SECRET = process.env.CRON_SECRET || '';
-const AI_SUBSCRIPTION_PRICE_USDT = 100;
+const DEFAULT_PRICE_USDT = 100; // used only if the admin hasn't set one yet
 const SUBSCRIPTION_DAYS = 30;
 
 export default async function handler(req, res) {
@@ -18,6 +18,12 @@ export default async function handler(req, res) {
     const { db } = await connectToDatabase();
     const now = new Date();
 
+    // Charges whatever the price is set to AT RENEWAL TIME, not what the user
+    // originally paid — so an admin price change takes effect on the next
+    // billing cycle for everyone, same as most subscription products.
+    const priceDoc = await db.collection('platform_config').findOne({ key: 'ai_subscription_price_usdt' });
+    const price = typeof priceDoc?.value === 'number' ? priceDoc.value : DEFAULT_PRICE_USDT;
+
     // Subscriptions that are active but whose paid period has ended
     const dueUsers = await db.collection('users')
       .find({ aiSubscriptionActive: true, aiSubscriptionExpiresAt: { $lte: now } })
@@ -29,14 +35,14 @@ export default async function handler(req, res) {
     for (const user of dueUsers) {
       const balance = user.balanceUsdt || 0;
 
-      if (balance >= AI_SUBSCRIPTION_PRICE_USDT) {
+      if (balance >= price) {
         const newExpiry = new Date(now.getTime() + SUBSCRIPTION_DAYS * 24 * 60 * 60 * 1000);
         await db.collection('users').updateOne(
           { walletAddress: user.walletAddress },
-          { $inc: { balanceUsdt: -AI_SUBSCRIPTION_PRICE_USDT }, $set: { aiSubscriptionExpiresAt: newExpiry, updatedAt: now } }
+          { $inc: { balanceUsdt: -price }, $set: { aiSubscriptionExpiresAt: newExpiry, updatedAt: now } }
         );
         await db.collection('subscription_payments').insertOne({
-          walletAddress: user.walletAddress, amountUsdt: AI_SUBSCRIPTION_PRICE_USDT,
+          walletAddress: user.walletAddress, amountUsdt: price,
           periodStart: now, periodEnd: newExpiry, createdAt: now, auto: true,
         });
         renewed++;
@@ -52,10 +58,10 @@ export default async function handler(req, res) {
 
     await db.collection('admin_logs').insertOne({
       action: 'ai_subscription_renewal_cron', adminEmail: 'system',
-      due: dueUsers.length, renewed, expired, timestamp: now,
+      due: dueUsers.length, renewed, expired, priceCharged: price, timestamp: now,
     }).catch(() => {});
 
-    return res.status(200).json({ success: true, due: dueUsers.length, renewed, expired });
+    return res.status(200).json({ success: true, due: dueUsers.length, renewed, expired, priceCharged: price });
 
   } catch (e) {
     console.error('[subscription-renewal]', e);

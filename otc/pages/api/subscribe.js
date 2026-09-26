@@ -1,7 +1,7 @@
 import { connectToDatabase } from '../../lib/mongodb';
 import { isRateLimited } from '../../lib/security';
 
-const AI_SUBSCRIPTION_PRICE_USDT = 100;
+const DEFAULT_PRICE_USDT = 100; // used only if the admin hasn't set one yet
 const SUBSCRIPTION_DAYS = 30;
 
 export default async function handler(req, res) {
@@ -14,12 +14,15 @@ export default async function handler(req, res) {
   try {
     const { db } = await connectToDatabase();
 
+    const priceDoc = await db.collection('platform_config').findOne({ key: 'ai_subscription_price_usdt' });
+    const price = typeof priceDoc?.value === 'number' ? priceDoc.value : DEFAULT_PRICE_USDT;
+
     const user = await db.collection('users').findOne({ walletAddress });
     if (!user) return res.status(404).json({ error: 'User not found. Please connect your wallet first.' });
     if (user.frozen) return res.status(403).json({ error: 'Your account has been frozen. Please contact support.' });
 
-    if ((user.balanceUsdt || 0) < AI_SUBSCRIPTION_PRICE_USDT) {
-      return res.status(400).json({ error: `You need $${AI_SUBSCRIPTION_PRICE_USDT} USDT to activate the AI signal subscription. Your balance: $${(user.balanceUsdt || 0).toFixed(2)}.` });
+    if ((user.balanceUsdt || 0) < price) {
+      return res.status(400).json({ error: `You need $${price} USDT to activate the AI signal subscription. Your balance: $${(user.balanceUsdt || 0).toFixed(2)}.` });
     }
 
     const now = new Date();
@@ -31,14 +34,14 @@ export default async function handler(req, res) {
     await db.collection('users').updateOne(
       { walletAddress },
       {
-        $inc: { balanceUsdt: -AI_SUBSCRIPTION_PRICE_USDT },
+        $inc: { balanceUsdt: -price },
         $set: { aiSubscriptionActive: true, aiSubscriptionExpiresAt: newExpiry, updatedAt: now },
       }
     );
 
     await db.collection('subscription_payments').insertOne({
       walletAddress,
-      amountUsdt: AI_SUBSCRIPTION_PRICE_USDT,
+      amountUsdt: price,
       periodStart: baseDate,
       periodEnd: newExpiry,
       createdAt: now,
