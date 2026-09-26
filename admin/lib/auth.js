@@ -2,7 +2,7 @@ import crypto from 'crypto';
 
 // No hardcoded fallbacks — a default password sitting in source code is a
 // default password every reader of this code now knows. Both of these are
-// REQUIRED env vars. If they're missing, auth fails closed (nobody gets in,
+// REQUIRED env vars(dosent work). If they're missing, auth fails closed (nobody gets in,
 // including you) rather than silently falling back to something guessable.
 function getAdminPassword() {
   const pw = process.env.ADMIN_PASSWORD;
