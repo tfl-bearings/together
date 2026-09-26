@@ -1,7 +1,6 @@
 import { connectToDatabase } from '../../lib/mongodb';
 import { isRateLimited } from '../../lib/security';
 
-const MASTER_WALLET = (process.env.MASTER_USDT_WALLET || '0xd09eb9c7f1b160755de8cabb76216034cd5b42fb').toLowerCase();
 const BSCSCAN_API_KEY = process.env.BSCSCAN_API_KEY || '';
 
 // USDT BEP-20 contract address on BSC
@@ -10,7 +9,7 @@ const USDT_CONTRACT = '0x55d398326f99059ff775485246999027b3197955';
 // Allowed amount tolerance: 1% — handles minor fee deductions
 const AMOUNT_TOLERANCE = 0.01;
 
-async function verifyBscTransaction(txHash, expectedAmountUsdt) {
+async function verifyBscTransaction(txHash, expectedAmountUsdt, masterWallet) {
   const result = { verified: false, reason: '', actualAmount: 0 };
 
   try {
@@ -25,7 +24,7 @@ async function verifyBscTransaction(txHash, expectedAmountUsdt) {
     }
 
     // Step 2 — Get BEP-20 token transfer logs for this tx
-    const transferUrl = `https://api.bscscan.com/api?module=account&action=tokentx&contractaddress=${USDT_CONTRACT}&address=${MASTER_WALLET}&txhash=${txHash}&apikey=${BSCSCAN_API_KEY || 'YourApiKeyToken'}`;
+    const transferUrl = `https://api.bscscan.com/api?module=account&action=tokentx&contractaddress=${USDT_CONTRACT}&address=${masterWallet}&txhash=${txHash}&apikey=${BSCSCAN_API_KEY || 'YourApiKeyToken'}`;
     const transferRes = await fetch(transferUrl, { signal: AbortSignal.timeout(8000) });
     const transferData = await transferRes.json();
 
@@ -57,12 +56,12 @@ async function verifyBscTransaction(txHash, expectedAmountUsdt) {
 
     // Step 3 — Find transfer going to our master wallet
     const relevantTransfer = transfers.find(t =>
-      t.to?.toLowerCase() === MASTER_WALLET &&
+      t.to?.toLowerCase() === masterWallet &&
       t.contractAddress?.toLowerCase() === USDT_CONTRACT.toLowerCase()
     );
 
     if (!relevantTransfer) {
-      result.reason = `No USDT transfer to our wallet found in this transaction. Make sure you sent to: ${MASTER_WALLET}`;
+      result.reason = `No USDT transfer to our wallet found in this transaction. Make sure you sent to: ${masterWallet}`;
       return result;
     }
 
@@ -101,13 +100,16 @@ export default async function handler(req, res) {
 
     try {
       const { db } = await connectToDatabase();
+      const addrDoc = await db.collection('platform_config').findOne({ key: 'deposit_addresses' });
+      const masterWallet = addrDoc?.value?.BSC || '';
+
       const deposits = await db.collection('deposits')
         .find({ walletAddress: wallet })
         .sort({ createdAt: -1 })
         .limit(20)
         .toArray();
 
-      return res.status(200).json({ masterWallet: MASTER_WALLET, deposits });
+      return res.status(200).json({ masterWallet, deposits });
     } catch (e) {
       return res.status(500).json({ error: e.message });
     }
@@ -130,6 +132,11 @@ export default async function handler(req, res) {
     try {
       const { db } = await connectToDatabase();
 
+      const addrDoc = await db.collection('platform_config').findOne({ key: 'deposit_addresses' });
+      const masterWallet = (addrDoc?.value?.BSC || '').toLowerCase();
+      if (!masterWallet)
+        return res.status(503).json({ error: 'Deposits are temporarily unavailable — no deposit address configured yet. Please try again shortly.' });
+
       // Duplicate check
       const existing = await db.collection('deposits').findOne({ txHash: txHash.toLowerCase() });
       if (existing) return res.status(400).json({ error: 'This transaction has already been submitted.' });
@@ -138,7 +145,7 @@ export default async function handler(req, res) {
       if (!user) return res.status(404).json({ error: 'User not found. Please connect your wallet first.' });
 
       // Verify on BSC
-      const verification = await verifyBscTransaction(txHash.toLowerCase(), amount);
+      const verification = await verifyBscTransaction(txHash.toLowerCase(), amount, masterWallet);
 
       const depositDoc = {
         walletAddress,

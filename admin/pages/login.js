@@ -8,6 +8,9 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [twoFactorRequired, setTwoFactorRequired] = useState(false);
+  const [pendingToken, setPendingToken] = useState('');
+  const [code, setCode] = useState('');
 
   const login = async (e) => {
     e.preventDefault();
@@ -19,11 +22,34 @@ export default function Login() {
         body: JSON.stringify({ email: email.toLowerCase().trim(), password }),
       });
       const data = await res.json();
-      if (data.success) {
+      if (data.twoFactorRequired) {
+        setTwoFactorRequired(true);
+        setPendingToken(data.pendingToken);
+      } else if (data.success) {
         localStorage.setItem('admin_email', email);
         router.replace('/');
       } else {
         setError(data.error || 'Invalid credentials');
+      }
+    } catch (_) { setError('Network error'); }
+    setLoading(false);
+  };
+
+  const verify2fa = async (e) => {
+    e.preventDefault();
+    setLoading(true); setError('');
+    try {
+      const res = await fetch('/api/2fa-verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pendingToken, code }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        localStorage.setItem('admin_email', data.email);
+        router.replace('/');
+      } else {
+        setError(data.error || 'Invalid code');
       }
     } catch (_) { setError('Network error'); }
     setLoading(false);
@@ -58,18 +84,27 @@ export default function Login() {
               </div>
             )}
 
-            <form onSubmit={login}>
-              <div style={{ marginBottom:'1rem' }}>
-                <div style={{ fontSize:'.72rem', color:'rgba(255,255,255,0.4)', marginBottom:'.3rem', fontWeight:600 }}>Email</div>
-                <input className="input" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="admin@email.com" required />
-              </div>
-              <div style={{ marginBottom:'1.5rem' }}>
-                <div style={{ fontSize:'.72rem', color:'rgba(255,255,255,0.4)', marginBottom:'.3rem', fontWeight:600 }}>Password</div>
-                <input className="input" type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="••••••••" required />
-              </div>
+            <form onSubmit={twoFactorRequired ? verify2fa : login}>
+              {!twoFactorRequired ? (
+                <>
+                  <div style={{ marginBottom:'1rem' }}>
+                    <div style={{ fontSize:'.72rem', color:'rgba(255,255,255,0.4)', marginBottom:'.3rem', fontWeight:600 }}>Email</div>
+                    <input className="input" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="admin@email.com" required />
+                  </div>
+                  <div style={{ marginBottom:'1.5rem' }}>
+                    <div style={{ fontSize:'.72rem', color:'rgba(255,255,255,0.4)', marginBottom:'.3rem', fontWeight:600 }}>Password</div>
+                    <input className="input" type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="••••••••" required />
+                  </div>
+                </>
+              ) : (
+                <div style={{ marginBottom:'1.5rem' }}>
+                  <div style={{ fontSize:'.72rem', color:'rgba(255,255,255,0.4)', marginBottom:'.3rem', fontWeight:600 }}>6-digit code from your authenticator app</div>
+                  <input className="input" value={code} onChange={e => setCode(e.target.value)} placeholder="123456" maxLength={6} autoFocus required />
+                </div>
+              )}
               <button type="submit" disabled={loading}
                 style={{ width:'100%', padding:'.7rem', background:'linear-gradient(135deg,#00d4ff,#00ffaa)', border:'none', borderRadius:9, color:'#000', fontWeight:700, fontSize:'.9rem', cursor:'pointer', fontFamily:'inherit', display:'flex', alignItems:'center', justifyContent:'center', gap:'.5rem' }}>
-                {loading ? <><span style={{ width:16,height:16,border:'2px solid rgba(0,0,0,0.2)',borderTopColor:'#000',borderRadius:'50%',animation:'spin .7s linear infinite',display:'inline-block' }} /> Signing in...</> : 'Sign In →'}
+                {loading ? <><span style={{ width:16,height:16,border:'2px solid rgba(0,0,0,0.2)',borderTopColor:'#000',borderRadius:'50%',animation:'spin .7s linear infinite',display:'inline-block' }} /> {twoFactorRequired ? 'Verifying...' : 'Signing in...'}</> : (twoFactorRequired ? 'Verify →' : 'Sign In →')}
               </button>
             </form>
           </div>

@@ -12,9 +12,11 @@ const NAV = [
   { href: '/withdrawals', icon: '💸', label: 'Withdrawals' },
   { href: '/kyc',         icon: '🪪', label: 'KYC Review' },
   { href: '/deposits',    icon: '💰', label: 'Deposits' },
+  { href: '/deposit-addresses', icon: '🏦', label: 'Deposit Addresses' },
   { href: '/support',     icon: '💬', label: 'Support' },
   { href: '/settings',    icon: '⚙️', label: 'Settings' },
   { href: '/logs',        icon: '📋', label: 'Logs' },
+  { href: '/security',    icon: '🔐', label: 'Security' },
 ];
 
 export default function App({ Component, pageProps }) {

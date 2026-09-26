@@ -2,8 +2,6 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/router';
 import Head from 'next/head';
 
-const MASTER_WALLET = process.env.NEXT_PUBLIC_MASTER_WALLET || '';
-
 export default function WalletPage({ walletAddress, walletConnected, onConnect }) {
   const router = useRouter();
   const [tab, setTab] = useState('deposit');
