@@ -11,6 +11,10 @@
     {
       "path": "/api/cron/bot-trader",
       "schedule": "*/30 * * * *"
+    },
+    {
+      "path": "/api/cron/fetch-candles",
+      "schedule": "*/5 * * * *"
     }
   ]
 }

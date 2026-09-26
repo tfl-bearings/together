@@ -55,6 +55,7 @@ const navItems = [
   { section: 'TRADING', items: [
     { href: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
     { href: '/trade', label: 'Trade', icon: 'trade' },
+    { href: '/algobot', label: 'AlgoBot', icon: 'algobot' },
     { href: '/history', label: 'History', icon: 'history' },
   ]},
   { section: 'ACCOUNT', items: [
@@ -75,6 +76,8 @@ function NavIcon({ name, size = 17 }) {
       return <svg {...s} viewBox="0 0 17 17" {...common}><rect x="1.5" y="1.5" width="6" height="6" rx="1.2"/><rect x="9.5" y="1.5" width="6" height="6" rx="1.2"/><rect x="1.5" y="9.5" width="6" height="6" rx="1.2"/><rect x="9.5" y="9.5" width="6" height="6" rx="1.2"/></svg>;
     case 'trade':
       return <svg {...s} viewBox="0 0 17 17" {...common}><path d="M2 13.5V9.5L6 6L9.5 8.5L15 3"/><path d="M11 3H15V7"/></svg>;
+    case 'algobot':
+      return <svg {...s} viewBox="0 0 17 17" {...common}><rect x="4.5" y="6" width="8" height="7" rx="1.5"/><path d="M8.5 6V3.5" strokeLinecap="round"/><circle cx="8.5" cy="2.6" r="0.9" fill="currentColor" stroke="none"/><circle cx="6.7" cy="9.3" r="0.8" fill="currentColor" stroke="none"/><circle cx="10.3" cy="9.3" r="0.8" fill="currentColor" stroke="none"/><path d="M2.5 8V11M14.5 8V11" strokeLinecap="round"/></svg>;
     case 'history':
       return <svg {...s} viewBox="0 0 17 17" {...common}><circle cx="8.5" cy="8.5" r="6.5"/><path d="M8.5 4.8V8.5L11 10.3"/></svg>;
     case 'wallet':

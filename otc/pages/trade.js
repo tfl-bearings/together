@@ -1,9 +1,97 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import Head from 'next/head';
 
 const CATEGORIES = ['All', 'Crypto', 'Metals', 'Stocks'];
 const LEVERAGES = [1, 2, 5, 10];
 const BRANDFETCH_CLIENT_ID = process.env.NEXT_PUBLIC_BRANDFETCH_CLIENT_ID || '';
+
+// Real candlestick chart, reading from our own cached (but real, mirrored-not-
+// generated) candle data. Only crypto has candle data so far — see fetch-candles.js.
+function PriceChart({ symbol, category }) {
+  const containerRef = useRef(null);
+  const chartRef = useRef(null);
+  const seriesRef = useRef(null);
+  const [status, setStatus] = useState('loading'); // loading | ok | unavailable | error
+
+  useEffect(() => {
+    if (category !== 'crypto') { setStatus('unavailable'); return; }
+    let cancelled = false;
+
+    (async () => {
+      setStatus('loading');
+      try {
+        const { createChart, ColorType } = await import('lightweight-charts');
+        const res = await fetch(`/api/candles?symbol=${symbol}&interval=1h`);
+        const data = await res.json();
+        if (cancelled) return;
+
+        if (!data.available || !data.candles?.length) { setStatus('unavailable'); return; }
+
+        if (chartRef.current) { chartRef.current.remove(); chartRef.current = null; }
+        if (!containerRef.current) return;
+
+        const styles = getComputedStyle(document.documentElement);
+        const textColor = styles.getPropertyValue('--text2').trim() || '#8A93A6';
+        const gridColor = styles.getPropertyValue('--border').trim() || '#242C3B';
+        const accent = styles.getPropertyValue('--accent').trim() || '#00C2A8';
+        const danger = styles.getPropertyValue('--danger').trim() || '#FF5470';
+
+        const chart = createChart(containerRef.current, {
+          layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor },
+          grid: { vertLines: { color: gridColor }, horzLines: { color: gridColor } },
+          width: containerRef.current.clientWidth,
+          height: 360,
+          timeScale: { borderColor: gridColor },
+          rightPriceScale: { borderColor: gridColor },
+        });
+        const series = chart.addCandlestickSeries({
+          upColor: accent, downColor: danger, borderVisible: false,
+          wickUpColor: accent, wickDownColor: danger,
+        });
+        series.setData(data.candles);
+        chart.timeScale().fitContent();
+
+        chartRef.current = chart;
+        seriesRef.current = series;
+
+        const handleResize = () => {
+          if (containerRef.current && chartRef.current) {
+            chartRef.current.applyOptions({ width: containerRef.current.clientWidth });
+          }
+        };
+        window.addEventListener('resize', handleResize);
+        setStatus('ok');
+
+        return () => window.removeEventListener('resize', handleResize);
+      } catch (e) {
+        console.error('[chart]', e);
+        if (!cancelled) setStatus('error');
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      if (chartRef.current) { chartRef.current.remove(); chartRef.current = null; }
+    };
+  }, [symbol, category]);
+
+  if (status === 'unavailable' || status === 'error') {
+    return (
+      <div style={{ height: 360, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: '.5rem',
+        background: 'radial-gradient(ellipse 500px 260px at 50% 0%, var(--accent-bg) 0%, transparent 72%), var(--bg)' }}>
+        <div style={{ color: 'var(--text3)', fontSize: '.85rem' }}>
+          {status === 'error' ? 'Chart temporarily unavailable' : 'Live chart not yet available for this asset'}
+        </div>
+        <div style={{ color: 'var(--text3)', fontSize: '.72rem' }}>
+          {category === 'crypto' ? 'Data refreshes on a schedule — try again shortly' : 'Historical data for metals and stocks is coming soon'}
+        </div>
+      </div>
+    );
+  }
+
+  return <div ref={containerRef} style={{ height: 360, width: '100%' }} />;
+}
+
 
 // Real logos where they make sense (crypto coins, public stocks — same as any
 // real brokerage shows), a designed icon for metals (not a company, no logo
@@ -171,16 +259,8 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
               </div>
             </div>
 
-            {/* Chart area \u2014 placeholder until a real charting library is wired in */}
-            <div style={{
-              height: 360, position:'relative', overflow:'hidden',
-              background: 'radial-gradient(ellipse 500px 260px at 50% 0%, var(--accent-bg) 0%, transparent 72%), var(--bg)'
-            }}>
-              <div style={{ position:'absolute', inset:0, display:'flex', alignItems:'center', justifyContent:'center', flexDirection:'column', gap:'.5rem' }}>
-                <div style={{ color:'var(--text3)', fontSize:'.85rem' }}>Live chart coming soon</div>
-                <div style={{ color:'var(--text3)', fontSize:'.72rem' }}>This panel is reserved for a real-time candlestick chart</div>
-              </div>
-            </div>
+            {/* Chart */}
+            <PriceChart symbol={selected} category={asset?.category} />
           </div>
         </div>
 

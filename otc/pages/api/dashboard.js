@@ -52,6 +52,7 @@ export default async function handler(req, res) {
       tradingFrozen: user.tradingFrozen || false,
       withdrawalFrozen: user.withdrawalFrozen || false,
       kycStatus: user.kycStatus || 'none',
+      aiSubscriptionActive: !!(user.aiSubscriptionActive && user.aiSubscriptionExpiresAt && new Date(user.aiSubscriptionExpiresAt) > new Date()),
       openTrades: openTradesWithPnl,
       closedTrades,
       stats: {

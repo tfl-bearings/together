@@ -75,6 +75,15 @@ export default function Dashboard({ walletAddress, walletConnected, onConnect })
           ⚠ KYC verification required for accounts above $1,000. <Link href="/settings" style={{ color:'#ffaa00', textDecoration:'underline' }}>Complete KYC →</Link>
         </div>
       )}
+      {!data?.aiSubscriptionActive && (
+        <div style={{ background:'var(--accent-bg)', border:'1px solid var(--border-strong)', borderRadius:10, padding:'1rem 1.25rem', marginBottom:'1.5rem', display:'flex', alignItems:'center', justifyContent:'space-between', flexWrap:'wrap', gap:'.75rem' }}>
+          <div>
+            <div style={{ fontWeight:700, fontSize:'.9rem', marginBottom:'.15rem' }}>Let AlgoBot trade for you</div>
+            <div style={{ color:'var(--text2)', fontSize:'.8rem' }}>Real market signals, executed automatically on the real exchange — no screen-watching required.</div>
+          </div>
+          <Link href="/algobot" className="btn btn-primary" style={{ flexShrink:0 }}>Learn more →</Link>
+        </div>
+      )}
 
       {msg && (
         <div style={{ background: msg.startsWith('Error') ? 'rgba(255,80,80,0.06)' : 'rgba(0,255,170,0.06)', border:`1px solid ${msg.startsWith('Error') ? 'rgba(255,80,80,0.2)' : 'rgba(0,255,170,0.2)'}`, borderRadius:8, padding:'.65rem 1rem', marginBottom:'1rem', fontSize:'.82rem', color: msg.startsWith('Error') ? '#ff5050' : '#00ffaa' }}>
