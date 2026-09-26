@@ -63,7 +63,7 @@ function PriceChart({ symbol, category }) {
         // Live tick — direct to Binance's free public WebSocket, updates just
         // the current forming candle in real time between cron refreshes.
         const wsSymbol = symbol.toLowerCase() + 'usdt';
-        const ws = new WebSocket(`wss://stream.binance.com:9443/ws/${wsSymbol}@kline_${interval}`);
+        const ws = new WebSocket(`wss://data-stream.binance.vision:443/ws/${wsSymbol}@kline_${interval}`);
         ws.onmessage = (msg) => {
           try {
             const payload = JSON.parse(msg.data);

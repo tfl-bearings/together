@@ -13,6 +13,10 @@ const CRON_SECRET = process.env.CRON_SECRET || '';
 const CRYPTO_SYMBOLS = ['BTC', 'ETH', 'SOL', 'BNB', 'XRP']; // matches ASSETS crypto category in lib/prices.js
 const INTERVALS = ['1m', '5m', '15m', '30m', '1h', '4h', '1d']; // real Binance intervals — matches the timeframe selector on the chart
 const LIMIT = 200;
+// Binance's dedicated market-data-only host. api.binance.com blocks requests
+// from US-region servers (which is where this runs) — this one is built
+// specifically for public data and isn't subject to that restriction.
+const BINANCE_DATA_HOST = 'https://data-api.binance.vision';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
@@ -28,7 +32,7 @@ export default async function handler(req, res) {
     for (const interval of INTERVALS) {
       try {
         const pair = `${symbol}USDT`;
-        const url = `https://api.binance.com/api/v3/klines?symbol=${pair}&interval=${interval}&limit=${LIMIT}`;
+        const url = `${BINANCE_DATA_HOST}/api/v3/klines?symbol=${pair}&interval=${interval}&limit=${LIMIT}`;
         const res2 = await fetch(url, { signal: AbortSignal.timeout(8000) });
         if (!res2.ok) throw new Error(`Binance returned ${res2.status}`);
         const raw = await res2.json();
