@@ -100,10 +100,13 @@ function PriceChart({ symbol, category, trades = [] }) {
     };
   }, [symbol, category, interval]);
 
-  // Draws each trade as: a horizontal price line at entry (open trades stay
-  // visible, closed ones are removed) plus an arrow marker at the exact
-  // candle where it opened — same idea as the entry-level line you'd see on
-  // a forex platform's chart.
+  // Draws a horizontal dashed line at entry price for every OPEN trade only —
+  // closed trades draw nothing at all, so nothing lingers on the chart after
+  // you close a position. Green for buy, red for sell, label is just
+  // direction + size + live P&L — no price shown in the label itself, since
+  // the line's position on the price axis already IS the entry price;
+  // repeating it as text would be redundant. Same convention as MetaTrader's
+  // open-position line.
   useEffect(() => {
     if (status !== 'ok' || !seriesRef.current) return;
     let cancelled = false;
@@ -119,33 +122,17 @@ function PriceChart({ symbol, category, trades = [] }) {
       const accent = styles.getPropertyValue('--accent').trim() || '#00C2A8';
       const danger = styles.getPropertyValue('--danger').trim() || '#FF5470';
 
-      const markers = [];
       trades.forEach(t => {
+        if (t.status !== 'open') return; // closed trades draw nothing — no lingering markers
         const color = t.direction === 'buy' ? accent : danger;
-        if (t.status === 'open') {
-          // Live running P&L on the entry line itself — same convention as
-          // MetaTrader/most real brokers: BUY/SELL up front, running P&L
-          // right where the position actually is. Redraws automatically
-          // every 30s as fresh P&L comes in from the trades prop.
-          const pnl = typeof t.pnl === 'number' ? t.pnl : 0;
-          const pnlText = `${pnl >= 0 ? '+' : '-'}$${Math.abs(pnl).toFixed(2)}`;
-          const line = seriesRef.current.createPriceLine({
-            price: t.entryPrice, color, lineWidth: 1, lineStyle: LineStyle.Dashed,
-            axisLabelVisible: true, title: `${t.direction.toUpperCase()} $${t.amount?.toFixed(0)}  ${pnlText}`,
-          });
-          priceLinesRef.current.push(line);
-        }
-        if (t.openedAt) {
-          markers.push({
-            time: Math.floor(new Date(t.openedAt).getTime() / 1000),
-            position: t.direction === 'buy' ? 'belowBar' : 'aboveBar',
-            color, shape: t.direction === 'buy' ? 'arrowUp' : 'arrowDown',
-            text: `${t.direction === 'buy' ? 'Buy' : 'Sell'} @ ${t.entryPrice?.toFixed(2)}`,
-          });
-        }
+        const pnl = typeof t.pnl === 'number' ? t.pnl : 0;
+        const pnlText = `${pnl >= 0 ? '+' : '-'}$${Math.abs(pnl).toFixed(2)}`;
+        const line = seriesRef.current.createPriceLine({
+          price: t.entryPrice, color, lineWidth: 1, lineStyle: LineStyle.Dashed,
+          axisLabelVisible: true, title: `${t.direction.toUpperCase()} $${t.amount?.toFixed(0)}  ${pnlText}`,
+        });
+        priceLinesRef.current.push(line);
       });
-      markers.sort((a, b) => a.time - b.time);
-      try { seriesRef.current.setMarkers(markers); } catch (_) {}
     })();
 
     return () => { cancelled = true; };
