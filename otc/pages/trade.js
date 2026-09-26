@@ -3,6 +3,45 @@ import Head from 'next/head';
 
 const CATEGORIES = ['All', 'Crypto', 'Metals', 'Stocks'];
 const LEVERAGES = [1, 2, 5, 10];
+const BRANDFETCH_CLIENT_ID = process.env.NEXT_PUBLIC_BRANDFETCH_CLIENT_ID || '';
+
+// Real logos where they make sense (crypto coins, public stocks — same as any
+// real brokerage shows), a designed icon for metals (not a company, no logo
+// to show), and a graceful fallback to a ticker-letter badge if a logo 404s
+// or no Brandfetch client ID is configured yet.
+function AssetLogo({ symbol, category, fallbackText, size = 32 }) {
+  const [failed, setFailed] = useState(false);
+
+  if (category === 'metals') {
+    return (
+      <span style={{ width: size, height: size, borderRadius: '50%', background: 'var(--accent-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+        <svg width={size * 0.55} height={size * 0.55} viewBox="0 0 24 24" fill="none">
+          <rect x="2" y="7" width="20" height="12" rx="1.5" stroke="var(--accent)" strokeWidth="1.6"/>
+          <rect x="5" y="9.5" width="14" height="7" rx="1" stroke="var(--accent)" strokeWidth="1.3" opacity="0.6"/>
+        </svg>
+      </span>
+    );
+  }
+
+  const canUseLogo = BRANDFETCH_CLIENT_ID && !failed && (category === 'crypto' || category === 'stocks');
+  if (canUseLogo) {
+    const route = category === 'crypto' ? 'crypto' : 'ticker';
+    const src = `https://cdn.brandfetch.io/${route}/${symbol}/w/${size*2}/h/${size*2}/fallback/lettermark?c=${BRANDFETCH_CLIENT_ID}`;
+    return (
+      <img src={src} alt={symbol} onError={() => setFailed(true)}
+        style={{ width: size, height: size, borderRadius: '50%', objectFit: 'cover', flexShrink: 0, background: 'var(--surface2)' }} />
+    );
+  }
+
+  return (
+    <span style={{
+      fontSize: fallbackText?.length > 2 ? size * 0.26 + 'px' : fallbackText?.length > 1 ? size * 0.36 + 'px' : size * 0.5 + 'px',
+      fontWeight: 700, width: size, height: size, display: 'flex', alignItems: 'center', justifyContent: 'center',
+      background: 'var(--accent-bg)', borderRadius: '50%', letterSpacing: '-0.03em', flexShrink: 0 }}>
+      {fallbackText || '•'}
+    </span>
+  );
+}
 
 export default function TradePage({ walletAddress, walletConnected, onConnect }) {
   const [assets, setAssets] = useState({});
@@ -111,12 +150,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
               <button onClick={() => setAssetModalOpen(true)} style={{
                 display:'flex', alignItems:'center', gap:'.65rem', background:'var(--surface)', border:'1px solid var(--border-strong)',
                 borderRadius:10, padding:'.5rem .9rem .5rem .5rem', cursor:'pointer', fontFamily:'inherit' }}>
-                <span style={{
-                  fontSize: asset?.icon?.length > 2 ? '.62rem' : asset?.icon?.length > 1 ? '.85rem' : '1.3rem',
-                  fontWeight: 700, width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  background: 'var(--accent-bg)', borderRadius: '50%', letterSpacing: '-0.03em' }}>
-                  {asset?.icon || '•'}
-                </span>
+                <AssetLogo symbol={selected} category={asset?.category} fallbackText={asset?.icon} size={32} />
                 <span style={{ textAlign:'left' }}>
                   <div style={{ fontWeight:700, fontSize:'.9rem', color:'var(--text)' }}>{asset?.name || selected}</div>
                   <div style={{ fontSize:'.7rem', color:'var(--text2)' }}>{selected} / USDT</div>
@@ -275,9 +309,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
                 <div key={symbol} onClick={() => { setSelected(symbol); setAssetModalOpen(false); }}
                   style={{ display:'flex', alignItems:'center', padding:'.6rem .5rem', borderRadius:8, cursor:'pointer',
                     background: selected===symbol ? 'var(--accent-bg)' : 'transparent' }}>
-                  <span style={{
-                    fontSize: a.icon?.length > 2 ? '.58rem' : a.icon?.length > 1 ? '.8rem' : '1.2rem',
-                    fontWeight: 700, width: 32, textAlign: 'center', letterSpacing: '-0.03em' }}>{a.icon}</span>
+                  <AssetLogo symbol={symbol} category={a.category} fallbackText={a.icon} size={32} />
                   <div style={{ flex:1, marginLeft:'.5rem' }}>
                     <div style={{ fontWeight:600, fontSize:'.85rem' }}>{a.symbol}</div>
                     <div style={{ fontSize:'.72rem', color:'var(--text3)' }}>{a.name}</div>
