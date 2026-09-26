@@ -224,6 +224,9 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
   const [direction, setDirection] = useState('buy');
   const [amount, setAmount] = useState('');
   const [leverage, setLeverage] = useState(1);
+  const [stopLoss, setStopLoss] = useState('');
+  const [takeProfit, setTakeProfit] = useState('');
+  const [closingId, setClosingId] = useState('');
   const [balance, setBalance] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -317,8 +320,8 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
     try {
       const endpoint = demoMode ? '/api/demo-trade' : '/api/open-trade';
       const body = demoMode
-        ? { action: 'open', walletAddress, symbol: selected, direction, amount: parseFloat(amount), leverage }
-        : { walletAddress, symbol: selected, direction, amount: parseFloat(amount), leverage };
+        ? { action: 'open', walletAddress, symbol: selected, direction, amount: parseFloat(amount), leverage, stopLoss: stopLoss || undefined, takeProfit: takeProfit || undefined }
+        : { walletAddress, symbol: selected, direction, amount: parseFloat(amount), leverage, stopLoss: stopLoss || undefined, takeProfit: takeProfit || undefined };
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -327,7 +330,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
       const data = await res.json();
       if (data.success) {
         setSuccess(`${demoMode ? '[DEMO] ' : ''}${direction.toUpperCase()} ${selected} opened at $${data.entryPrice?.toFixed(4)} \u2713`);
-        setAmount('');
+        setAmount(''); setStopLoss(''); setTakeProfit('');
         demoMode ? fetchDemo() : fetchBalance();
         setTimeout(() => setSuccess(''), 5000);
       } else {
@@ -335,6 +338,24 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
       }
     } catch (e) { setError('Network error. Please try again.'); }
     setLoading(false);
+  };
+
+  const closePosition = async (tradeId) => {
+    setClosingId(tradeId);
+    try {
+      const endpoint = demoMode ? '/api/demo-trade' : '/api/close-trade';
+      const body = demoMode ? { action: 'close', walletAddress, tradeId } : { walletAddress, tradeId };
+      const res = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const data = await res.json();
+      if (data.success) {
+        setSuccess(data.message || `Closed \u2713 ${data.pnl !== undefined ? (data.pnl >= 0 ? '+' : '') + '$' + data.pnl.toFixed(2) : ''}`);
+        demoMode ? fetchDemo() : fetchBalance();
+        setTimeout(() => setSuccess(''), 5000);
+      } else {
+        setError(data.error || 'Could not close position.');
+      }
+    } catch (e) { setError('Network error. Please try again.'); }
+    setClosingId('');
   };
 
   return (
@@ -475,6 +496,18 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
               </div>
             </div>
 
+            {/* Stop Loss / Take Profit — optional, checked every 2 min and auto-closed when hit */}
+            <div style={{ marginBottom:'1.25rem', display:'grid', gridTemplateColumns:'1fr 1fr', gap:'.6rem' }}>
+              <div>
+                <div className="input-label">Stop Loss <span style={{ color:'var(--text3)', fontWeight:400 }}>(optional)</span></div>
+                <input className="input mono" type="number" placeholder="Price" value={stopLoss} onChange={e => setStopLoss(e.target.value)} />
+              </div>
+              <div>
+                <div className="input-label">Take Profit <span style={{ color:'var(--text3)', fontWeight:400 }}>(optional)</span></div>
+                <input className="input mono" type="number" placeholder="Price" value={takeProfit} onChange={e => setTakeProfit(e.target.value)} />
+              </div>
+            </div>
+
             {/* Trade summary */}
             {amount && parseFloat(amount) > 0 && (
               <div style={{ background:'var(--surface)', border:'1px solid var(--border)', borderRadius:8, padding:'.85rem', marginBottom:'1rem', fontSize:'.8rem' }}>
@@ -522,6 +555,47 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
           )}
         </div>
       </div>
+
+      {/* Open Positions — this is where you actually close a trade */}
+      {walletConnected && (() => {
+        const openPositions = demoMode ? (demoData?.openTrades || []) : (userTrades.filter(t => t.status === 'open'));
+        return (
+          <div className="card" style={{ padding:0, marginTop:'1.5rem', overflow:'hidden' }}>
+            <div style={{ padding:'1rem 1.25rem', fontWeight:700, fontSize:'.9rem', borderBottom:'1px solid var(--border)' }}>
+              Open Positions {demoMode && <span style={{ color:'#ffaa00', fontWeight:600, fontSize:'.75rem' }}>(Demo)</span>}
+            </div>
+            {openPositions.length === 0 ? (
+              <div className="empty-state">No open positions{demoMode ? ' in demo' : ''}.</div>
+            ) : (
+              <div className="table-wrap">
+                <table>
+                  <thead><tr><th>Asset</th><th>Direction</th><th>Entry</th><th>Size</th><th>SL / TP</th><th>P&L</th><th></th></tr></thead>
+                  <tbody>
+                    {openPositions.map(t => (
+                      <tr key={t._id}>
+                        <td style={{ fontWeight:600 }}>{t.symbol}</td>
+                        <td className={t.direction === 'buy' ? 'green' : 'red'} style={{ textTransform:'uppercase', fontSize:'.75rem', fontWeight:700 }}>{t.direction}</td>
+                        <td className="mono">${t.entryPrice?.toFixed(4)}</td>
+                        <td className="mono">${t.amount?.toFixed(2)} ({t.leverage}x)</td>
+                        <td className="mono" style={{ fontSize:'.75rem', color:'var(--text3)' }}>
+                          {t.stopLoss ? `SL $${t.stopLoss}` : '—'} / {t.takeProfit ? `TP $${t.takeProfit}` : '—'}
+                        </td>
+                        <td className={`mono ${(t.pnl||0) >= 0 ? 'green' : 'red'}`}>{(t.pnl||0) >= 0 ? '+' : ''}${(t.pnl||0).toFixed(2)}</td>
+                        <td>
+                          <button className="btn btn-secondary" style={{ fontSize:'.75rem', padding:'.35rem .75rem' }}
+                            onClick={() => closePosition(t._id)} disabled={closingId === t._id}>
+                            {closingId === t._id ? '...' : 'Close'}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Asset selector modal */}
       {assetModalOpen && (

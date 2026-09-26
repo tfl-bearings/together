@@ -14,7 +14,7 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   if (isRateLimited(req, res, 'open-trade', 20)) return;
 
-  const { walletAddress, symbol, direction, amount, leverage = 1, viaAiSignal = false } = req.body;
+  const { walletAddress, symbol, direction, amount, leverage = 1, viaAiSignal = false, stopLoss, takeProfit } = req.body;
 
   if (!walletAddress || !symbol || !direction || !amount)
     return res.status(400).json({ error: 'walletAddress, symbol, direction, amount required' });
@@ -24,6 +24,13 @@ export default async function handler(req, res) {
 
   if (!ASSETS[symbol])
     return res.status(400).json({ error: `Unknown asset: ${symbol}` });
+
+  // Stop loss / take profit are optional, but if given, must make sense for
+  // the direction — otherwise they'd never trigger, or trigger immediately.
+  const sl = stopLoss ? parseFloat(stopLoss) : null;
+  const tp = takeProfit ? parseFloat(takeProfit) : null;
+  if (sl !== null && (isNaN(sl) || sl <= 0)) return res.status(400).json({ error: 'Invalid stop loss price.' });
+  if (tp !== null && (isNaN(tp) || tp <= 0)) return res.status(400).json({ error: 'Invalid take profit price.' });
 
   const lev = Math.min(Math.max(Number(leverage), 1), MAX_LEVERAGE);
   const amt = parseFloat(amount);
@@ -135,6 +142,16 @@ export default async function handler(req, res) {
     );
 
     // Create trade record
+    // Direction sanity check — a SL/TP that's on the wrong side of entry
+    // would either never trigger or trigger instantly, neither of which is
+    // what the user meant.
+    if (sl !== null || tp !== null) {
+      const badSl = sl !== null && ((direction === 'buy' && sl >= entryPrice) || (direction === 'sell' && sl <= entryPrice));
+      const badTp = tp !== null && ((direction === 'buy' && tp <= entryPrice) || (direction === 'sell' && tp >= entryPrice));
+      if (badSl) return res.status(400).json({ error: `Stop loss must be ${direction === 'buy' ? 'below' : 'above'} your entry price.` });
+      if (badTp) return res.status(400).json({ error: `Take profit must be ${direction === 'buy' ? 'above' : 'below'} your entry price.` });
+    }
+
     const trade = {
       walletAddress,
       symbol,
@@ -148,6 +165,8 @@ export default async function handler(req, res) {
       executionVenue,
       exchangeOrderId,
       viaAiSignal: !!viaAiSignal,
+      stopLoss: sl,
+      takeProfit: tp,
       status: 'open',
       pnl: 0,
       openedAt: new Date(),

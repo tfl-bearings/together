@@ -15,6 +15,10 @@
     {
       "path": "/api/cron/fetch-candles",
       "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/check-stop-loss",
+      "schedule": "*/2 * * * *"
     }
   ]
 }

@@ -16,11 +16,16 @@ export default async function handler(req, res) {
     const { db } = await connectToDatabase();
 
     if (action === 'open') {
-      const { walletAddress, symbol, direction, amount, leverage = 1 } = req.body;
+      const { walletAddress, symbol, direction, amount, leverage = 1, stopLoss, takeProfit } = req.body;
       const amt = parseFloat(amount);
       const lev = parseInt(leverage);
       if (!walletAddress || !symbol || !direction || !amt) return res.status(400).json({ error: 'Missing required fields' });
       if (amt < MIN_TRADE_USDT) return res.status(400).json({ error: `Minimum demo trade is $${MIN_TRADE_USDT}` });
+
+      const sl = stopLoss ? parseFloat(stopLoss) : null;
+      const tp = takeProfit ? parseFloat(takeProfit) : null;
+      if (sl !== null && (isNaN(sl) || sl <= 0)) return res.status(400).json({ error: 'Invalid stop loss price.' });
+      if (tp !== null && (isNaN(tp) || tp <= 0)) return res.status(400).json({ error: 'Invalid take profit price.' });
 
       const user = await db.collection('users').findOne({ walletAddress });
       if (!user) return res.status(404).json({ error: 'User not found.' });
@@ -33,6 +38,14 @@ export default async function handler(req, res) {
       if (!marketPrice) return res.status(503).json({ error: 'Price unavailable. Please try again.' });
 
       const entryPrice = applySpread(marketPrice, direction, SPREAD_PERCENT);
+
+      if (sl !== null || tp !== null) {
+        const badSl = sl !== null && ((direction === 'buy' && sl >= entryPrice) || (direction === 'sell' && sl <= entryPrice));
+        const badTp = tp !== null && ((direction === 'buy' && tp <= entryPrice) || (direction === 'sell' && tp >= entryPrice));
+        if (badSl) return res.status(400).json({ error: `Stop loss must be ${direction === 'buy' ? 'below' : 'above'} your entry price.` });
+        if (badTp) return res.status(400).json({ error: `Take profit must be ${direction === 'buy' ? 'above' : 'below'} your entry price.` });
+      }
+
       const exposure = amt * lev;
       const now = new Date();
 
@@ -40,6 +53,7 @@ export default async function handler(req, res) {
       const result = await db.collection('demo_trades').insertOne({
         walletAddress, symbol, direction, amount: amt, leverage: lev, exposure,
         entryPrice, marketPriceAtEntry: marketPrice, spreadPercent: SPREAD_PERCENT,
+        stopLoss: sl, takeProfit: tp,
         botManaged: false, status: 'open', pnl: 0, openedAt: now, updatedAt: now,
       });
 
