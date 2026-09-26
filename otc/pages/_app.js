@@ -53,17 +53,42 @@ function CursorCanvas() {
 
 const navItems = [
   { section: 'TRADING', items: [
-    { href: '/dashboard', label: 'Dashboard', icon: '📊' },
-    { href: '/trade', label: 'Trade', icon: '⚡' },
-    { href: '/history', label: 'History', icon: '📋' },
+    { href: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
+    { href: '/trade', label: 'Trade', icon: 'trade' },
+    { href: '/history', label: 'History', icon: 'history' },
   ]},
   { section: 'ACCOUNT', items: [
-    { href: '/wallet', label: 'Wallet', icon: '💳' },
-    { href: '/kyc', label: 'Verification', icon: '🪪' },
-    { href: '/settings', label: 'Settings', icon: '⚙️' },
-    { href: '/support', label: 'Support', icon: '💬' },
+    { href: '/wallet', label: 'Wallet', icon: 'wallet' },
+    { href: '/kyc', label: 'Verification', icon: 'verification' },
+    { href: '/settings', label: 'Settings', icon: 'settings' },
+    { href: '/support', label: 'Support', icon: 'support' },
   ]},
 ];
+
+// Clean line icons instead of emoji — kept inline here (not a separate file)
+// so there's nothing extra that can fail to make it into a deploy.
+function NavIcon({ name, size = 17 }) {
+  const s = { width: size, height: size };
+  const common = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round' };
+  switch (name) {
+    case 'dashboard':
+      return <svg {...s} viewBox="0 0 17 17" {...common}><rect x="1.5" y="1.5" width="6" height="6" rx="1.2"/><rect x="9.5" y="1.5" width="6" height="6" rx="1.2"/><rect x="1.5" y="9.5" width="6" height="6" rx="1.2"/><rect x="9.5" y="9.5" width="6" height="6" rx="1.2"/></svg>;
+    case 'trade':
+      return <svg {...s} viewBox="0 0 17 17" {...common}><path d="M2 13.5V9.5L6 6L9.5 8.5L15 3"/><path d="M11 3H15V7"/></svg>;
+    case 'history':
+      return <svg {...s} viewBox="0 0 17 17" {...common}><circle cx="8.5" cy="8.5" r="6.5"/><path d="M8.5 4.8V8.5L11 10.3"/></svg>;
+    case 'wallet':
+      return <svg {...s} viewBox="0 0 17 17" {...common}><rect x="1.5" y="3.5" width="14" height="10" rx="1.5"/><path d="M1.5 6.5H15.5"/><circle cx="12.3" cy="10.3" r="0.9" fill="currentColor" stroke="none"/></svg>;
+    case 'verification':
+      return <svg {...s} viewBox="0 0 17 17" {...common}><rect x="1.5" y="2.5" width="14" height="12" rx="1.5"/><circle cx="6" cy="7.3" r="1.6"/><path d="M3.3 12C3.3 10.2 4.5 9.2 6 9.2C7.5 9.2 8.7 10.2 8.7 12"/><path d="M10.8 6.3H13.2M10.8 9H13.2"/></svg>;
+    case 'settings':
+      return <svg {...s} viewBox="0 0 17 17" {...common}><circle cx="8.5" cy="8.5" r="2.6"/><path d="M8.5 1.8V3.6M8.5 13.4V15.2M15.2 8.5H13.4M3.6 8.5H1.8M13.2 3.8L11.9 5.1M5.1 11.9L3.8 13.2M13.2 13.2L11.9 11.9M5.1 5.1L3.8 3.8"/></svg>;
+    case 'support':
+      return <svg {...s} viewBox="0 0 17 17" {...common}><path d="M2 8.3C2 4.8 4.9 2 8.5 2C12.1 2 15 4.8 15 8.3C15 11.7 12.1 14.5 8.5 14.5C7.6 14.5 6.7 14.3 6 13.9L2.5 14.8L3.5 11.7C2.6 10.8 2 9.6 2 8.3Z"/></svg>;
+    default:
+      return null;
+  }
+}
 
 export default function App({ Component, pageProps }) {
   const router = useRouter();
@@ -426,7 +451,7 @@ export default function App({ Component, pageProps }) {
                 <div className="nav-section-label">{section.section}</div>
                 {section.items.map(item => (
                   <Link href={item.href} key={item.href} className={`nav-item ${router.pathname === item.href ? 'active' : ''}`}>
-                    <span>{item.icon}</span>
+                    <NavIcon name={item.icon} />
                     {item.label}
                   </Link>
                 ))}
@@ -443,14 +468,14 @@ export default function App({ Component, pageProps }) {
       {!isPublicPage && (
         <nav className="bottom-nav">
           {[
-            { href:'/dashboard', icon:'📊', label:'Dashboard' },
-            { href:'/trade', icon:'⚡', label:'Trade' },
-            { href:'/wallet', icon:'💳', label:'Wallet' },
-            { href:'/history', icon:'📋', label:'History' },
-            { href:'/settings', icon:'⚙️', label:'Settings' },
+            { href:'/dashboard', icon:'dashboard', label:'Dashboard' },
+            { href:'/trade', icon:'trade', label:'Trade' },
+            { href:'/wallet', icon:'wallet', label:'Wallet' },
+            { href:'/history', icon:'history', label:'History' },
+            { href:'/settings', icon:'settings', label:'Settings' },
           ].map(item => (
             <Link key={item.href} href={item.href} className={`bn-item ${router.pathname === item.href ? 'active' : ''}`}>
-              <span className="bn-icon">{item.icon}</span>
+              <span className="bn-icon"><NavIcon name={item.icon} size={18} /></span>
               {item.label}
             </Link>
           ))}

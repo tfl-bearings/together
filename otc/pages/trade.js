@@ -111,14 +111,19 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
               <button onClick={() => setAssetModalOpen(true)} style={{
                 display:'flex', alignItems:'center', gap:'.65rem', background:'var(--surface)', border:'1px solid var(--border-strong)',
                 borderRadius:10, padding:'.5rem .9rem .5rem .5rem', cursor:'pointer', fontFamily:'inherit' }}>
-                <span style={{ fontSize:'1.3rem', width:32, height:32, display:'flex', alignItems:'center', justifyContent:'center', background:'var(--accent-bg)', borderRadius:'50%' }}>
-                  {asset?.icon || '\u26A1'}
+                <span style={{
+                  fontSize: asset?.icon?.length > 2 ? '.62rem' : asset?.icon?.length > 1 ? '.85rem' : '1.3rem',
+                  fontWeight: 700, width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  background: 'var(--accent-bg)', borderRadius: '50%', letterSpacing: '-0.03em' }}>
+                  {asset?.icon || '•'}
                 </span>
                 <span style={{ textAlign:'left' }}>
                   <div style={{ fontWeight:700, fontSize:'.9rem', color:'var(--text)' }}>{asset?.name || selected}</div>
                   <div style={{ fontSize:'.7rem', color:'var(--text2)' }}>{selected} / USDT</div>
                 </span>
-                <span style={{ color:'var(--text2)', marginLeft:'.2rem' }}>\u25BE</span>
+                <span style={{ color:'var(--text2)', marginLeft:'.2rem', display:'flex', alignItems:'center' }}>
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                </span>
               </button>
               <div style={{ display:'flex', alignItems:'baseline', gap:'.6rem' }}>
                 <div className="mono" style={{ fontSize:'1.35rem', fontWeight:700, color:'var(--text)' }}>
@@ -151,10 +156,10 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
             {/* Buy / Sell toggle */}
             <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:'.5rem', marginBottom:'1.25rem' }}>
               <button className={`btn ${direction==='buy' ? 'btn-buy' : 'btn-secondary'} btn-full`} onClick={() => setDirection('buy')}>
-                \u25B2 BUY
+                ▲ BUY
               </button>
               <button className={`btn ${direction==='sell' ? 'btn-sell' : 'btn-secondary'} btn-full`} onClick={() => setDirection('sell')}>
-                \u25BC SELL
+                ▼ SELL
               </button>
             </div>
 
@@ -216,12 +221,12 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
 
             {error && (
               <div style={{ background:'var(--danger-bg)', border:'1px solid var(--border-strong)', borderRadius:8, padding:'.65rem .9rem', marginBottom:'.85rem', fontSize:'.8rem', color:'var(--danger)' }}>
-                \u26A0 {error}
+                ⚠ {error}
               </div>
             )}
             {success && (
               <div style={{ background:'var(--accent-bg)', border:'1px solid var(--border-strong)', borderRadius:8, padding:'.65rem .9rem', marginBottom:'.85rem', fontSize:'.8rem', color:'var(--accent)' }}>
-                \u2713 {success}
+                ✓ {success}
               </div>
             )}
 
@@ -246,9 +251,9 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
             <div className="modal-hd" style={{ display:'flex', alignItems:'center', justifyContent:'space-between' }}>
               <div>
                 <div className="modal-title">Select asset</div>
-                <div className="modal-sub">Crypto, metals and stocks \u2014 settled in USDT</div>
+                <div className="modal-sub">Crypto, metals and stocks — settled in USDT</div>
               </div>
-              <button onClick={() => setAssetModalOpen(false)} style={{ background:'transparent', border:'none', color:'var(--text2)', fontSize:'1.2rem', cursor:'pointer', padding:'.25rem .5rem' }}>\u2715</button>
+              <button onClick={() => setAssetModalOpen(false)} style={{ background:'transparent', border:'none', color:'var(--text2)', fontSize:'1.2rem', cursor:'pointer', padding:'.25rem .5rem' }}>✕</button>
             </div>
 
             <div style={{ padding:'.85rem 1.5rem 0', display:'flex', gap:'.4rem', flexWrap:'wrap' }}>
@@ -270,7 +275,9 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
                 <div key={symbol} onClick={() => { setSelected(symbol); setAssetModalOpen(false); }}
                   style={{ display:'flex', alignItems:'center', padding:'.6rem .5rem', borderRadius:8, cursor:'pointer',
                     background: selected===symbol ? 'var(--accent-bg)' : 'transparent' }}>
-                  <span style={{ fontSize:'1.2rem', width:32, textAlign:'center' }}>{a.icon}</span>
+                  <span style={{
+                    fontSize: a.icon?.length > 2 ? '.58rem' : a.icon?.length > 1 ? '.8rem' : '1.2rem',
+                    fontWeight: 700, width: 32, textAlign: 'center', letterSpacing: '-0.03em' }}>{a.icon}</span>
                   <div style={{ flex:1, marginLeft:'.5rem' }}>
                     <div style={{ fontWeight:600, fontSize:'.85rem' }}>{a.symbol}</div>
                     <div style={{ fontSize:'.72rem', color:'var(--text3)' }}>{a.name}</div>
