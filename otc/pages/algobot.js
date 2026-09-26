@@ -55,7 +55,7 @@ export default function AlgoBotPage({ walletAddress, walletConnected, onConnect 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem', marginBottom: '2rem' }}>
         {[
           { title: 'Reads real momentum', desc: '24-hour price movement across BTC, ETH, SOL, BNB and XRP — the same kind of signal any technical trader watches.' },
-          { title: 'Executes on the real market', desc: "Trades place directly on the exchange, not against SnipeXTrade's own book. We're not the counterparty to your trades." },
+          { title: 'Executes on the real market', desc: "Trades place directly on the exchange, We're not the counterparty to your trades." },
           { title: 'Sized to your risk', desc: 'Position size is a configured percentage of your balance per trade — never all-in on a single signal.' },
           { title: 'Transparent, not a black box', desc: 'Every trade AlgoBot makes is logged with the reason behind it. You can see exactly why it acted.' },
         ].map((f, i) => (
