@@ -58,8 +58,8 @@ export default function KycPage({ walletAddress, walletConnected, onConnect }) {
         <Head><title>Identity Verification | SnipeXTrade</title></Head>
         <div className="page-title">Identity Verification</div>
         <div className="card" style={{ marginTop:'1rem' }}>
-          <div className="empty-state">Connect your wallet to continue.</div>
-          <button className="btn btn-primary btn-full" onClick={onConnect} style={{ marginTop:'1rem' }}>Connect Wallet</button>
+          <div className="empty-state">Sign up to continue.</div>
+          <button className="btn btn-primary btn-full" onClick={onConnect} style={{ marginTop:'1rem' }}>Sign Up</button>
         </div>
       </>
     );

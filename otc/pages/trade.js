@@ -229,7 +229,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
               onClick={openTrade} disabled={loading}>
               {loading ? <><span className="spinner" style={{width:14,height:14}} /> Opening...</>
                 : walletConnected ? `${direction === 'buy' ? '\u25B2 BUY' : '\u25BC SELL'} ${selected}`
-                : 'Connect Wallet to Trade'}
+                : 'Sign Up to Trade'}
             </button>
 
             <div style={{ marginTop:'.75rem', fontSize:'.72rem', color:'var(--text3)', textAlign:'center', lineHeight:'1.5' }}>

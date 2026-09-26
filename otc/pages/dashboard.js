@@ -49,9 +49,9 @@ export default function Dashboard({ walletAddress, walletConnected, onConnect })
       <div style={{ display:'flex', alignItems:'center', justifyContent:'center', minHeight:'60vh' }}>
         <div style={{ textAlign:'center' }}>
           <div style={{ fontSize:'3rem', marginBottom:'1rem' }}>📊</div>
-          <div style={{ fontSize:'1.1rem', fontWeight:600, marginBottom:'.5rem' }}>Connect your wallet to start trading</div>
+          <div style={{ fontSize:'1.1rem', fontWeight:600, marginBottom:'.5rem' }}>Sign up to start trading</div>
           <div style={{ color:'rgba(255,255,255,0.4)', fontSize:'.85rem', marginBottom:'1.5rem' }}>Access your dashboard, open trades, and portfolio</div>
-          <button className="btn btn-primary" onClick={onConnect}>Connect Wallet</button>
+          <button className="btn btn-primary" onClick={onConnect}>Sign Up</button>
         </div>
       </div>
     );

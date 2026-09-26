@@ -11,7 +11,7 @@ export default async function handler(req, res) {
     const session = await db.collection('user_sessions').findOne({ token, expiresAt: { $gt: new Date() } });
     if (!session) return res.status(200).json({ loggedIn: false });
 
-    return res.status(200).json({ loggedIn: true, walletAddress: session.walletAddress, email: session.email });
+    return res.status(200).json({ loggedIn: true, walletAddress: session.walletAddress, email: session.email, evmAddress: session.evmAddress });
   } catch (e) {
     return res.status(200).json({ loggedIn: false });
   }

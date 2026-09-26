@@ -21,7 +21,7 @@ export default function History({ walletAddress, walletConnected, onConnect }) {
         <div style={{ textAlign:'center' }}>
           <div style={{ fontSize:'3rem', marginBottom:'1rem' }}>📋</div>
           <div style={{ fontWeight:600, marginBottom:'1rem' }}>Connect wallet to view history</div>
-          <button className="btn btn-primary" onClick={onConnect}>Connect Wallet</button>
+          <button className="btn btn-primary" onClick={onConnect}>Sign Up</button>
         </div>
       </div>
     );

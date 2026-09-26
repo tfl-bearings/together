@@ -90,8 +90,8 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
       <div style={{ display:'flex', alignItems:'center', justifyContent:'center', minHeight:'60vh' }}>
         <div style={{ textAlign:'center' }}>
           <div style={{ fontSize:'3rem', marginBottom:'1rem' }}>💳</div>
-          <div style={{ fontWeight:600, marginBottom:'1rem' }}>Connect your wallet to manage funds</div>
-          <button className="btn btn-primary" onClick={onConnect}>Connect Wallet</button>
+          <div style={{ fontWeight:600, marginBottom:'1rem' }}>Sign up to manage funds</div>
+          <button className="btn btn-primary" onClick={onConnect}>Sign Up</button>
         </div>
       </div>
     );

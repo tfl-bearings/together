@@ -139,7 +139,7 @@ export default function Landing() {
       {/* CTA */}
       <section style={{ padding:'5rem 2rem', textAlign:'center' }}>
         <div style={{ fontSize:'2rem', fontWeight:800, marginBottom:'1rem' }}>Ready to start trading?</div>
-        <div style={{ color:'rgba(255,255,255,0.5)', marginBottom:'2rem' }}>Connect your wallet and deposit USDT to begin</div>
+        <div style={{ color:'rgba(255,255,255,0.5)', marginBottom:'2rem' }}>Sign up and deposit USDT to begin</div>
         <Link href="/trade" className="btn btn-primary" style={{ fontSize:'1rem', padding:'.85rem 2.5rem' }}>Open Your First Trade →</Link>
       </section>
 

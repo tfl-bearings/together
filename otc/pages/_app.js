@@ -70,12 +70,14 @@ export default function App({ Component, pageProps }) {
   const [walletAddress, setWalletAddress] = useState('');
   const [walletConnected, setWalletConnected] = useState(false);
   const [userEmail, setUserEmail] = useState('');
+  const [userEvmAddress, setUserEvmAddress] = useState('');
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [authMode, setAuthMode] = useState('signup'); // 'signup' | 'login'
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
   const [authError, setAuthError] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
+  const [walletConnecting, setWalletConnecting] = useState(false);
   const [maintenance, setMaintenance] = useState(false);
   const [maintenanceMsg, setMaintenanceMsg] = useState('');
   const [theme, setTheme] = useState('dark');
@@ -84,7 +86,8 @@ export default function App({ Component, pageProps }) {
     fetch('/api/session').then(r => r.json()).then(d => {
       if (d.loggedIn) {
         setWalletAddress(d.walletAddress);
-        setUserEmail(d.email);
+        setUserEmail(d.email || '');
+        setUserEvmAddress(d.evmAddress || '');
         setWalletConnected(true);
       }
     }).catch(() => {});
@@ -135,8 +138,48 @@ export default function App({ Component, pageProps }) {
 
   const logout = async () => {
     await fetch('/api/logout', { method: 'POST' }).catch(() => {});
-    setWalletAddress(''); setUserEmail(''); setWalletConnected(false);
+    setWalletAddress(''); setUserEmail(''); setUserEvmAddress(''); setWalletConnected(false);
     router.push('/');
+  };
+
+  const connectEvmWallet = async () => {
+    setAuthError('');
+    if (!window.ethereum) {
+      setAuthError('No EVM wallet found. Install MetaMask or a similar browser wallet.');
+      return;
+    }
+    setWalletConnecting(true);
+    try {
+      const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
+      const address = accounts[0];
+      const nonceRes = await fetch('/api/wallet-nonce', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ address }),
+      });
+      const { message, error: nonceError } = await nonceRes.json();
+      if (nonceError) { setAuthError(nonceError); setWalletConnecting(false); return; }
+
+      const signature = await window.ethereum.request({
+        method: 'personal_sign', params: [message, address],
+      });
+
+      const loginRes = await fetch('/api/wallet-login', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ address, signature }),
+      });
+      const data = await loginRes.json();
+      if (data.success) {
+        setWalletAddress(data.walletAddress);
+        setUserEvmAddress(data.evmAddress);
+        setWalletConnected(true);
+        setShowAuthModal(false);
+        router.push('/dashboard');
+      } else {
+        setAuthError(data.error || 'Wallet sign-in failed.');
+      }
+    } catch (e) {
+      if (e.code === 4001) setAuthError('Request cancelled.');
+      else setAuthError('Wallet sign-in failed. Please try again.');
+    }
+    setWalletConnecting(false);
   };
 
   const isPublicPage = ['/', '/terms', '/privacy', '/risk-disclaimer', '/refund-policy'].includes(router.pathname);
@@ -309,7 +352,7 @@ export default function App({ Component, pageProps }) {
                 <Link href="/wallet?tab=deposit" className="btn btn-primary" style={{ fontSize:'.8rem', padding:'.4rem .9rem', marginRight:'.75rem' }}>Deposit</Link>
                 <div className="wallet-badge" onClick={logout} title="Click to log out">
                   <div style={{ width:7, height:7, borderRadius:'50%', background:'var(--accent)' }} />
-                  {userEmail}
+                  {userEmail || (userEvmAddress ? `${userEvmAddress.slice(0,6)}...${userEvmAddress.slice(-4)}` : 'Account')}
                 </div>
               </>
             ) : (
@@ -334,6 +377,15 @@ export default function App({ Component, pageProps }) {
               <div className="modal-sub">{authMode === 'signup' ? 'Sign up to deposit and start trading' : 'Welcome back to SnipeXTrade'}</div>
             </div>
             <div className="modal-body" style={{ display:'flex', flexDirection:'column', gap:'.85rem' }}>
+              <button onClick={connectEvmWallet} disabled={walletConnecting} className="btn btn-secondary btn-full" style={{ display:'flex', alignItems:'center', justifyContent:'center', gap:'.6rem' }}>
+                <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M2 5.5L9 9.5L16 5.5" stroke="currentColor" strokeWidth="1.4"/><rect x="2" y="4" width="14" height="10" rx="1.5" stroke="currentColor" strokeWidth="1.4"/></svg>
+                {walletConnecting ? 'Confirm in your wallet...' : 'Continue with EVM Wallet'}
+              </button>
+              <div style={{ display:'flex', alignItems:'center', gap:'.75rem', color:'var(--text3)', fontSize:'.75rem' }}>
+                <div style={{ flex:1, height:1, background:'var(--border)' }} />
+                or
+                <div style={{ flex:1, height:1, background:'var(--border)' }} />
+              </div>
               <div>
                 <div className="input-label">Email</div>
                 <input className="input" type="email" value={authEmail} onChange={e => setAuthEmail(e.target.value)} placeholder="you@example.com" />
