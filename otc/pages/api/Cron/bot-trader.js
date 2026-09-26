@@ -1,7 +1,7 @@
-import { connectToDatabase } from '../../lib/mongodb';
-import { getAllPrices } from '../../lib/prices';
-import { generateAllSignals } from '../../lib/aiSignals';
-import { isExchangeConfigured, placeMarketOrder } from '../../lib/exchangeRouter';
+import { connectToDatabase } from '../../../lib/mongodb';
+import { getAllPrices } from '../../../lib/prices';
+import { generateAllSignals } from '../../../lib/aiSignals';
+import { isExchangeConfigured, placeMarketOrder } from '../../../lib/exchangeRouter';
 
 // The auto-trading bot for $100/mo subscribers. Deliberately NOT a dial an
 // admin sets to control win rate — it acts on the same real momentum signal
