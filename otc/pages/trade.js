@@ -11,11 +11,12 @@ const TIMEFRAMES = ['1m', '5m', '15m', '30m', '1h', '4h', '1d']; // real Binance
 // live via a direct WebSocket connection straight to Binance's public stream
 // — free, no key — so the chart actually moves in real time instead of only
 // jumping when the cron refreshes. Only crypto has this so far.
-function PriceChart({ symbol, category }) {
+function PriceChart({ symbol, category, trades = [] }) {
   const containerRef = useRef(null);
   const chartRef = useRef(null);
   const seriesRef = useRef(null);
   const wsRef = useRef(null);
+  const priceLinesRef = useRef([]);
   const [interval, setInterval_] = useState('15m');
   const [status, setStatus] = useState('loading'); // loading | ok | unavailable | error
 
@@ -26,7 +27,7 @@ function PriceChart({ symbol, category }) {
     (async () => {
       setStatus('loading');
       try {
-        const { createChart, ColorType } = await import('lightweight-charts');
+        const { createChart, ColorType, LineStyle } = await import('lightweight-charts');
         const res = await fetch(`/api/candles?symbol=${symbol}&interval=${interval}`);
         const data = await res.json();
         if (cancelled) return;
@@ -98,6 +99,51 @@ function PriceChart({ symbol, category }) {
       if (chartRef.current) { chartRef.current.remove(); chartRef.current = null; }
     };
   }, [symbol, category, interval]);
+
+  // Draws each trade as: a horizontal price line at entry (open trades stay
+  // visible, closed ones are removed) plus an arrow marker at the exact
+  // candle where it opened — same idea as the entry-level line you'd see on
+  // a forex platform's chart.
+  useEffect(() => {
+    if (status !== 'ok' || !seriesRef.current) return;
+    let cancelled = false;
+
+    (async () => {
+      const { LineStyle } = await import('lightweight-charts');
+      if (cancelled || !seriesRef.current) return;
+
+      priceLinesRef.current.forEach(pl => { try { seriesRef.current.removePriceLine(pl); } catch (_) {} });
+      priceLinesRef.current = [];
+
+      const styles = getComputedStyle(document.documentElement);
+      const accent = styles.getPropertyValue('--accent').trim() || '#00C2A8';
+      const danger = styles.getPropertyValue('--danger').trim() || '#FF5470';
+
+      const markers = [];
+      trades.forEach(t => {
+        const color = t.direction === 'buy' ? accent : danger;
+        if (t.status === 'open') {
+          const line = seriesRef.current.createPriceLine({
+            price: t.entryPrice, color, lineWidth: 1, lineStyle: LineStyle.Dashed,
+            axisLabelVisible: true, title: `${t.direction.toUpperCase()} $${t.amount?.toFixed(0)}`,
+          });
+          priceLinesRef.current.push(line);
+        }
+        if (t.openedAt) {
+          markers.push({
+            time: Math.floor(new Date(t.openedAt).getTime() / 1000),
+            position: t.direction === 'buy' ? 'belowBar' : 'aboveBar',
+            color, shape: t.direction === 'buy' ? 'arrowUp' : 'arrowDown',
+            text: `${t.direction === 'buy' ? 'Buy' : 'Sell'} @ ${t.entryPrice?.toFixed(2)}`,
+          });
+        }
+      });
+      markers.sort((a, b) => a.time - b.time);
+      try { seriesRef.current.setMarkers(markers); } catch (_) {}
+    })();
+
+    return () => { cancelled = true; };
+  }, [trades, status]);
 
   return (
     <div>
@@ -184,6 +230,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
   const [success, setSuccess] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [assetModalOpen, setAssetModalOpen] = useState(false);
+  const [userTrades, setUserTrades] = useState([]);
 
   const fetchPrices = useCallback(async () => {
     setRefreshing(true);
@@ -201,13 +248,16 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
       const res = await fetch(`/api/dashboard?wallet=${walletAddress}`);
       const data = await res.json();
       if (data.balance !== undefined) setBalance(data.balance);
+      const open = data.openTrades || [];
+      const closed = (data.closedTrades || []).slice(0, 20); // recent history only, keeps the chart readable
+      setUserTrades([...open, ...closed]);
     } catch (_) {}
   }, [walletAddress]);
 
   useEffect(() => {
     fetchPrices();
     fetchBalance();
-    const interval = setInterval(fetchPrices, 30000);
+    const interval = setInterval(() => { fetchPrices(); fetchBalance(); }, 30000);
     return () => clearInterval(interval);
   }, [fetchPrices, fetchBalance]);
 
@@ -300,7 +350,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
             </div>
 
             {/* Chart */}
-            <PriceChart symbol={selected} category={asset?.category} />
+            <PriceChart symbol={selected} category={asset?.category} trades={userTrades.filter(t => t.symbol === selected)} />
           </div>
         </div>
 

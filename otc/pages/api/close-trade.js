@@ -42,7 +42,7 @@ export default async function handler(req, res) {
       // This position lives on the real exchange — actually sell/buy it back there.
       // Don't price this against our own feed; use the real fill.
       const quantity = (trade.exposure / trade.entryPrice).toFixed(6);
-      const order = await placeMarketOrder({ symbol: trade.symbol, side: closeDirection, quantity });
+      const order = await placeMarketOrder({ symbol: trade.symbol, side: closeDirection, quantity, referencePrice: marketPrice });
       exitPrice = order.avgPrice || marketPrice;
       const direction = trade.direction === 'buy' ? 1 : -1;
       pnl = (exitPrice - trade.entryPrice) * direction * quantity;

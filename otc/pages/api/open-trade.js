@@ -114,7 +114,7 @@ export default async function handler(req, res) {
     if (viaAiSignal) {
       // Real execution against the external exchange — SnipeXTrade is not the counterparty here.
       const quantity = (amt / marketPrice).toFixed(6);
-      const order = await placeMarketOrder({ symbol, side: direction, quantity });
+      const order = await placeMarketOrder({ symbol, side: direction, quantity, referencePrice: marketPrice });
       entryPrice = order.avgPrice || marketPrice;
       executionVenue = 'external_exchange';
       exchangeOrderId = order.orderId;

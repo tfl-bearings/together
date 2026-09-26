@@ -27,7 +27,7 @@ export default async function handler(req, res) {
 
   const { db } = await connectToDatabase();
   const now = new Date();
-  const summary = { opened: 0, closed: 0, skippedUsers: 0, skippedSymbols: 0, errors: 0 };
+  const summary = { opened: 0, closed: 0, skippedUsers: 0, skippedSymbols: 0, noFill: 0, errors: 0 };
 
   try {
     if (!isExchangeConfigured()) {
@@ -81,7 +81,7 @@ export default async function handler(req, res) {
             // Signal flipped — close the bot's position. Mirrors close-trade.js's viaAiSignal branch.
             const closeDirection = existingTrade.direction === 'buy' ? 'sell' : 'buy';
             const quantity = (existingTrade.exposure / existingTrade.entryPrice).toFixed(6);
-            const order = await placeMarketOrder({ symbol, side: closeDirection, quantity });
+            const order = await placeMarketOrder({ symbol, side: closeDirection, quantity, referencePrice: marketPrice });
             const exitPrice = order.avgPrice || marketPrice;
             const dirMultiplier = existingTrade.direction === 'buy' ? 1 : -1;
             const pnl = (exitPrice - existingTrade.entryPrice) * dirMultiplier * quantity;
@@ -102,7 +102,7 @@ export default async function handler(req, res) {
             if (amt < MIN_TRADE_USDT || amt > balance) continue;
 
             const quantity = (amt / marketPrice).toFixed(6);
-            const order = await placeMarketOrder({ symbol, side: signal.direction, quantity });
+            const order = await placeMarketOrder({ symbol, side: signal.direction, quantity, referencePrice: marketPrice });
             const entryPrice = order.avgPrice || marketPrice;
 
             await db.collection('users').updateOne({ walletAddress: user.walletAddress }, { $inc: { balanceUsdt: -amt } });
@@ -117,8 +117,14 @@ export default async function handler(req, res) {
           }
           // else: existing position already matches the current signal direction — leave it alone.
         } catch (e) {
-          console.error(`[bot-trader] ${user.walletAddress} ${symbol}:`, e.message);
-          summary.errors++;
+          if (e.message.includes('did not fill within')) {
+            // Expected and healthy — the no-slippage guarantee doing its job,
+            // not a malfunction. The bot will reassess this symbol next cycle.
+            summary.noFill++;
+          } else {
+            console.error(`[bot-trader] ${user.walletAddress} ${symbol}:`, e.message);
+            summary.errors++;
+          }
         }
       }
     }

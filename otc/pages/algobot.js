@@ -47,7 +47,7 @@ export default function AlgoBotPage({ walletAddress, walletConnected, onConnect 
         </div>
         <h1 style={{ fontSize: '2.1rem', fontWeight: 800, marginBottom: '.75rem', letterSpacing: '-0.02em' }}>Meet AlgoBot</h1>
         <p style={{ color: 'var(--text2)', fontSize: '1rem', maxWidth: 560, margin: '0 auto' }}>
-          A momentum-based trading algorithm that watches the market for you and executes on your behalf — on the real exchange, at real prices. No screens to stare at, no trades to babysit.
+          A momentum-based trading algorithm that watches the market for you and trades on your behalf — on the real market, at real prices. No screens to stare at, no trades to babysit.
         </p>
       </div>
 
