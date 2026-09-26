@@ -4,13 +4,19 @@ import Head from 'next/head';
 const CATEGORIES = ['All', 'Crypto', 'Metals', 'Stocks'];
 const LEVERAGES = [1, 2, 5, 10];
 const BRANDFETCH_CLIENT_ID = process.env.NEXT_PUBLIC_BRANDFETCH_CLIENT_ID || '';
+const TIMEFRAMES = ['1m', '5m', '15m', '30m', '1h', '4h', '1d']; // real Binance intervals
 
-// Real candlestick chart, reading from our own cached (but real, mirrored-not-
-// generated) candle data. Only crypto has candle data so far — see fetch-candles.js.
+// Real candlestick chart. Historical candles come from our own cached mirror
+// of Binance's real data (see fetch-candles.js). The CURRENT candle updates
+// live via a direct WebSocket connection straight to Binance's public stream
+// — free, no key — so the chart actually moves in real time instead of only
+// jumping when the cron refreshes. Only crypto has this so far.
 function PriceChart({ symbol, category }) {
   const containerRef = useRef(null);
   const chartRef = useRef(null);
   const seriesRef = useRef(null);
+  const wsRef = useRef(null);
+  const [interval, setInterval_] = useState('15m');
   const [status, setStatus] = useState('loading'); // loading | ok | unavailable | error
 
   useEffect(() => {
@@ -21,7 +27,7 @@ function PriceChart({ symbol, category }) {
       setStatus('loading');
       try {
         const { createChart, ColorType } = await import('lightweight-charts');
-        const res = await fetch(`/api/candles?symbol=${symbol}&interval=1h`);
+        const res = await fetch(`/api/candles?symbol=${symbol}&interval=${interval}`);
         const data = await res.json();
         if (cancelled) return;
 
@@ -40,7 +46,7 @@ function PriceChart({ symbol, category }) {
           layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor },
           grid: { vertLines: { color: gridColor }, horzLines: { color: gridColor } },
           width: containerRef.current.clientWidth,
-          height: 360,
+          height: 328,
           timeScale: { borderColor: gridColor },
           rightPriceScale: { borderColor: gridColor },
         });
@@ -53,6 +59,23 @@ function PriceChart({ symbol, category }) {
 
         chartRef.current = chart;
         seriesRef.current = series;
+
+        // Live tick — direct to Binance's free public WebSocket, updates just
+        // the current forming candle in real time between cron refreshes.
+        const wsSymbol = symbol.toLowerCase() + 'usdt';
+        const ws = new WebSocket(`wss://stream.binance.com:9443/ws/${wsSymbol}@kline_${interval}`);
+        ws.onmessage = (msg) => {
+          try {
+            const payload = JSON.parse(msg.data);
+            const k = payload.k;
+            if (!k || !seriesRef.current) return;
+            seriesRef.current.update({
+              time: Math.floor(k.t / 1000),
+              open: parseFloat(k.o), high: parseFloat(k.h), low: parseFloat(k.l), close: parseFloat(k.c),
+            });
+          } catch (_) {}
+        };
+        wsRef.current = ws;
 
         const handleResize = () => {
           if (containerRef.current && chartRef.current) {
@@ -71,25 +94,42 @@ function PriceChart({ symbol, category }) {
 
     return () => {
       cancelled = true;
+      if (wsRef.current) { wsRef.current.close(); wsRef.current = null; }
       if (chartRef.current) { chartRef.current.remove(); chartRef.current = null; }
     };
-  }, [symbol, category]);
+  }, [symbol, category, interval]);
 
-  if (status === 'unavailable' || status === 'error') {
-    return (
-      <div style={{ height: 360, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: '.5rem',
-        background: 'radial-gradient(ellipse 500px 260px at 50% 0%, var(--accent-bg) 0%, transparent 72%), var(--bg)' }}>
-        <div style={{ color: 'var(--text3)', fontSize: '.85rem' }}>
-          {status === 'error' ? 'Chart temporarily unavailable' : 'Live chart not yet available for this asset'}
+  return (
+    <div>
+      {category === 'crypto' && (
+        <div style={{ display: 'flex', gap: '.35rem', padding: '.6rem .9rem', borderBottom: '1px solid var(--border)' }}>
+          {TIMEFRAMES.map(tf => (
+            <button key={tf} onClick={() => setInterval_(tf)}
+              style={{ padding: '.3rem .6rem', borderRadius: 6, border: '1px solid', cursor: 'pointer', fontFamily: 'var(--font-mono)', fontSize: '.72rem', fontWeight: 600,
+                background: interval === tf ? 'var(--accent-bg)' : 'transparent',
+                borderColor: interval === tf ? 'var(--border-strong)' : 'transparent',
+                color: interval === tf ? 'var(--accent)' : 'var(--text2)' }}>
+              {tf}
+            </button>
+          ))}
         </div>
-        <div style={{ color: 'var(--text3)', fontSize: '.72rem' }}>
-          {category === 'crypto' ? 'Data refreshes on a schedule — try again shortly' : 'Historical data for metals and stocks is coming soon'}
-        </div>
-      </div>
-    );
-  }
+      )}
 
-  return <div ref={containerRef} style={{ height: 360, width: '100%' }} />;
+      {status === 'unavailable' || status === 'error' ? (
+        <div style={{ height: 328, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: '.5rem',
+          background: 'radial-gradient(ellipse 500px 260px at 50% 0%, var(--accent-bg) 0%, transparent 72%), var(--bg)' }}>
+          <div style={{ color: 'var(--text3)', fontSize: '.85rem' }}>
+            {status === 'error' ? 'Chart temporarily unavailable' : 'Live chart not yet available for this asset'}
+          </div>
+          <div style={{ color: 'var(--text3)', fontSize: '.72rem' }}>
+            {category === 'crypto' ? 'Data refreshes on a schedule — try again shortly' : 'Historical data for metals and stocks is coming soon'}
+          </div>
+        </div>
+      ) : (
+        <div ref={containerRef} style={{ height: 328, width: '100%' }} />
+      )}
+    </div>
+  );
 }
 
 

@@ -11,8 +11,8 @@ import { connectToDatabase } from '../../../lib/mongodb';
 
 const CRON_SECRET = process.env.CRON_SECRET || '';
 const CRYPTO_SYMBOLS = ['BTC', 'ETH', 'SOL', 'BNB', 'XRP']; // matches ASSETS crypto category in lib/prices.js
-const INTERVAL = '1h';
-const LIMIT = 200; // ~8 days of hourly candles
+const INTERVALS = ['1m', '5m', '15m', '30m', '1h', '4h', '1d']; // real Binance intervals — matches the timeframe selector on the chart
+const LIMIT = 200;
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
@@ -25,31 +25,33 @@ export default async function handler(req, res) {
   let failed = 0;
 
   for (const symbol of CRYPTO_SYMBOLS) {
-    try {
-      const pair = `${symbol}USDT`;
-      const url = `https://api.binance.com/api/v3/klines?symbol=${pair}&interval=${INTERVAL}&limit=${LIMIT}`;
-      const res2 = await fetch(url, { signal: AbortSignal.timeout(8000) });
-      if (!res2.ok) throw new Error(`Binance returned ${res2.status}`);
-      const raw = await res2.json();
+    for (const interval of INTERVALS) {
+      try {
+        const pair = `${symbol}USDT`;
+        const url = `https://api.binance.com/api/v3/klines?symbol=${pair}&interval=${interval}&limit=${LIMIT}`;
+        const res2 = await fetch(url, { signal: AbortSignal.timeout(8000) });
+        if (!res2.ok) throw new Error(`Binance returned ${res2.status}`);
+        const raw = await res2.json();
 
-      // Binance kline format: [openTime, open, high, low, close, volume, closeTime, ...]
-      const candles = raw.map(k => ({
-        time: Math.floor(k[0] / 1000), // seconds, what lightweight-charts expects
-        open: parseFloat(k[1]),
-        high: parseFloat(k[2]),
-        low: parseFloat(k[3]),
-        close: parseFloat(k[4]),
-      }));
+        // Binance kline format: [openTime, open, high, low, close, volume, closeTime, ...]
+        const candles = raw.map(k => ({
+          time: Math.floor(k[0] / 1000), // seconds, what lightweight-charts expects
+          open: parseFloat(k[1]),
+          high: parseFloat(k[2]),
+          low: parseFloat(k[3]),
+          close: parseFloat(k[4]),
+        }));
 
-      await db.collection('price_candles').updateOne(
-        { symbol, interval: INTERVAL },
-        { $set: { symbol, interval: INTERVAL, candles, updatedAt: now } },
-        { upsert: true }
-      );
-      updated++;
-    } catch (e) {
-      console.error(`[fetch-candles] ${symbol}:`, e.message);
-      failed++;
+        await db.collection('price_candles').updateOne(
+          { symbol, interval },
+          { $set: { symbol, interval, candles, updatedAt: now } },
+          { upsert: true }
+        );
+        updated++;
+      } catch (e) {
+        console.error(`[fetch-candles] ${symbol} ${interval}:`, e.message);
+        failed++;
+      }
     }
   }
 
