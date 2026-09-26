@@ -1,6 +1,26 @@
 import { connectToDatabase } from '../../lib/mongodb';
 import { requireAdmin } from '../../lib/middleware';
-import { generateSecret, getQrDataUrl, verifyTotp } from '../../lib/totp';
+import * as OTPAuth from 'otpauth';
+import QRCode from 'qrcode';
+
+// Inlined (not a separate lib file) — same reasoning as kyc.js: fewer local
+// files means fewer things that can fail to make it into the repo.
+function generateSecret() {
+  return new OTPAuth.Secret({ size: 20 }).base32;
+}
+function makeTotp(secretBase32, email) {
+  return new OTPAuth.TOTP({
+    issuer: 'SnipeXTrade Admin', label: email, algorithm: 'SHA1', digits: 6, period: 30,
+    secret: OTPAuth.Secret.fromBase32(secretBase32),
+  });
+}
+async function getQrDataUrl(secretBase32, email) {
+  return QRCode.toDataURL(makeTotp(secretBase32, email).toString());
+}
+function verifyTotp(secretBase32, token, window = 1) {
+  const delta = makeTotp(secretBase32, 'verify').validate({ token: String(token).replace(/\s/g, ''), window });
+  return delta !== null;
+}
 
 export default async function handler(req, res) {
   const session = await requireAdmin(req, res);

@@ -1,6 +1,16 @@
 import { connectToDatabase } from '../../lib/mongodb';
 import { generateToken } from '../../lib/auth';
-import { verifyTotp } from '../../lib/totp';
+import * as OTPAuth from 'otpauth';
+
+// Inlined for the same reason as in kyc.js and 2fa.js — no separate lib file to lose.
+function verifyTotp(secretBase32, token, window = 1) {
+  const totp = new OTPAuth.TOTP({
+    issuer: 'SnipeXTrade Admin', label: 'verify', algorithm: 'SHA1', digits: 6, period: 30,
+    secret: OTPAuth.Secret.fromBase32(secretBase32),
+  });
+  const delta = totp.validate({ token: String(token).replace(/\s/g, ''), window });
+  return delta !== null;
+}
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });

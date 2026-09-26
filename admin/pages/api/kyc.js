@@ -1,7 +1,29 @@
 import { connectToDatabase } from '../../lib/mongodb';
 import { requireAdmin } from '../../lib/middleware';
-import { decrypt } from '../lib/crypto';
 import { ObjectId } from 'mongodb';
+import crypto from 'crypto';
+
+// Inlined here (not a separate lib file) so this route has zero local-file
+// dependencies beyond itself — one less thing that can fail to upload.
+// Must mirror otc/lib/security.js's encrypt() exactly, and ENCRYPTION_KEY
+// must be set to the SAME value on both the otc and admin Vercel projects.
+function getEncryptionKey() {
+  const key = process.env.ENCRYPTION_KEY;
+  if (!key || key.length < 32) {
+    throw new Error('ENCRYPTION_KEY env var is missing or too short (32+ chars required).');
+  }
+  return key;
+}
+function decrypt(encryptedData) {
+  const [ivHex, authTagHex, encryptedHex] = encryptedData.split(':');
+  const key = crypto.createHash('sha256').update(getEncryptionKey()).digest();
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(ivHex, 'hex'));
+  decipher.setAuthTag(Buffer.from(authTagHex, 'hex'));
+  return Buffer.concat([
+    decipher.update(Buffer.from(encryptedHex, 'hex')),
+    decipher.final(),
+  ]).toString('utf8');
+}
 
 export default async function handler(req, res) {
   const session = await requireAdmin(req, res);
