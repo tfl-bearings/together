@@ -6,7 +6,7 @@ const SETTINGS = [
   { key:'max_leverage', label:'Max Leverage', desc:'Maximum leverage allowed. Default: 10', type:'number', default:10 },
   { key:'bot_position_size_percent', label:'Bot Position Size %', desc:'% of a subscriber\'s balance the auto-trading bot risks per trade. Default: 10', type:'number', default:10 },
   { key:'bot_confidence_threshold', label:'Bot Confidence Threshold', desc:'Minimum signal confidence (0-1) required before the bot acts. Default: 0.6', type:'number', default:0.6 },
-  { key:'ai_subscription_price_usdt', label:'AI Subscription Price (USDT/month)', desc:'What subscribers pay for AI signals + auto-trading bot access. Default: 100', type:'number', default:100 },
+  { key:'ai_subscription_price_usdt', label:'AlgoBot Subscription Price (USDT/month)', desc:'What subscribers pay for AlgoBot signal access + auto-trading. Default: 100', type:'number', default:100 },
   { key:'overnight_fee_percent', label:'Overnight Fee %', desc:'Charged per night on open positions. Default: 0.05', type:'number', default:0.05 },
   { key:'withdrawal_fee_usdt', label:'Withdrawal Fee (USDT)', desc:'Flat fee per withdrawal. Default: 1', type:'number', default:1 },
   { key:'min_trade_usdt', label:'Min Trade (USDT)', desc:'Minimum trade size. Default: 10', type:'number', default:10 },
@@ -28,6 +28,7 @@ export default function Settings() {
     setSaving(key);
     const res = await fetch('/api/settings', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ key, value }) });
     const d = await res.json();
+    if (d.success) setValues(prev => ({ ...prev, [key]: value }));
     setMsg(d.success ? `✓ ${key} updated` : `Error: ${d.error}`);
     setSaving('');
     setTimeout(() => setMsg(''), 3000);
