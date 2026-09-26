@@ -87,7 +87,8 @@ async function verifyBscTransaction(txHash, expectedAmountUsdt, masterWallet) {
     return result;
 
   } catch (e) {
-    result.reason = `Verification error: ${e.message}. Deposit submitted for manual review.`;
+    console.error('[deposit] verification error:', e.message); // real detail stays server-side only
+    result.reason = 'Automated verification is temporarily unavailable. Your deposit was submitted for manual review.';
     result.needsManualReview = true;
     return result;
   }

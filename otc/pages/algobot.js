@@ -47,7 +47,7 @@ export default function AlgoBotPage({ walletAddress, walletConnected, onConnect 
         </div>
         <h1 style={{ fontSize: '2.1rem', fontWeight: 800, marginBottom: '.75rem', letterSpacing: '-0.02em' }}>Meet AlgoBot</h1>
         <p style={{ color: 'var(--text2)', fontSize: '1rem', maxWidth: 560, margin: '0 auto' }}>
-          A momentum-based trading algorithm that watches the market for you and trades on your behalf — on the real market, at real prices. No screens to stare at, no trades to babysit.
+          A momentum-based trading algorithm that watches the market for you and executes on your behalf — on the real exchange, at real prices. No screens to stare at, no trades to babysit.
         </p>
       </div>
 
@@ -55,7 +55,7 @@ export default function AlgoBotPage({ walletAddress, walletConnected, onConnect 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem', marginBottom: '2rem' }}>
         {[
           { title: 'Reads real momentum', desc: '24-hour price movement across BTC, ETH, SOL, BNB and XRP — the same kind of signal any technical trader watches.' },
-          { title: 'Executes on the real market', desc: "Trades place directly on the exchange, We're not the counterparty to your trades." },
+          { title: 'Executes on the real market', desc: "Trades place directly on the exchange, not against SnipeXTrade's own book. We're not the counterparty to your trades." },
           { title: 'Sized to your risk', desc: 'Position size is a configured percentage of your balance per trade — never all-in on a single signal.' },
           { title: 'Transparent, not a black box', desc: 'Every trade AlgoBot makes is logged with the reason behind it. You can see exactly why it acted.' },
         ].map((f, i) => (

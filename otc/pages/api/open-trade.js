@@ -95,8 +95,13 @@ export default async function handler(req, res) {
       const projectedBufferPercent = pool > 0 ? ((pool - projectedExposure) / pool) * 100 : 100;
 
       if (projectedBufferPercent < minBufferPercent) {
+        // Log the real internal reason server-side, but never expose the
+        // threshold, the pool size, or the concept of a "safety buffer" to
+        // the end user — that's internal risk-management detail, not
+        // something a customer should ever see in an error message.
+        console.log(`[open-trade] buffer halt: pool=$${pool.toFixed(2)} exposure=$${projectedExposure.toFixed(2)} threshold=${minBufferPercent}%`);
         return res.status(503).json({
-          error: `New trades are temporarily paused — opening this position would drop the platform's safety buffer below the configured minimum (${minBufferPercent}%). Please try a smaller size or try again later.`,
+          error: 'New trades are temporarily unavailable for this asset. Please try again shortly.',
         });
       }
     }

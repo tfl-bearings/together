@@ -18,7 +18,9 @@ export default async function handler(req, res) {
     } : {};
 
     const [users, total] = await Promise.all([
-      db.collection('users').find(query).sort({ createdAt: -1 }).skip((page-1)*limit).limit(parseInt(limit)).toArray(),
+      db.collection('users').find(query)
+        .project({ passwordHash: 0, passwordSalt: 0 }) // never send hashes to the browser, even for an authorized admin
+        .sort({ createdAt: -1 }).skip((page-1)*limit).limit(parseInt(limit)).toArray(),
       db.collection('users').countDocuments(query),
     ]);
 
