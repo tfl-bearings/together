@@ -12,6 +12,13 @@ export default function Users() {
   const [adjustReason, setAdjustReason] = useState('');
   const [notifMsg, setNotifMsg] = useState('');
   const [actionLoading, setActionLoading] = useState('');
+  const [showAddUser, setShowAddUser] = useState(false);
+  const [newEmail, setNewEmail] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [newBalance, setNewBalance] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [createdAccount, setCreatedAccount] = useState(null); // { email, password, walletAddress } — shown once
+  const [createError, setCreateError] = useState('');
 
   const fetchUsers = useCallback(async () => {
     setLoading(true);
@@ -41,12 +48,38 @@ export default function Users() {
     setTimeout(() => setActionMsg(''), 4000);
   };
 
+  const createUser = async () => {
+    setCreateError('');
+    if (!newEmail.trim()) { setCreateError('Email required.'); return; }
+    setCreating(true);
+    const res = await fetch('/api/create-user', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: newEmail.trim(), password: newPassword.trim() || undefined, initialBalance: newBalance ? parseFloat(newBalance) : undefined }),
+    });
+    const d = await res.json();
+    if (d.success) {
+      setCreatedAccount(d);
+      setNewEmail(''); setNewPassword(''); setNewBalance('');
+      fetchUsers();
+    } else {
+      setCreateError(d.error || 'Could not create account.');
+    }
+    setCreating(false);
+  };
+
+  const randomPassword = () => {
+    setNewPassword(Math.random().toString(36).slice(2, 8) + Math.random().toString(36).slice(2, 8));
+  };
+
   return (
     <>
       <Head><title>Users | SnipeXTrade Admin</title></Head>
       <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:'1.5rem', flexWrap:'wrap', gap:'1rem' }}>
         <div className="page-title" style={{ marginBottom:0 }}>Users <span style={{ color:'rgba(255,255,255,0.3)', fontSize:'1rem', fontWeight:400 }}>({total})</span></div>
-        <input className="input" placeholder="Search wallet address..." value={search} onChange={e => setSearch(e.target.value)} style={{ width:300 }} />
+        <div style={{ display:'flex', gap:'.75rem' }}>
+          <input className="input" placeholder="Search wallet address..." value={search} onChange={e => setSearch(e.target.value)} style={{ width:260 }} />
+          <button className="btn btn-primary" onClick={() => { setShowAddUser(true); setCreatedAccount(null); setCreateError(''); }}>+ Add User</button>
+        </div>
       </div>
 
       {actionMsg && (
@@ -164,6 +197,60 @@ export default function Users() {
           </div>
         )}
       </div>
+
+      {/* Add User modal — for onboarding IBs directly from admin */}
+      {showAddUser && (
+        <div className="modal-overlay" onClick={() => setShowAddUser(false)}>
+          <div className="modal" style={{ maxWidth: 440 }} onClick={e => e.stopPropagation()}>
+            <div className="modal-hd">
+              <div className="modal-title">Add User</div>
+              <div className="modal-sub">Creates a real account — same as if they'd signed up themselves.</div>
+            </div>
+            <div className="modal-body">
+              {createdAccount ? (
+                <>
+                  <div style={{ background:'rgba(0,255,170,0.06)', border:'1px solid rgba(0,255,170,0.2)', borderRadius:8, padding:'1rem', marginBottom:'1rem' }}>
+                    <div style={{ fontSize:'.78rem', color:'rgba(255,255,255,0.5)', marginBottom:'.75rem' }}>
+                      ✓ Account created. Share these with them now — the password won't be shown again.
+                    </div>
+                    <div style={{ fontFamily:'monospace', fontSize:'.85rem', marginBottom:'.5rem' }}>
+                      <div style={{ color:'rgba(255,255,255,0.4)', fontSize:'.7rem' }}>EMAIL</div>
+                      {createdAccount.email}
+                    </div>
+                    <div style={{ fontFamily:'monospace', fontSize:'.85rem' }}>
+                      <div style={{ color:'rgba(255,255,255,0.4)', fontSize:'.7rem' }}>PASSWORD</div>
+                      {createdAccount.password}
+                    </div>
+                  </div>
+                  <button className="btn btn-secondary" style={{ width:'100%', justifyContent:'center' }} onClick={() => { setShowAddUser(false); setCreatedAccount(null); }}>Done</button>
+                </>
+              ) : (
+                <>
+                  <div style={{ marginBottom:'.75rem' }}>
+                    <div style={{ fontSize:'.72rem', color:'rgba(255,255,255,0.4)', marginBottom:'.3rem' }}>Email</div>
+                    <input className="input" type="email" value={newEmail} onChange={e => setNewEmail(e.target.value)} placeholder="ib@example.com" />
+                  </div>
+                  <div style={{ marginBottom:'.75rem' }}>
+                    <div style={{ fontSize:'.72rem', color:'rgba(255,255,255,0.4)', marginBottom:'.3rem' }}>Password (leave blank to auto-generate)</div>
+                    <div style={{ display:'flex', gap:'.5rem' }}>
+                      <input className="input" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="Min 8 characters" />
+                      <button className="btn btn-secondary" onClick={randomPassword} type="button">Generate</button>
+                    </div>
+                  </div>
+                  <div style={{ marginBottom:'1rem' }}>
+                    <div style={{ fontSize:'.72rem', color:'rgba(255,255,255,0.4)', marginBottom:'.3rem' }}>Starting balance (USDT, optional)</div>
+                    <input className="input" type="number" value={newBalance} onChange={e => setNewBalance(e.target.value)} placeholder="0" />
+                  </div>
+                  {createError && <div style={{ color:'#ff5050', fontSize:'.8rem', marginBottom:'.75rem' }}>⚠ {createError}</div>}
+                  <button className="btn btn-primary" style={{ width:'100%', justifyContent:'center' }} disabled={creating} onClick={createUser}>
+                    {creating ? 'Creating...' : 'Create Account'}
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }
