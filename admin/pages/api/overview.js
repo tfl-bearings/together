@@ -11,11 +11,14 @@ export default async function handler(req, res) {
     const now = new Date();
     const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
+    const weekStart = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+
     const [
       balanceAgg, exposureAgg, depositAgg, withdrawAgg,
       todayDeposits, todayWithdrawals, todayUsers,
       pendingWithdrawals, pendingDeposits, frozenUsers,
-      recentTrades, totalUsers
+      recentTrades, totalUsers,
+      topTraders, dailyRevenue,
     ] = await Promise.all([
       db.collection('users').aggregate([{ $group: { _id: null, total: { $sum: '$balanceUsdt' } } }]).toArray(),
       db.collection('trades').aggregate([{ $match: { status: 'open' } }, { $group: { _id: null, total: { $sum: '$exposure' }, count: { $sum: 1 } } }]).toArray(),
@@ -29,7 +32,21 @@ export default async function handler(req, res) {
       db.collection('users').countDocuments({ frozen: true }),
       db.collection('trades').find({ status: 'open' }).sort({ openedAt: -1 }).limit(10).toArray(),
       db.collection('users').countDocuments(),
+      // Real trading volume leaderboard — every trade counts here (internal + AlgoBot), this is activity, not house P&L.
+      db.collection('trades').aggregate([
+        { $group: { _id: '$walletAddress', volume: { $sum: '$exposure' } } },
+        { $sort: { volume: -1 } },
+        { $limit: 5 },
+      ]).toArray(),
+      // Real daily internal-trading P&L for the last 7 days — the actual trend, not decoration.
+      db.collection('trades').aggregate([
+        { $match: { status: 'closed', viaAiSignal: { $ne: true }, closedAt: { $gte: weekStart } } },
+        { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$closedAt' } }, revenue: { $sum: { $multiply: ['$pnl', -1] } } } },
+        { $sort: { _id: 1 } },
+      ]).toArray(),
     ]);
+
+    const maxVolume = topTraders[0]?.volume || 1;
 
     return res.status(200).json({
       totalUserBalances: parseFloat((balanceAgg[0]?.total || 0).toFixed(2)),
@@ -45,6 +62,8 @@ export default async function handler(req, res) {
       pendingWithdrawals,
       pendingDeposits,
       recentTrades,
+      topTraders: topTraders.map(t => ({ wallet: t._id, volume: t.volume, barPercent: Math.round((t.volume / maxVolume) * 100) })),
+      dailyRevenue,
     });
   } catch (e) {
     return res.status(500).json({ error: e.message });

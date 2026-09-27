@@ -97,35 +97,64 @@ export default function Overview() {
   const buffer = (data?.totalUserBalances || 0) - (data?.totalExposure || 0);
   const bufferPct = data?.totalUserBalances > 0 ? (buffer / data.totalUserBalances) * 100 : 100;
 
+  // Real 7-day revenue trend, plotted as an SVG path — actual daily totals
+  // from the API, not decorative data. Empty days just aren't in the
+  // aggregation, so we fill zeros for any day with no closed trades.
+  const revenueSeries = (() => {
+    const days = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(Date.now() - i * 86400000);
+      days.push(d.toISOString().slice(0, 10));
+    }
+    return days.map(day => (data?.dailyRevenue || []).find(r => r._id === day)?.revenue || 0);
+  })();
+  const maxRev = Math.max(...revenueSeries, 1);
+  const minRev = Math.min(...revenueSeries, 0);
+  const range = maxRev - minRev || 1;
+  const chartW = 640, chartH = 170;
+  const revenuePath = revenueSeries.map((v, i) => {
+    const x = (chartW / (revenueSeries.length - 1)) * i;
+    const y = chartH - ((v - minRev) / range) * chartH;
+    return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(' ');
+  const revenueFillPath = `${revenuePath} L${chartW},${chartH} L0,${chartH} Z`;
+  const weekTotal = revenueSeries.reduce((a, b) => a + b, 0);
+
   return (
     <>
       <Head><title>Overview | SnipeXTrade Admin</title></Head>
-      <div className="page-title">Overview</div>
 
       {actionMsg && (
-        <div style={{ background: actionMsg.startsWith('Error') ? 'rgba(255,80,80,0.06)' : 'rgba(0,255,170,0.06)', border:`1px solid ${actionMsg.startsWith('Error') ? 'rgba(255,80,80,0.2)' : 'rgba(0,255,170,0.2)'}`, borderRadius:8, padding:'.65rem 1rem', marginBottom:'1rem', fontSize:'.82rem', color: actionMsg.startsWith('Error') ? '#ff5050' : '#00ffaa' }}>
+        <div style={{ background: actionMsg.startsWith('Error') ? 'rgba(255,80,80,0.06)' : 'rgba(0,224,168,0.06)', border:`1px solid ${actionMsg.startsWith('Error') ? 'rgba(255,80,80,0.2)' : 'rgba(0,224,168,0.2)'}`, borderRadius:8, padding:'.65rem 1rem', marginBottom:'1rem', fontSize:'.82rem', color: actionMsg.startsWith('Error') ? '#ff5050' : '#00E0A8' }}>
           {actionMsg}
         </div>
       )}
+
+      <div style={{ display:'flex', alignItems:'flex-start', justifyContent:'space-between', marginBottom:'1.4rem' }}>
+        <div>
+          <div style={{ fontSize:'1.7rem', fontWeight:700, letterSpacing:'-0.01em' }}>Overview</div>
+          <div style={{ fontSize:'.85rem', color:'#8A93A6', marginTop:'.25rem' }}>How SnipeXTrade is doing, straight from your database.</div>
+        </div>
+      </div>
 
       {/* Binance account balance vs. what AlgoBot could actually need — this is
           the custody gap: user deposits sit in your BSC wallet, but bot trades
           execute on Binance, which needs its own separately-funded balance. */}
       {exchangeStatus?.configured === false ? (
-        <div className="card" style={{ marginBottom:'1.5rem', border:'1px solid rgba(255,170,0,0.3)', background:'rgba(255,170,0,0.03)' }}>
+        <div className="card" style={{ marginBottom:'1.2rem', border:'1px solid rgba(255,170,0,0.3)', background:'rgba(255,170,0,0.03)' }}>
           <div style={{ fontWeight:700, color:'#ffaa00' }}>⚠ Binance API not configured on this project</div>
           <div style={{ fontSize:'.8rem', color:'rgba(255,255,255,0.5)', marginTop:'.3rem' }}>
             Set EXCHANGE_API_KEY and EXCHANGE_API_SECRET here too (same values as the otc project) to see real balance vs. bot exposure.
           </div>
         </div>
       ) : exchangeStatus?.error ? (
-        <div className="card" style={{ marginBottom:'1.5rem', border:'1px solid rgba(255,80,80,0.3)', background:'rgba(255,80,80,0.03)' }}>
+        <div className="card" style={{ marginBottom:'1.2rem', border:'1px solid rgba(255,80,80,0.3)', background:'rgba(255,80,80,0.03)' }}>
           <div style={{ fontWeight:700, color:'#ff5050' }}>⚠ Could not check Binance balance</div>
           <div style={{ fontSize:'.8rem', color:'rgba(255,255,255,0.5)', marginTop:'.3rem' }}>{exchangeStatus.error}</div>
         </div>
       ) : exchangeStatus?.configured && (
-        <div className="card" style={{ marginBottom:'1.5rem', border: exchangeStatus.sufficient ? '1px solid rgba(0,255,170,0.25)' : '1px solid rgba(255,80,80,0.4)', background: exchangeStatus.sufficient ? 'rgba(0,255,170,0.03)' : 'rgba(255,80,80,0.05)' }}>
-          <div style={{ fontWeight:700, marginBottom:'.5rem', color: exchangeStatus.sufficient ? '#00ffaa' : '#ff5050' }}>
+        <div className="card" style={{ marginBottom:'1.2rem', border: exchangeStatus.sufficient ? '1px solid rgba(0,224,168,0.25)' : '1px solid rgba(255,80,80,0.4)', background: exchangeStatus.sufficient ? 'rgba(0,224,168,0.03)' : 'rgba(255,80,80,0.05)' }}>
+          <div style={{ fontWeight:700, marginBottom:'.5rem', color: exchangeStatus.sufficient ? '#00E0A8' : '#ff5050' }}>
             {exchangeStatus.sufficient ? '✓ Binance balance covers current bot exposure' : '⚠ Binance balance is BELOW current bot exposure — orders may fail'}
           </div>
           <div style={{ display:'flex', gap:'2rem', fontSize:'.85rem' }}>
@@ -136,61 +165,103 @@ export default function Overview() {
         </div>
       )}
 
-      {/* Quick Controls — the most-used actions, one click, no page navigation */}
-      <div className="card" style={{ marginBottom:'1.5rem', border:'1px solid rgba(0,212,255,0.2)' }}>
-        <div style={{ fontWeight:700, marginBottom:'1rem', display:'flex', alignItems:'center', gap:'.5rem' }}>
-          🎛️ Quick Controls
-        </div>
-        <div style={{ display:'flex', gap:'.75rem', flexWrap:'wrap', marginBottom:'1rem' }}>
-          <button className={`btn ${settings.trading_halted ? 'btn-success' : 'btn-danger'}`} disabled={busy==='trading_halted'}
-            onClick={() => toggleSetting('trading_halted', !settings.trading_halted)}>
-            {settings.trading_halted ? '▶ Resume New Trades' : '⏸ Halt New Trades'}
-          </button>
-          <button className={`btn ${settings.maintenance_mode ? 'btn-success' : 'btn-danger'}`} disabled={busy==='maintenance_mode'}
-            onClick={() => toggleSetting('maintenance_mode', !settings.maintenance_mode)}>
-            {settings.maintenance_mode ? '▶ Exit Maintenance' : '🔒 Full Maintenance Mode'}
-          </button>
-          <a href="/risk-controls" className="btn" style={{ background:'rgba(255,255,255,0.05)' }}>🚨 Per-Asset Halt / Emergency Close-All →</a>
-        </div>
-        <div style={{ display:'flex', gap:'.5rem', alignItems:'center', paddingTop:'.75rem', borderTop:'1px solid rgba(255,255,255,0.06)' }}>
-          <input className="input" placeholder="Wallet address"
-            value={freezeInput} onChange={e => setFreezeInput(e.target.value)} style={{ flex:1, minWidth:200 }} />
-          <button className="btn btn-danger btn-sm" disabled={busy==='freeze' || !freezeInput.trim()} onClick={() => quickFreeze(true)}>Freeze</button>
-          <button className="btn btn-success btn-sm" disabled={busy==='freeze' || !freezeInput.trim()} onClick={() => quickFreeze(false)}>Unfreeze</button>
-          <button className="btn btn-danger btn-sm" disabled={busy==='ban' || !freezeInput.trim()} onClick={() => quickBan(true)}>Ban</button>
-          <button className="btn btn-success btn-sm" disabled={busy==='ban' || !freezeInput.trim()} onClick={() => quickBan(false)}>Unban</button>
+      {/* Emergency controls strip */}
+      <div style={{ display:'flex', gap:'.6rem', flexWrap:'wrap', marginBottom:'1.2rem', alignItems:'center' }}>
+        <button className="mono" disabled={busy==='trading_halted'} onClick={() => toggleSetting('trading_halted', !settings.trading_halted)}
+          style={{ display:'flex', alignItems:'center', gap:'.5rem', padding:'.6rem 1rem', borderRadius:9,
+            border:`1px solid ${settings.trading_halted ? 'rgba(0,224,168,0.3)' : 'rgba(255,107,135,0.3)'}`,
+            background: settings.trading_halted ? 'rgba(0,224,168,0.08)' : 'rgba(255,107,135,0.08)',
+            color: settings.trading_halted ? '#00E0A8' : '#FF6B87', fontFamily:'inherit', fontSize:'.8rem', fontWeight:600, cursor:'pointer' }}>
+          <span style={{ width:7, height:7, borderRadius:'50%', background: settings.trading_halted ? '#00E0A8' : '#FF6B87' }} />
+          {settings.trading_halted ? 'Resume New Trades' : 'Halt New Trades'}
+        </button>
+        <button className="mono" disabled={busy==='maintenance_mode'} onClick={() => toggleSetting('maintenance_mode', !settings.maintenance_mode)}
+          style={{ display:'flex', alignItems:'center', gap:'.5rem', padding:'.6rem 1rem', borderRadius:9,
+            border:`1px solid ${settings.maintenance_mode ? 'rgba(0,224,168,0.3)' : 'rgba(255,107,135,0.3)'}`,
+            background: settings.maintenance_mode ? 'rgba(0,224,168,0.08)' : 'rgba(255,107,135,0.08)',
+            color: settings.maintenance_mode ? '#00E0A8' : '#FF6B87', fontFamily:'inherit', fontSize:'.8rem', fontWeight:600, cursor:'pointer' }}>
+          <span style={{ width:7, height:7, borderRadius:'50%', background: settings.maintenance_mode ? '#00E0A8' : '#FF6B87' }} />
+          {settings.maintenance_mode ? 'Exit Maintenance' : 'Full Maintenance Mode'}
+        </button>
+        <div style={{ flex:1 }} />
+        <div style={{ display:'flex', alignItems:'center', gap:'.5rem', padding:'.6rem 1rem', borderRadius:9, border:'1px solid #242C3B', background:'#151B26', color:'#8A93A6', fontSize:'.78rem' }}>
+          Buffer <span className="mono" style={{ color: buffer > 0 ? '#00E0A8' : '#ff5050', fontWeight:600, marginLeft:4 }}>{bufferPct.toFixed(1)}%</span>
         </div>
       </div>
 
-      {/* Main stats */}
-      <div className="grid-4">
+      {/* Freeze/ban quick action row — kept from before, restyled */}
+      <div className="card" style={{ marginBottom:'1.2rem', display:'flex', gap:'.5rem', alignItems:'center' }}>
+        <input className="input" placeholder="Wallet address" value={freezeInput} onChange={e => setFreezeInput(e.target.value)} style={{ flex:1, minWidth:200 }} />
+        <button className="btn btn-danger btn-sm" disabled={busy==='freeze' || !freezeInput.trim()} onClick={() => quickFreeze(true)}>Freeze</button>
+        <button className="btn btn-success btn-sm" disabled={busy==='freeze' || !freezeInput.trim()} onClick={() => quickFreeze(false)}>Unfreeze</button>
+        <button className="btn btn-danger btn-sm" disabled={busy==='ban' || !freezeInput.trim()} onClick={() => quickBan(true)}>Ban</button>
+        <button className="btn btn-success btn-sm" disabled={busy==='ban' || !freezeInput.trim()} onClick={() => quickBan(false)}>Unban</button>
+      </div>
+
+      {/* Stat cards — icon badge + big number + trend, matches the approved preview */}
+      <div style={{ display:'grid', gridTemplateColumns:'repeat(5,1fr)', gap:'.75rem', marginBottom:'1rem' }}>
         {[
-          { label:'Pool Balance', value:`$${(data?.totalUserBalances||0).toFixed(2)}`, sub:'Total user balances', color:'#00ffaa' },
-          { label:'Open Exposure', value:`$${(data?.totalExposure||0).toFixed(2)}`, sub:`${data?.openTradesCount||0} open trades`, color:'#ffaa00' },
-          { label:'Safety Buffer', value:`$${buffer.toFixed(2)}`, sub:`${bufferPct.toFixed(1)}% of pool`, color: buffer > 0 ? '#00ffaa' : '#ff5050' },
-          { label:'Total Users', value: data?.totalUsers||0, sub:`${data?.frozenUsers||0} frozen` },
+          { label:'POOL BALANCE', value:`$${(data?.totalUserBalances||0).toFixed(2)}`, trend:'Total user balances', badge:'#00E0A8', badgeBg:'rgba(0,224,168,0.12)' },
+          { label:'OPEN EXPOSURE', value:`$${(data?.totalExposure||0).toFixed(2)}`, trend:`${data?.openTradesCount||0} open trades`, badge:'#FFB454', badgeBg:'rgba(255,180,84,0.12)' },
+          { label:'SAFETY BUFFER', value:`$${buffer.toFixed(2)}`, trend:`${bufferPct.toFixed(1)}% of pool`, badge: buffer > 0 ? '#00E0A8' : '#FF6B87', badgeBg: buffer > 0 ? 'rgba(0,224,168,0.12)' : 'rgba(255,107,135,0.12)' },
+          { label:'TOTAL USERS', value: data?.totalUsers||0, trend:`${data?.frozenUsers||0} frozen`, badge:'#5AA9E6', badgeBg:'rgba(90,169,230,0.12)' },
+          { label:'NEW USERS TODAY', value: data?.todayUsers||0, trend:`${data?.todayDeposits||0} deposits today`, badge:'#00E0A8', badgeBg:'rgba(0,224,168,0.12)' },
         ].map((s,i) => (
-          <div className="card" key={i}>
-            <div className="stat-label">{s.label}</div>
-            <div className="stat-value" style={{ color: s.color||'#fff', fontSize:'1.4rem' }}>{loading ? '...' : s.value}</div>
-            <div style={{ fontSize:'.72rem', color:'rgba(255,255,255,0.3)', marginTop:'.2rem' }}>{s.sub}</div>
+          <div key={i} style={{ background:'#151B26', border:'1px solid #242C3B', borderRadius:12, padding:'1rem', position:'relative' }}>
+            <div style={{ position:'absolute', top:14, right:14, width:26, height:26, borderRadius:7, background:s.badgeBg, display:'flex', alignItems:'center', justifyContent:'center' }}>
+              <span style={{ width:8, height:8, borderRadius:'50%', background:s.badge, display:'block' }} />
+            </div>
+            <div style={{ fontSize:'.66rem', fontWeight:700, letterSpacing:'.03em', color:'#6B7386', marginBottom:'.5rem', paddingRight:'2rem' }}>{s.label}</div>
+            <div className="mono" style={{ fontSize:'1.25rem', fontWeight:600, color:'#EDF0F6' }}>{loading ? '...' : s.value}</div>
+            <div style={{ fontSize:'.68rem', color:'#6B7386', marginTop:'.3rem' }}>{s.trend}</div>
           </div>
         ))}
       </div>
 
-      {/* Today stats */}
-      <div className="grid-4" style={{ marginBottom:'1.5rem' }}>
-        {[
-          { label:"Today's Deposits", value: data?.todayDeposits||0, color:'#00d4ff' },
-          { label:"Today's Withdrawals", value: data?.todayWithdrawals||0, color:'#ffaa00' },
-          { label:'New Users Today', value: data?.todayUsers||0, color:'#00ffaa' },
-          { label:'All Time Deposited', value:`$${(data?.totalDeposited||0).toFixed(0)}`, color:'#fff' },
-        ].map((s,i) => (
-          <div className="card" key={i}>
-            <div className="stat-label">{s.label}</div>
-            <div className="stat-value" style={{ color:s.color, fontSize:'1.3rem' }}>{loading ? '...' : s.value}</div>
+      {/* Revenue trend + top traders */}
+      <div style={{ display:'grid', gridTemplateColumns:'1.4fr 1fr', gap:'.75rem', marginBottom:'1.2rem' }}>
+        <div style={{ background:'#151B26', border:'1px solid #242C3B', borderRadius:12, padding:'1.2rem' }}>
+          <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'.9rem' }}>
+            <div>
+              <div style={{ fontSize:'.88rem', fontWeight:700 }}>Internal Trading Revenue</div>
+              <div style={{ fontSize:'.72rem', color:'#6B7386', marginTop:2 }}>Last 7 days, real daily totals</div>
+            </div>
+            <div className="mono" style={{ fontSize:'.85rem', fontWeight:700, color: weekTotal >= 0 ? '#00E0A8' : '#ff5050' }}>
+              {weekTotal >= 0 ? '+' : ''}${weekTotal.toFixed(2)}
+            </div>
           </div>
-        ))}
+          {weekTotal === 0 && revenueSeries.every(v => v === 0) ? (
+            <div className="empty-state">No closed internal trades in the last 7 days.</div>
+          ) : (
+            <svg width="100%" height="170" viewBox={`0 0 ${chartW} ${chartH}`} preserveAspectRatio="none">
+              <line x1="0" y1={chartH*0.25} x2={chartW} y2={chartH*0.25} stroke="#1B2230" strokeWidth="1" />
+              <line x1="0" y1={chartH*0.6} x2={chartW} y2={chartH*0.6} stroke="#1B2230" strokeWidth="1" />
+              <path d={revenueFillPath} fill="#00E0A8" opacity="0.12" />
+              <path d={revenuePath} fill="none" stroke="#00E0A8" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+            </svg>
+          )}
+        </div>
+
+        <div style={{ background:'#151B26', border:'1px solid #242C3B', borderRadius:12, padding:'1.2rem' }}>
+          <div style={{ fontSize:'.88rem', fontWeight:700 }}>Top Traders by Volume</div>
+          <div style={{ fontSize:'.72rem', color:'#6B7386', marginTop:2, marginBottom:'.9rem' }}>All-time, exposure across every trade</div>
+          {!data?.topTraders?.length ? (
+            <div className="empty-state">No trades yet.</div>
+          ) : data.topTraders.map((t, i) => (
+            <div key={t.wallet} style={{ display:'flex', alignItems:'center', gap:'.6rem', padding:'.5rem 0' }}>
+              <div className="mono" style={{ width:16, fontSize:'.7rem', color:'#4C566E', flexShrink:0 }}>{i+1}</div>
+              <div style={{ flex:1, minWidth:0 }}>
+                <div style={{ display:'flex', justifyContent:'space-between', marginBottom:4 }}>
+                  <span className="mono" style={{ fontSize:'.72rem', color:'#C7CCDA' }}>{t.wallet?.slice(0,8)}...{t.wallet?.slice(-4)}</span>
+                  <span className="mono" style={{ fontSize:'.72rem', fontWeight:600, color:'#EDF0F6' }}>${t.volume.toFixed(0)}</span>
+                </div>
+                <div style={{ height:4, background:'#10141D', borderRadius:2, overflow:'hidden' }}>
+                  <div style={{ height:'100%', width:`${t.barPercent}%`, background:'#00E0A8', borderRadius:2 }} />
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
 
       <div className="grid-2">
