@@ -57,6 +57,7 @@ const navItems = [
     { href: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
     { href: '/trade', label: 'Trade', icon: 'trade' },
     { href: '/algobot', label: 'AlgoBot', icon: 'algobot' },
+    { href: '/referrals', label: 'Referrals', icon: 'referrals' },
     { href: '/history', label: 'History', icon: 'history' },
   ]},
   { section: 'ACCOUNT', items: [
@@ -79,6 +80,8 @@ function NavIcon({ name, size = 17 }) {
       return <svg {...s} viewBox="0 0 17 17" {...common}><path d="M2 13.5V9.5L6 6L9.5 8.5L15 3"/><path d="M11 3H15V7"/></svg>;
     case 'algobot':
       return <svg {...s} viewBox="0 0 17 17" {...common}><rect x="4.5" y="6" width="8" height="7" rx="1.5"/><path d="M8.5 6V3.5" strokeLinecap="round"/><circle cx="8.5" cy="2.6" r="0.9" fill="currentColor" stroke="none"/><circle cx="6.7" cy="9.3" r="0.8" fill="currentColor" stroke="none"/><circle cx="10.3" cy="9.3" r="0.8" fill="currentColor" stroke="none"/><path d="M2.5 8V11M14.5 8V11" strokeLinecap="round"/></svg>;
+    case 'referrals':
+      return <svg {...s} viewBox="0 0 17 17" {...common}><circle cx="6" cy="6" r="2.3"/><path d="M2 14C2 11.2 3.8 9.5 6 9.5S10 11.2 10 14"/><circle cx="12" cy="5.5" r="1.7" strokeDasharray="0"/><path d="M14.5 12C14.5 10 13.2 8.7 11.5 8.7" strokeLinecap="round"/></svg>;
     case 'history':
       return <svg {...s} viewBox="0 0 17 17" {...common}><circle cx="8.5" cy="8.5" r="6.5"/><path d="M8.5 4.8V8.5L11 10.3"/></svg>;
     case 'wallet':
@@ -110,6 +113,15 @@ export default function App({ Component, pageProps }) {
   const [maintenance, setMaintenance] = useState(false);
   const [maintenanceMsg, setMaintenanceMsg] = useState('');
   const [theme, setTheme] = useState('dark');
+
+  useEffect(() => {
+    // Capture a referral code the moment it shows up in the URL, on any
+    // page — persisted so it survives however many pages they browse
+    // before actually signing up.
+    if (router.query.ref && typeof window !== 'undefined') {
+      localStorage.setItem('snipex_ref', router.query.ref.toString());
+    }
+  }, [router.query.ref]);
 
   useEffect(() => {
     fetch('/api/session').then(r => r.json()).then(d => {
@@ -146,9 +158,14 @@ export default function App({ Component, pageProps }) {
     if (!authEmail.trim() || !authPassword) { setAuthError('Enter your email and password.'); return; }
     setAuthLoading(true);
     try {
+      const body = { email: authEmail.trim(), password: authPassword };
+      if (authMode === 'signup') {
+        const storedRef = typeof window !== 'undefined' ? localStorage.getItem('snipex_ref') : null;
+        if (storedRef) body.ref = storedRef;
+      }
       const res = await fetch(`/api/${authMode === 'signup' ? 'signup' : 'login'}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: authEmail.trim(), password: authPassword }),
+        body: JSON.stringify(body),
       });
       const data = await res.json();
       if (data.success) {
