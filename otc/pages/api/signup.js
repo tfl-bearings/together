@@ -28,7 +28,9 @@ export default async function handler(req, res) {
     let referredBy = null;
     if (ref) {
       const referrer = await db.collection('users').findOne({ referralCode: ref.toUpperCase() });
-      if (referrer) referredBy = referrer.walletAddress;
+      // Only an APPROVED referrer's code actually grants attribution — this
+      // is what makes the approval gate real, not just cosmetic on the page.
+      if (referrer && referrer.referralStatus === 'approved') referredBy = referrer.walletAddress;
     }
 
     const { hash, salt } = hashPassword(password);

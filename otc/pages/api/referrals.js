@@ -1,4 +1,9 @@
 import { connectToDatabase } from '../../lib/mongodb';
+import crypto from 'crypto';
+
+function generateReferralCode() {
+  return crypto.randomBytes(4).toString('hex').toUpperCase();
+}
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
@@ -7,8 +12,24 @@ export default async function handler(req, res) {
 
   try {
     const { db } = await connectToDatabase();
-    const user = await db.collection('users').findOne({ walletAddress: wallet });
+    let user = await db.collection('users').findOne({ walletAddress: wallet });
     if (!user) return res.status(404).json({ error: 'User not found.' });
+
+    // Accounts created before the referral system existed never got a code —
+    // generate one now, the same lazy pattern used for deposit addresses.
+    // Every user gets a code regardless of application status; it just isn't
+    // usable or shown until they're approved (checked below and in signup.js).
+    if (!user.referralCode) {
+      let code = generateReferralCode();
+      while (await db.collection('users').findOne({ referralCode: code })) code = generateReferralCode();
+      await db.collection('users').updateOne({ walletAddress: wallet }, { $set: { referralCode: code, updatedAt: new Date() } });
+      user.referralCode = code;
+    }
+
+    const referralStatus = user.referralStatus || 'none';
+    if (referralStatus !== 'approved') {
+      return res.status(200).json({ referralStatus, application: user.referralApplication || null });
+    }
 
     const [referredUsers, recentEarnings, cfgDoc] = await Promise.all([
       db.collection('users').find({ referredBy: wallet })
@@ -18,6 +39,7 @@ export default async function handler(req, res) {
     ]);
 
     return res.status(200).json({
+      referralStatus: 'approved',
       referralCode: user.referralCode || null,
       referralEarningsTotal: user.referralEarningsTotal || 0,
       commissionPercent: typeof cfgDoc?.value === 'number' ? cfgDoc.value : 40,
