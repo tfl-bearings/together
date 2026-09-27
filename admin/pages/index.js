@@ -8,14 +8,17 @@ export default function Overview() {
   const [actionMsg, setActionMsg] = useState('');
   const [busy, setBusy] = useState('');
   const [freezeInput, setFreezeInput] = useState('');
+  const [exchangeStatus, setExchangeStatus] = useState(null);
 
   const fetchData = async () => {
-    const [d, s] = await Promise.all([
+    const [d, s, ex] = await Promise.all([
       fetch('/api/overview').then(r => r.ok ? r.json() : null),
       fetch('/api/settings').then(r => r.ok ? r.json() : {}),
+      fetch('/api/exchange-status').then(r => r.ok ? r.json() : null),
     ]);
     if (d) setData(d);
     setSettings(s || {});
+    setExchangeStatus(ex);
     setLoading(false);
   };
 
@@ -102,6 +105,34 @@ export default function Overview() {
       {actionMsg && (
         <div style={{ background: actionMsg.startsWith('Error') ? 'rgba(255,80,80,0.06)' : 'rgba(0,255,170,0.06)', border:`1px solid ${actionMsg.startsWith('Error') ? 'rgba(255,80,80,0.2)' : 'rgba(0,255,170,0.2)'}`, borderRadius:8, padding:'.65rem 1rem', marginBottom:'1rem', fontSize:'.82rem', color: actionMsg.startsWith('Error') ? '#ff5050' : '#00ffaa' }}>
           {actionMsg}
+        </div>
+      )}
+
+      {/* Binance account balance vs. what AlgoBot could actually need — this is
+          the custody gap: user deposits sit in your BSC wallet, but bot trades
+          execute on Binance, which needs its own separately-funded balance. */}
+      {exchangeStatus?.configured === false ? (
+        <div className="card" style={{ marginBottom:'1.5rem', border:'1px solid rgba(255,170,0,0.3)', background:'rgba(255,170,0,0.03)' }}>
+          <div style={{ fontWeight:700, color:'#ffaa00' }}>⚠ Binance API not configured on this project</div>
+          <div style={{ fontSize:'.8rem', color:'rgba(255,255,255,0.5)', marginTop:'.3rem' }}>
+            Set EXCHANGE_API_KEY and EXCHANGE_API_SECRET here too (same values as the otc project) to see real balance vs. bot exposure.
+          </div>
+        </div>
+      ) : exchangeStatus?.error ? (
+        <div className="card" style={{ marginBottom:'1.5rem', border:'1px solid rgba(255,80,80,0.3)', background:'rgba(255,80,80,0.03)' }}>
+          <div style={{ fontWeight:700, color:'#ff5050' }}>⚠ Could not check Binance balance</div>
+          <div style={{ fontSize:'.8rem', color:'rgba(255,255,255,0.5)', marginTop:'.3rem' }}>{exchangeStatus.error}</div>
+        </div>
+      ) : exchangeStatus?.configured && (
+        <div className="card" style={{ marginBottom:'1.5rem', border: exchangeStatus.sufficient ? '1px solid rgba(0,255,170,0.25)' : '1px solid rgba(255,80,80,0.4)', background: exchangeStatus.sufficient ? 'rgba(0,255,170,0.03)' : 'rgba(255,80,80,0.05)' }}>
+          <div style={{ fontWeight:700, marginBottom:'.5rem', color: exchangeStatus.sufficient ? '#00ffaa' : '#ff5050' }}>
+            {exchangeStatus.sufficient ? '✓ Binance balance covers current bot exposure' : '⚠ Binance balance is BELOW current bot exposure — orders may fail'}
+          </div>
+          <div style={{ display:'flex', gap:'2rem', fontSize:'.85rem' }}>
+            <div><span style={{ color:'rgba(255,255,255,0.4)' }}>Real Binance USDT:</span> <strong className="mono">${exchangeStatus.realBalance?.toFixed(2)}</strong></div>
+            <div><span style={{ color:'rgba(255,255,255,0.4)' }}>Total open bot exposure:</span> <strong className="mono">${exchangeStatus.totalExposure?.toFixed(2)}</strong></div>
+            {!exchangeStatus.sufficient && <div style={{ color:'#ff5050' }}><span style={{ color:'rgba(255,255,255,0.4)' }}>Shortfall:</span> <strong className="mono">${exchangeStatus.shortfall?.toFixed(2)}</strong></div>}
+          </div>
         </div>
       )}
 
