@@ -132,9 +132,13 @@ function PriceChart({ symbol, category, trades = [], onLivePrice }) {
         const color = t.direction === 'buy' ? accent : danger;
         const pnl = typeof t.pnl === 'number' ? t.pnl : 0;
         const pnlText = `${pnl >= 0 ? '+' : '-'}$${Math.abs(pnl).toFixed(2)}`;
+        // Exact entry time, to the second — makes the kind of comparison you
+        // just did (checking whether two entries actually happened close
+        // together) instantly verifiable instead of a guess.
+        const timeText = t.openedAt ? new Date(t.openedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) : '';
         const line = seriesRef.current.createPriceLine({
           price: t.entryPrice, color, lineWidth: 1, lineStyle: LineStyle.Dashed,
-          axisLabelVisible: true, title: `${t.direction.toUpperCase()} $${t.amount?.toFixed(0)}  ${pnlText}`,
+          axisLabelVisible: true, title: `${t.direction.toUpperCase()} $${t.amount?.toFixed(0)}  ${pnlText}  @${timeText}`,
         });
         priceLinesRef.current.push(line);
       });
@@ -606,13 +610,21 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
             ) : (
               <div className="table-wrap">
                 <table>
-                  <thead><tr><th>Asset</th><th>Direction</th><th>Entry</th><th>Size</th><th>SL / TP</th><th>P&L</th><th></th></tr></thead>
+                  <thead><tr><th>Asset</th><th>Direction</th><th>Entry</th><th>Size</th><th>SL / TP</th><th>P&L</th><th>Opened</th><th></th></tr></thead>
                   <tbody>
                     {openPositions.map(t => (
                       <tr key={t._id}>
                         <td style={{ fontWeight:600 }}>{t.symbol}</td>
                         <td className={t.direction === 'buy' ? 'green' : 'red'} style={{ textTransform:'uppercase', fontSize:'.75rem', fontWeight:700 }}>{t.direction}</td>
-                        <td className="mono">${t.entryPrice?.toFixed(4)}</td>
+                        <td className="mono">
+                          ${t.entryPrice?.toFixed(4)}
+                          {t.marketPriceAtEntry && (
+                            <div style={{ fontSize:'.65rem', color:'var(--text3)' }}>mkt ${t.marketPriceAtEntry.toFixed(2)} + spread</div>
+                          )}
+                          {t.openedAt && (
+                            <div style={{ fontSize:'.65rem', color:'var(--text3)' }}>{new Date(t.openedAt).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:false })}</div>
+                          )}
+                        </td>
                         <td className="mono">${t.amount?.toFixed(2)} ({t.leverage}x)</td>
                         <td className="mono" style={{ fontSize:'.75rem', color:'var(--text3)' }}>
                           {editingSltpId === t._id ? (
@@ -629,6 +641,9 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
                           )}
                         </td>
                         <td className={`mono ${(t.pnl||0) >= 0 ? 'green' : 'red'}`}>{(t.pnl||0) >= 0 ? '+' : ''}${(t.pnl||0).toFixed(2)}</td>
+                        <td className="mono" style={{ fontSize:'.72rem', color:'var(--text3)' }}>
+                          {t.openedAt ? new Date(t.openedAt).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit', second:'2-digit' }) : '—'}
+                        </td>
                         <td>
                           <button className="btn btn-secondary" style={{ fontSize:'.75rem', padding:'.35rem .75rem' }}
                             onClick={() => closePosition(t._id)} disabled={closingId === t._id}>
