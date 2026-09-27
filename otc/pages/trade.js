@@ -11,7 +11,7 @@ const TIMEFRAMES = ['1m', '5m', '15m', '30m', '1h', '4h', '1d']; // real Binance
 // live via a direct WebSocket connection straight to Binance's public stream
 // — free, no key — so the chart actually moves in real time instead of only
 // jumping when the cron refreshes. Only crypto has this so far.
-function PriceChart({ symbol, category, trades = [] }) {
+function PriceChart({ symbol, category, trades = [], onLivePrice }) {
   const containerRef = useRef(null);
   const chartRef = useRef(null);
   const seriesRef = useRef(null);
@@ -74,6 +74,11 @@ function PriceChart({ symbol, category, trades = [] }) {
               time: Math.floor(k.t / 1000),
               open: parseFloat(k.o), high: parseFloat(k.h), low: parseFloat(k.l), close: parseFloat(k.c),
             });
+            // Feed the same live price up to the trade ticket — this is
+            // exactly what was missing: the header/ticket price was on a
+            // 30s poll while the chart updated in real time, so what you
+            // saw when clicking Buy/Sell wasn't what you'd actually get.
+            if (onLivePrice) onLivePrice(parseFloat(k.c));
           } catch (_) {}
         };
         wsRef.current = ws;
@@ -220,6 +225,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
   const [stopLoss, setStopLoss] = useState('');
   const [takeProfit, setTakeProfit] = useState('');
   const [closingId, setClosingId] = useState('');
+  const [livePrice, setLivePrice] = useState(null);
   const [editingSltpId, setEditingSltpId] = useState('');
   const [editSl, setEditSl] = useState('');
   const [editTp, setEditTp] = useState('');
@@ -297,8 +303,13 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
     return () => clearInterval(interval);
   }, [fetchPrices, fetchBalance]);
 
+  useEffect(() => { setLivePrice(null); }, [selected]);
+
   const asset = assets[selected];
-  const price = asset?.price || 0;
+  // Live WebSocket price (same feed the chart uses) takes priority over the
+  // 30s-polled price — this is what was actually causing the confusing gap
+  // between what you saw and what you got when clicking Buy/Sell.
+  const price = (asset?.category === 'crypto' && livePrice) || asset?.price || 0;
   const spread = price * 0.003;
   const displayPrice = direction === 'buy' ? price + spread : price - spread;
   const exposure = parseFloat(amount || 0) * leverage;
@@ -445,7 +456,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
             </div>
 
             {/* Chart */}
-            <PriceChart symbol={selected} category={asset?.category} trades={(demoMode ? [...(demoData?.openTrades||[]), ...(demoData?.closedTrades||[])] : userTrades).filter(t => t.symbol === selected)} />
+            <PriceChart symbol={selected} category={asset?.category} trades={(demoMode ? [...(demoData?.openTrades||[]), ...(demoData?.closedTrades||[])] : userTrades).filter(t => t.symbol === selected)} onLivePrice={setLivePrice} />
           </div>
         </div>
 
