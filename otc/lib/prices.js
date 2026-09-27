@@ -157,6 +157,34 @@ export async function getAllPrices(db) {
   return prices;
 }
 
+// Used ONLY for actual trade execution/settlement — never for display
+// listings, which are fine on the 30s cache above. This bypasses that cache
+// entirely for crypto, fetching directly from Binance's free ticker
+// endpoint at the moment of execution, so nobody can exploit the gap
+// between a stale cached price and the real live market. Costs nothing —
+// Binance's public ticker endpoint has no meaningful rate limit for this
+// volume, this just wasn't being used for settlement before.
+export async function getFreshExecutionPrice(db, symbol) {
+  const asset = ASSETS[symbol];
+  if (asset?.category === 'crypto') {
+    try {
+      const res = await fetch(
+        `https://data-api.binance.vision/api/v3/ticker/price?symbol=${symbol}USDT`,
+        { signal: AbortSignal.timeout(5000) }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        const fresh = parseFloat(data.price);
+        if (fresh > 0) return fresh;
+      }
+    } catch (_) { /* fall through to cache below if Binance hiccups */ }
+  }
+  // Metals/stocks (no live feed yet) or a Binance hiccup — the 30s cache
+  // remains a reasonable fallback for these lower-frequency, lower-risk assets.
+  const prices = await getAllPrices(db);
+  return prices[symbol]?.price || 0;
+}
+
 // Get price for a single asset with spread applied
 export function applySpread(price, direction, spreadPercent = 0.3) {
   const spread = price * (spreadPercent / 100);

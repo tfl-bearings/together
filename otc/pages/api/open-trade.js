@@ -1,5 +1,5 @@
 import { connectToDatabase } from '../../lib/mongodb';
-import { getAllPrices, applySpread, ASSETS } from '../../lib/prices';
+import { getFreshExecutionPrice, applySpread, ASSETS } from '../../lib/prices';
 import { isRateLimited } from '../../lib/security';
 import { isExchangeConfigured, placeMarketOrder } from '../../lib/exchangeRouter';
 
@@ -117,8 +117,10 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: `Insufficient balance. You have $${(user.balanceUsdt || 0).toFixed(2)} USDT, need $${margin.toFixed(2)} USDT.` });
 
     // Get live price (used for internal spread pricing, and as a sanity check for AI-routed trades)
-    const prices = await getAllPrices(db);
-    const marketPrice = prices[symbol]?.price;
+    // Fresh, uncached price at the moment of execution — this is what
+    // closes the latency-arbitrage gap. Never use the display-layer cache
+    // for anything that actually settles money.
+    const marketPrice = await getFreshExecutionPrice(db, symbol);
     if (!marketPrice) return res.status(503).json({ error: 'Price unavailable for this asset. Please try again.' });
 
     let entryPrice, executionVenue, exchangeOrderId = null;

@@ -1,5 +1,5 @@
 import { connectToDatabase } from '../../lib/mongodb';
-import { getAllPrices, applySpread, calculatePnL, ASSETS } from '../../lib/prices';
+import { getFreshExecutionPrice, applySpread, calculatePnL, ASSETS } from '../../lib/prices';
 import { isRateLimited } from '../../lib/security';
 import { placeMarketOrder } from '../../lib/exchangeRouter';
 import { ObjectId } from 'mongodb';
@@ -30,8 +30,7 @@ export default async function handler(req, res) {
     if (!user) return res.status(404).json({ error: 'User not found.' });
 
     // Get current price — use opposite spread for closing
-    const prices = await getAllPrices(db);
-    const marketPrice = prices[trade.symbol]?.price;
+    const marketPrice = await getFreshExecutionPrice(db, trade.symbol);
     if (!marketPrice) return res.status(503).json({ error: 'Price unavailable. Please try again.' });
 
     // Close direction is opposite of open direction

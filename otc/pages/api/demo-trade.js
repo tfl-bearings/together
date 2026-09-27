@@ -1,5 +1,5 @@
 import { connectToDatabase } from '../../lib/mongodb';
-import { getAllPrices, applySpread, calculatePnL } from '../../lib/prices';
+import { getFreshExecutionPrice, applySpread, calculatePnL } from '../../lib/prices';
 import { isRateLimited } from '../../lib/security';
 import { ObjectId } from 'mongodb';
 
@@ -33,8 +33,7 @@ export default async function handler(req, res) {
       if ((user.demoBalance || 0) < amt)
         return res.status(400).json({ error: `Insufficient demo balance. You have $${(user.demoBalance || 0).toFixed(2)}, need $${amt.toFixed(2)}.` });
 
-      const prices = await getAllPrices(db);
-      const marketPrice = prices[symbol]?.price;
+      const marketPrice = await getFreshExecutionPrice(db, symbol);
       if (!marketPrice) return res.status(503).json({ error: 'Price unavailable. Please try again.' });
 
       const entryPrice = applySpread(marketPrice, direction, SPREAD_PERCENT);
@@ -67,8 +66,7 @@ export default async function handler(req, res) {
       const trade = await db.collection('demo_trades').findOne({ _id: new ObjectId(tradeId), walletAddress, status: 'open' });
       if (!trade) return res.status(404).json({ error: 'Demo trade not found.' });
 
-      const prices = await getAllPrices(db);
-      const marketPrice = prices[trade.symbol]?.price;
+      const marketPrice = await getFreshExecutionPrice(db, trade.symbol);
       if (!marketPrice) return res.status(503).json({ error: 'Price unavailable. Please try again.' });
 
       const closeDirection = trade.direction === 'buy' ? 'sell' : 'buy';

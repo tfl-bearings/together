@@ -1,5 +1,5 @@
 import { connectToDatabase } from '../../../lib/mongodb';
-import { getAllPrices } from '../../../lib/prices';
+import { getAllPrices, getFreshExecutionPrice } from '../../../lib/prices';
 import { generateAllSignals } from '../../../lib/aiSignals';
 import { isExchangeConfigured, placeMarketOrder } from '../../../lib/exchangeRouter';
 
@@ -45,10 +45,19 @@ export default async function handler(req, res) {
     const positionSizePercent = typeof cfg.bot_position_size_percent === 'number' ? cfg.bot_position_size_percent : 10;
     const confidenceThreshold = typeof cfg.bot_confidence_threshold === 'number' ? cfg.bot_confidence_threshold : 0.6;
 
-    const prices = await getAllPrices(db);
+    const prices = await getAllPrices(db); // fine here — 24h-change signal logic doesn't need sub-30s freshness
     const allSignals = await generateAllSignals(prices);
     const signalsBySymbol = {};
     for (const s of allSignals) signalsBySymbol[s.symbol] = s;
+
+    // But actual EXECUTION does need to be fresh — same reasoning as every
+    // other settlement path. Memoized per run so 5 symbols across many
+    // users doesn't mean redundant calls for the same symbol.
+    const executionPriceCache = {};
+    const getExecPrice = async (symbol) => {
+      if (!(symbol in executionPriceCache)) executionPriceCache[symbol] = await getFreshExecutionPrice(db, symbol);
+      return executionPriceCache[symbol];
+    };
 
     // --- Real subscribers — only runs once real exchange credentials exist ---
     if (isExchangeConfigured()) {
@@ -67,7 +76,7 @@ export default async function handler(req, res) {
           const signal = signalsBySymbol[symbol];
           if (!signal || signal.direction === 'hold' || signal.confidence < confidenceThreshold) continue;
 
-          const marketPrice = prices[symbol]?.price;
+          const marketPrice = await getExecPrice(symbol);
           if (!marketPrice) continue;
 
           const existingTrade = await db.collection('trades').findOne({
@@ -146,7 +155,7 @@ export default async function handler(req, res) {
         const signal = signalsBySymbol[symbol];
         if (!signal || signal.direction === 'hold' || signal.confidence < confidenceThreshold) continue;
 
-        const marketPrice = prices[symbol]?.price;
+        const marketPrice = await getExecPrice(symbol);
         if (!marketPrice) continue;
 
         try {

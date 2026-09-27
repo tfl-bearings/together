@@ -1,5 +1,5 @@
 import { connectToDatabase } from '../../../lib/mongodb';
-import { getAllPrices, applySpread, calculatePnL } from '../../../lib/prices';
+import { getFreshExecutionPrice, applySpread, calculatePnL } from '../../../lib/prices';
 
 // Watches every open manual trade (real and demo) with a stop loss or take
 // profit set, and closes it the moment price crosses that level. Runs
@@ -34,7 +34,14 @@ export default async function handler(req, res) {
   let demoClosed = 0;
 
   try {
-    const prices = await getAllPrices(db);
+    // Fresh per symbol, fetched once per run (not once per trade) — avoids
+    // redundant calls for the same symbol while still using genuinely
+    // current prices, not the 30s display cache.
+    const priceCache = {};
+    const getPrice = async (symbol) => {
+      if (!(symbol in priceCache)) priceCache[symbol] = await getFreshExecutionPrice(db, symbol);
+      return priceCache[symbol];
+    };
 
     // --- Real manual trades ---
     const openReal = await db.collection('trades').find({
@@ -43,7 +50,7 @@ export default async function handler(req, res) {
     }).toArray();
 
     for (const trade of openReal) {
-      const marketPrice = prices[trade.symbol]?.price;
+      const marketPrice = await getPrice(trade.symbol);
       if (!marketPrice) continue;
       const reason = checkTrigger(trade, marketPrice);
       if (!reason) continue;
@@ -67,7 +74,7 @@ export default async function handler(req, res) {
     }).toArray();
 
     for (const trade of openDemo) {
-      const marketPrice = prices[trade.symbol]?.price;
+      const marketPrice = await getPrice(trade.symbol);
       if (!marketPrice) continue;
       const reason = checkTrigger(trade, marketPrice);
       if (!reason) continue;
