@@ -148,8 +148,8 @@ export default async function handler(req, res) {
     if (sl !== null || tp !== null) {
       const badSl = sl !== null && ((direction === 'buy' && sl >= entryPrice) || (direction === 'sell' && sl <= entryPrice));
       const badTp = tp !== null && ((direction === 'buy' && tp <= entryPrice) || (direction === 'sell' && tp >= entryPrice));
-      if (badSl) return res.status(400).json({ error: `Stop loss must be ${direction === 'buy' ? 'below' : 'above'} your entry price.` });
-      if (badTp) return res.status(400).json({ error: `Take profit must be ${direction === 'buy' ? 'above' : 'below'} your entry price.` });
+      if (badSl) return res.status(400).json({ error: `Stop loss ($${sl}) must be ${direction === 'buy' ? 'below' : 'above'} your entry price ($${entryPrice.toFixed(4)}).` });
+      if (badTp) return res.status(400).json({ error: `Take profit ($${tp}) must be ${direction === 'buy' ? 'above' : 'below'} your entry price ($${entryPrice.toFixed(4)}).` });
     }
 
     const trade = {

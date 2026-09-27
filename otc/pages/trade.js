@@ -220,6 +220,10 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
   const [stopLoss, setStopLoss] = useState('');
   const [takeProfit, setTakeProfit] = useState('');
   const [closingId, setClosingId] = useState('');
+  const [editingSltpId, setEditingSltpId] = useState('');
+  const [editSl, setEditSl] = useState('');
+  const [editTp, setEditTp] = useState('');
+  const [savingSltp, setSavingSltp] = useState(false);
   const [balance, setBalance] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -349,6 +353,32 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
       }
     } catch (e) { setError('Network error. Please try again.'); }
     setClosingId('');
+  };
+
+  const startEditSltp = (t) => {
+    setEditingSltpId(t._id);
+    setEditSl(t.stopLoss || '');
+    setEditTp(t.takeProfit || '');
+    setError('');
+  };
+
+  const saveSltp = async (tradeId) => {
+    setSavingSltp(true); setError('');
+    try {
+      const endpoint = demoMode ? '/api/demo-trade' : '/api/update-trade';
+      const body = demoMode
+        ? { action: 'update_sltp', walletAddress, tradeId, stopLoss: editSl, takeProfit: editTp }
+        : { walletAddress, tradeId, stopLoss: editSl, takeProfit: editTp };
+      const res = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const data = await res.json();
+      if (data.success) {
+        setEditingSltpId('');
+        demoMode ? fetchDemo() : fetchBalance();
+      } else {
+        setError(data.error || 'Could not update stop loss / take profit.');
+      }
+    } catch (e) { setError('Network error. Please try again.'); }
+    setSavingSltp(false);
   };
 
   return (
@@ -574,7 +604,18 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
                         <td className="mono">${t.entryPrice?.toFixed(4)}</td>
                         <td className="mono">${t.amount?.toFixed(2)} ({t.leverage}x)</td>
                         <td className="mono" style={{ fontSize:'.75rem', color:'var(--text3)' }}>
-                          {t.stopLoss ? `SL $${t.stopLoss}` : '—'} / {t.takeProfit ? `TP $${t.takeProfit}` : '—'}
+                          {editingSltpId === t._id ? (
+                            <div style={{ display:'flex', gap:'.3rem', alignItems:'center' }}>
+                              <input className="input mono" value={editSl} onChange={e => setEditSl(e.target.value)} placeholder="SL" style={{ width:70, padding:'.25rem .4rem', fontSize:'.72rem' }} />
+                              <input className="input mono" value={editTp} onChange={e => setEditTp(e.target.value)} placeholder="TP" style={{ width:70, padding:'.25rem .4rem', fontSize:'.72rem' }} />
+                              <button className="btn btn-primary" style={{ fontSize:'.68rem', padding:'.25rem .5rem' }} disabled={savingSltp} onClick={() => saveSltp(t._id)}>{savingSltp ? '...' : 'Save'}</button>
+                              <button className="btn btn-secondary" style={{ fontSize:'.68rem', padding:'.25rem .5rem' }} onClick={() => setEditingSltpId('')}>✕</button>
+                            </div>
+                          ) : (
+                            <span style={{ cursor:'pointer' }} onClick={() => startEditSltp(t)}>
+                              {t.stopLoss ? `SL $${t.stopLoss}` : '— SL'} / {t.takeProfit ? `TP $${t.takeProfit}` : '— TP'} <span style={{ color:'var(--accent)' }}>Edit</span>
+                            </span>
+                          )}
                         </td>
                         <td className={`mono ${(t.pnl||0) >= 0 ? 'green' : 'red'}`}>{(t.pnl||0) >= 0 ? '+' : ''}${(t.pnl||0).toFixed(2)}</td>
                         <td>

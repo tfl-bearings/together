@@ -42,8 +42,8 @@ export default async function handler(req, res) {
       if (sl !== null || tp !== null) {
         const badSl = sl !== null && ((direction === 'buy' && sl >= entryPrice) || (direction === 'sell' && sl <= entryPrice));
         const badTp = tp !== null && ((direction === 'buy' && tp <= entryPrice) || (direction === 'sell' && tp >= entryPrice));
-        if (badSl) return res.status(400).json({ error: `Stop loss must be ${direction === 'buy' ? 'below' : 'above'} your entry price.` });
-        if (badTp) return res.status(400).json({ error: `Take profit must be ${direction === 'buy' ? 'above' : 'below'} your entry price.` });
+        if (badSl) return res.status(400).json({ error: `Stop loss ($${sl}) must be ${direction === 'buy' ? 'below' : 'above'} your entry price ($${entryPrice.toFixed(4)}).` });
+        if (badTp) return res.status(400).json({ error: `Take profit ($${tp}) must be ${direction === 'buy' ? 'above' : 'below'} your entry price ($${entryPrice.toFixed(4)}).` });
       }
 
       const exposure = amt * lev;
@@ -83,6 +83,32 @@ export default async function handler(req, res) {
       await db.collection('users').updateOne({ walletAddress }, { $inc: { demoBalance: trade.amount + pnl } });
 
       return res.status(200).json({ success: true, exitPrice, pnl, message: `[DEMO] Closed ${trade.symbol} — ${pnl >= 0 ? '+' : ''}$${pnl.toFixed(2)}` });
+    }
+
+    if (action === 'update_sltp') {
+      const { walletAddress, tradeId, stopLoss, takeProfit } = req.body;
+      if (!walletAddress || !tradeId) return res.status(400).json({ error: 'walletAddress and tradeId required' });
+
+      const trade = await db.collection('demo_trades').findOne({ _id: new ObjectId(tradeId), walletAddress, status: 'open' });
+      if (!trade) return res.status(404).json({ error: 'Open demo trade not found.' });
+
+      const sl = stopLoss === '' || stopLoss === undefined ? null : parseFloat(stopLoss);
+      const tp = takeProfit === '' || takeProfit === undefined ? null : parseFloat(takeProfit);
+      if (sl !== null && (isNaN(sl) || sl <= 0)) return res.status(400).json({ error: 'Invalid stop loss price.' });
+      if (tp !== null && (isNaN(tp) || tp <= 0)) return res.status(400).json({ error: 'Invalid take profit price.' });
+
+      const entryPrice = trade.entryPrice;
+      if (sl !== null) {
+        const badSl = (trade.direction === 'buy' && sl >= entryPrice) || (trade.direction === 'sell' && sl <= entryPrice);
+        if (badSl) return res.status(400).json({ error: `Stop loss ($${sl}) must be ${trade.direction === 'buy' ? 'below' : 'above'} your entry price ($${entryPrice.toFixed(4)}).` });
+      }
+      if (tp !== null) {
+        const badTp = (trade.direction === 'buy' && tp <= entryPrice) || (trade.direction === 'sell' && tp >= entryPrice);
+        if (badTp) return res.status(400).json({ error: `Take profit ($${tp}) must be ${trade.direction === 'buy' ? 'above' : 'below'} your entry price ($${entryPrice.toFixed(4)}).` });
+      }
+
+      await db.collection('demo_trades').updateOne({ _id: trade._id }, { $set: { stopLoss: sl, takeProfit: tp, updatedAt: new Date() } });
+      return res.status(200).json({ success: true, stopLoss: sl, takeProfit: tp });
     }
 
     return res.status(400).json({ error: 'Unknown action' });
