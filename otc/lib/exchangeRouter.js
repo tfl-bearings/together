@@ -103,3 +103,26 @@ export async function placeMarketOrder({ symbol, side, quantity, referencePrice 
     raw: data,
   };
 }
+
+// Real USDT balance actually sitting in the connected Binance account —
+// separate from your BSC deposit wallet, and separate from any user's
+// balanceUsdt ledger entry. This is what an admin should check against
+// total open bot exposure to know if there's actually enough real money to
+// cover what subscribers' bots might try to trade.
+export async function getAccountBalance() {
+  if (!isExchangeConfigured()) return null;
+
+  const timestamp = Date.now();
+  const params = new URLSearchParams({ timestamp: timestamp.toString() });
+  const signature = sign(params.toString());
+  params.append('signature', signature);
+
+  const res = await fetch(`${BASE_URL}/api/v3/account?${params.toString()}`, {
+    headers: { 'X-MBX-APIKEY': API_KEY },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data?.msg || `Could not fetch Binance account balance (status ${res.status})`);
+
+  const usdt = data.balances?.find(b => b.asset === 'USDT');
+  return usdt ? parseFloat(usdt.free) + parseFloat(usdt.locked) : 0;
+}

@@ -5,7 +5,13 @@ export default function AlgoBotPage({ walletAddress, walletConnected, onConnect 
   const [info, setInfo] = useState(null);
   const [loading, setLoading] = useState(true);
   const [subscribing, setSubscribing] = useState(false);
+  const [toggling, setToggling] = useState(false);
   const [msg, setMsg] = useState({ type: '', text: '' });
+  const [fundData, setFundData] = useState(null);
+  const [txHash, setTxHash] = useState('');
+  const [fundAmount, setFundAmount] = useState('');
+  const [funding, setFunding] = useState(false);
+  const [showFund, setShowFund] = useState(false);
 
   const fetchInfo = async () => {
     const url = walletConnected ? `/api/algobot-info?wallet=${walletAddress}` : '/api/algobot-info';
@@ -15,7 +21,44 @@ export default function AlgoBotPage({ walletAddress, walletConnected, onConnect 
     setLoading(false);
   };
 
-  useEffect(() => { fetchInfo(); }, [walletAddress, walletConnected]);
+  const fetchFundData = async () => {
+    if (!walletConnected) return;
+    const res = await fetch(`/api/algobot-deposit?wallet=${walletAddress}`);
+    const d = await res.json();
+    if (!d.error) setFundData(d);
+  };
+
+  useEffect(() => { fetchInfo(); fetchFundData(); }, [walletAddress, walletConnected]);
+
+  const submitFunding = async () => {
+    if (!txHash.trim() || !fundAmount) { setMsg({ type: 'error', text: 'Enter both the amount and transaction hash.' }); return; }
+    setFunding(true); setMsg({ type: '', text: '' });
+    try {
+      const res = await fetch('/api/algobot-deposit', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ walletAddress, txHash: txHash.trim(), amountUsdt: parseFloat(fundAmount) }),
+      });
+      const d = await res.json();
+      if (d.success) { setMsg({ type: 'success', text: d.message }); setTxHash(''); setFundAmount(''); fetchFundData(); }
+      else setMsg({ type: 'error', text: d.error });
+    } catch (e) { setMsg({ type: 'error', text: 'Network error.' }); }
+    setFunding(false);
+  };
+
+  const copy = (text) => { navigator.clipboard?.writeText(text); setMsg({ type: 'success', text: 'Address copied.' }); setTimeout(() => setMsg({ type: '', text: '' }), 2000); };
+
+  const toggleBot = async () => {
+    setToggling(true);
+    try {
+      const res = await fetch('/api/bot-toggle', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ walletAddress, running: !info?.subscription?.botRunning }),
+      });
+      const d = await res.json();
+      if (d.success) fetchInfo(); else setMsg({ type: 'error', text: d.error });
+    } catch (e) { setMsg({ type: 'error', text: 'Network error.' }); }
+    setToggling(false);
+  };
 
   const subscribe = async () => {
     if (!walletConnected) { onConnect(); return; }
@@ -66,6 +109,50 @@ export default function AlgoBotPage({ walletAddress, walletConnected, onConnect 
         ))}
       </div>
 
+      {/* Fund AlgoBot — separate balance from the main OTC wallet, funds only this */}
+      {walletConnected && (
+        <div className="card" style={{ maxWidth: 480, margin: '0 auto 1.5rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div>
+              <div style={{ fontWeight: 700, fontSize: '.9rem' }}>AlgoBot Balance</div>
+              <div className="mono" style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--accent)' }}>${(fundData?.algoBotBalance || 0).toFixed(2)}</div>
+            </div>
+            <button className="btn btn-secondary" onClick={() => setShowFund(s => !s)}>{showFund ? 'Hide' : 'Fund'}</button>
+          </div>
+          <div style={{ fontSize: '.72rem', color: 'var(--text3)', marginTop: '.4rem' }}>
+            Separate from your main OTC balance — this is what AlgoBot subscribes and trades with.
+          </div>
+
+          {showFund && (
+            <div style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid var(--border)' }}>
+              <div className="input-label">Your AlgoBot deposit address (BEP-20)</div>
+              <div style={{ display: 'flex', gap: '.5rem', marginBottom: '.85rem' }}>
+                <div className="mono" style={{ flex: 1, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '.6rem .75rem', fontSize: '.75rem', wordBreak: 'break-all' }}>
+                  {fundData?.algoBotDepositAddress || 'Loading...'}
+                </div>
+                <button className="btn btn-secondary" style={{ flexShrink: 0 }} onClick={() => copy(fundData?.algoBotDepositAddress)}>Copy</button>
+              </div>
+              <div style={{ fontSize: '.72rem', color: '#ffaa00', marginBottom: '1rem' }}>
+                ⚠ Send USDT (BEP-20 / BNB Smart Chain) only, to this exact address. This is a unique address just for your AlgoBot funding.
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '.6rem', marginBottom: '.85rem' }}>
+                <div>
+                  <div className="input-label">Amount sent (USDT)</div>
+                  <input className="input mono" type="number" value={fundAmount} onChange={e => setFundAmount(e.target.value)} placeholder="100" />
+                </div>
+                <div>
+                  <div className="input-label">Transaction hash</div>
+                  <input className="input mono" value={txHash} onChange={e => setTxHash(e.target.value)} placeholder="0x..." />
+                </div>
+              </div>
+              <button className="btn btn-primary btn-full" onClick={submitFunding} disabled={funding}>
+                {funding ? 'Verifying...' : 'Submit Deposit'}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Pricing / subscribe card */}
       <div className="card" style={{ maxWidth: 480, margin: '0 auto 2rem', textAlign: 'center' }}>
         {loading ? (
@@ -76,6 +163,21 @@ export default function AlgoBotPage({ walletAddress, walletConnected, onConnect 
             <div style={{ color: 'var(--text2)', fontSize: '.85rem', marginBottom: '1.25rem' }}>
               Active until {new Date(sub.expiresAt).toLocaleDateString()}
             </div>
+
+            <div style={{ background: sub.botRunning ? 'var(--accent-bg)' : 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '1rem', marginBottom: '1rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div style={{ textAlign: 'left' }}>
+                <div style={{ fontWeight: 700, fontSize: '.9rem', color: sub.botRunning ? 'var(--accent)' : 'var(--text)' }}>
+                  {sub.botRunning ? '● Running' : '○ Stopped'}
+                </div>
+                <div style={{ fontSize: '.72rem', color: 'var(--text3)' }}>
+                  {sub.botRunning ? 'Trading automatically on real signals' : 'Subscribed, but not placing trades right now'}
+                </div>
+              </div>
+              <button className={`btn ${sub.botRunning ? 'btn-sell' : 'btn-buy'}`} disabled={toggling} onClick={toggleBot}>
+                {toggling ? '...' : sub.botRunning ? 'Stop' : 'Start'}
+              </button>
+            </div>
+
             <button className="btn btn-secondary btn-full" onClick={subscribe} disabled={subscribing}>
               {subscribing ? 'Extending...' : `Extend another 30 days — $${price} USDT`}
             </button>
@@ -85,7 +187,7 @@ export default function AlgoBotPage({ walletAddress, walletConnected, onConnect 
             <div style={{ fontSize: '2.2rem', fontWeight: 800, marginBottom: '.25rem' }}>
               ${price}<span style={{ fontSize: '1rem', fontWeight: 600, color: 'var(--text2)' }}>/month</span>
             </div>
-            <div style={{ color: 'var(--text2)', fontSize: '.82rem', marginBottom: '1.5rem' }}>Charged from your USDT balance. Cancel anytime — no refunds on the current period.</div>
+            <div style={{ color: 'var(--text2)', fontSize: '.82rem', marginBottom: '1.5rem' }}>Charged from your AlgoBot balance (above). Cancel anytime — no refunds on the current period.</div>
             <button className="btn btn-primary btn-full" onClick={subscribe} disabled={subscribing}>
               {subscribing ? 'Activating...' : walletConnected ? 'Subscribe to AlgoBot' : 'Sign up to subscribe'}
             </button>

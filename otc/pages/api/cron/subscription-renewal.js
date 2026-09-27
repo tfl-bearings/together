@@ -33,13 +33,13 @@ export default async function handler(req, res) {
     let expired = 0;
 
     for (const user of dueUsers) {
-      const balance = user.balanceUsdt || 0;
+      const balance = user.algoBotBalance || 0;
 
       if (balance >= price) {
         const newExpiry = new Date(now.getTime() + SUBSCRIPTION_DAYS * 24 * 60 * 60 * 1000);
         await db.collection('users').updateOne(
           { walletAddress: user.walletAddress },
-          { $inc: { balanceUsdt: -price }, $set: { aiSubscriptionExpiresAt: newExpiry, updatedAt: now } }
+          { $inc: { algoBotBalance: -price }, $set: { aiSubscriptionExpiresAt: newExpiry, updatedAt: now } }
         );
         await db.collection('subscription_payments').insertOne({
           walletAddress: user.walletAddress, amountUsdt: price,

@@ -462,7 +462,10 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
               {walletConnected && (
                 <div style={{ display:'flex', gap:'.4rem', marginTop:'.4rem' }}>
                   {[25, 50, 75, 100].map(pct => (
-                    <button key={pct} onClick={() => setAmount(((balance * pct) / 100).toFixed(2))}
+                    <button key={pct} onClick={() => {
+                      const availableBalance = demoMode ? (demoData?.demoBalance || 0) : balance;
+                      setAmount(((availableBalance * pct) / 100).toFixed(2));
+                    }}
                       className="mono"
                       style={{ flex:1, padding:'.2rem', background:'var(--surface)', border:'1px solid var(--border)', borderRadius:6, color:'var(--text2)', fontSize:'.7rem', cursor:'pointer', fontFamily:'inherit' }}>
                       {pct}%

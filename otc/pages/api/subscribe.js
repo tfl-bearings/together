@@ -21,8 +21,8 @@ export default async function handler(req, res) {
     if (!user) return res.status(404).json({ error: 'User not found. Please connect your wallet first.' });
     if (user.frozen) return res.status(403).json({ error: 'Your account has been frozen. Please contact support.' });
 
-    if ((user.balanceUsdt || 0) < price) {
-      return res.status(400).json({ error: `You need $${price} USDT to activate the AI signal subscription. Your balance: $${(user.balanceUsdt || 0).toFixed(2)}.` });
+    if ((user.algoBotBalance || 0) < price) {
+      return res.status(400).json({ error: `You need $${price} USDT in your AlgoBot balance to subscribe. Your AlgoBot balance: $${(user.algoBotBalance || 0).toFixed(2)}. Fund it from the AlgoBot page.` });
     }
 
     const now = new Date();
@@ -34,7 +34,7 @@ export default async function handler(req, res) {
     await db.collection('users').updateOne(
       { walletAddress },
       {
-        $inc: { balanceUsdt: -price },
+        $inc: { algoBotBalance: -price },
         $set: { aiSubscriptionActive: true, aiSubscriptionExpiresAt: newExpiry, updatedAt: now },
       }
     );

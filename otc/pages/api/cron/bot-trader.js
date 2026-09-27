@@ -57,6 +57,7 @@ export default async function handler(req, res) {
         aiSubscriptionExpiresAt: { $gt: now },
         banned: { $ne: true },
         tradingFrozen: { $ne: true },
+        botRunning: true, // manual start/stop — subscribed alone is no longer enough to trade
       }).toArray();
 
       for (const user of activeSubscribers) {
@@ -89,12 +90,12 @@ export default async function handler(req, res) {
               );
               await db.collection('users').updateOne(
                 { walletAddress: user.walletAddress },
-                { $inc: { balanceUsdt: existingTrade.amount + pnl } }
+                { $inc: { algoBotBalance: existingTrade.amount + pnl } }
               );
               summary.closed++;
             } else if (!existingTrade) {
               // No position yet and a real directional signal — size and open one.
-              const balance = user.balanceUsdt || 0;
+              const balance = user.algoBotBalance || 0;
               const amt = Math.min(balance, Math.max(MIN_TRADE_USDT, balance * (positionSizePercent / 100)));
               if (amt < MIN_TRADE_USDT || amt > balance) continue;
 
@@ -102,7 +103,7 @@ export default async function handler(req, res) {
               const order = await placeMarketOrder({ symbol, side: signal.direction, quantity, referencePrice: marketPrice });
               const entryPrice = order.avgPrice || marketPrice;
 
-              await db.collection('users').updateOne({ walletAddress: user.walletAddress }, { $inc: { balanceUsdt: -amt } });
+              await db.collection('users').updateOne({ walletAddress: user.walletAddress }, { $inc: { algoBotBalance: -amt } });
               await db.collection('trades').insertOne({
                 walletAddress: user.walletAddress, symbol, direction: signal.direction,
                 amount: amt, leverage: 1, exposure: amt, entryPrice, marketPriceAtEntry: marketPrice,
