@@ -3,6 +3,7 @@ import { getFreshExecutionPrice, applySpread, calculatePnL, ASSETS } from '../..
 import { isRateLimited } from '../../lib/security';
 import { getSessionWallet } from '../../lib/userAuth';
 import { placeMarketOrder } from '../../lib/exchangeRouter';
+import { closeInternalTrade, claimTradeForClose, finalizeClaimedClose, releaseClaim } from '../../lib/settleTrade';
 import { ObjectId } from 'mongodb';
 
 const SPREAD_PERCENT = 0.3;
@@ -40,52 +41,44 @@ export default async function handler(req, res) {
 
     // Close direction is opposite of open direction
     const closeDirection = trade.direction === 'buy' ? 'sell' : 'buy';
-    let exitPrice, pnl;
+    let result, exitPrice, pnl;
 
     if (trade.viaAiSignal) {
-      // This position lives on the real exchange — actually sell/buy it back there.
-      // Don't price this against our own feed; use the real fill.
-      const quantity = (trade.exposure / trade.entryPrice).toFixed(6);
-      const order = await placeMarketOrder({ symbol: trade.symbol, side: closeDirection, quantity, referencePrice: marketPrice });
-      exitPrice = order.avgPrice || marketPrice;
-      const direction = trade.direction === 'buy' ? 1 : -1;
-      pnl = (exitPrice - trade.entryPrice) * direction * quantity;
+      // This position lives on the real exchange. Claim it first (open->closing)
+      // so a double-click or a racing close can't place the exchange order twice;
+      // only the caller that wins the claim proceeds to sell/buy it back there.
+      const claimed = await claimTradeForClose(db, 'trades', tradeId);
+      if (!claimed) return res.status(409).json({ error: 'Trade is already being closed or is closed.' });
+
+      const quantity = parseFloat((trade.exposure / trade.entryPrice).toFixed(6));
+      try {
+        const order = await placeMarketOrder({ symbol: trade.symbol, side: closeDirection, quantity: quantity.toString(), referencePrice: marketPrice });
+        exitPrice = order.avgPrice || marketPrice;
+        const dir = trade.direction === 'buy' ? 1 : -1;
+        pnl = (exitPrice - trade.entryPrice) * dir * quantity;
+      } catch (e) {
+        // Order didn't go through — put the position back to 'open' so it isn't
+        // stranded in 'closing', then surface the error.
+        await releaseClaim(db, 'trades', tradeId);
+        throw e;
+      }
+      result = await finalizeClaimedClose({ db, collection: 'trades', trade, exitPrice, pnl, marketPrice, closeReason: 'manual' });
     } else {
+      // Internal book — single atomic open->closed flip; credit only on the
+      // winning call, floored at 0. A double-click or a manual close racing the
+      // stop-loss cron can no longer pay the trade out twice.
       exitPrice = applySpread(marketPrice, closeDirection, SPREAD_PERCENT);
       pnl = calculatePnL(trade, exitPrice);
+      result = await closeInternalTrade({ db, collection: 'trades', trade, exitPrice, pnl, marketPrice, closeReason: 'manual' });
+      if (!result.closed) return res.status(409).json({ error: 'Trade is already closed.' });
     }
-
-    const returnAmount = trade.amount + pnl; // margin back + profit/loss
-
-    // Close trade
-    await db.collection('trades').updateOne(
-      { _id: new ObjectId(tradeId) },
-      {
-        $set: {
-          status: 'closed',
-          exitPrice,
-          marketPriceAtExit: marketPrice,
-          pnl,
-          closedAt: new Date(),
-          updatedAt: new Date(),
-          closeReason: 'manual',
-        },
-      }
-    );
-
-    // Return margin + P&L to user balance (only if positive return)
-    const balanceChange = Math.max(0, returnAmount); // can't go below 0
-    await db.collection('users').updateOne(
-      { walletAddress },
-      { $inc: { balanceUsdt: balanceChange } }
-    );
 
     return res.status(200).json({
       success: true,
       exitPrice,
       marketPrice,
       pnl: parseFloat(pnl.toFixed(4)),
-      returned: parseFloat(balanceChange.toFixed(4)),
+      returned: parseFloat((result.credited || 0).toFixed(4)),
       message: `${trade.symbol} closed at $${exitPrice.toFixed(4)} | P&L: ${pnl >= 0 ? '+' : ''}$${pnl.toFixed(2)}`,
     });
 

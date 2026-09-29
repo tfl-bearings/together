@@ -1,5 +1,6 @@
 import { connectToDatabase } from '../../../lib/mongodb';
 import { getFreshExecutionPrice, applySpread, calculatePnL } from '../../../lib/prices';
+import { closeInternalTrade } from '../../../lib/settleTrade';
 
 // Watches every open manual trade (real and demo) with a stop loss or take
 // profit set, and closes it the moment price crosses that level. Runs
@@ -59,12 +60,12 @@ export default async function handler(req, res) {
       const exitPrice = applySpread(marketPrice, closeDirection, SPREAD_PERCENT);
       const pnl = calculatePnL(trade, exitPrice);
 
-      await db.collection('trades').updateOne(
-        { _id: trade._id },
-        { $set: { status: 'closed', exitPrice, pnl, closedAt: now, updatedAt: now, closeReason: reason } }
-      );
-      await db.collection('users').updateOne({ walletAddress: trade.walletAddress }, { $inc: { balanceUsdt: trade.amount + pnl } });
-      closed++;
+      // Atomic close — if a manual close (or a duplicate cron run) already
+      // settled this trade, closeInternalTrade sees status != 'open' and does
+      // NOT credit again. Credit is floored at 0 so a gap past the stop can't
+      // drive the balance negative.
+      const r = await closeInternalTrade({ db, collection: 'trades', trade, exitPrice, pnl, marketPrice, closeReason: reason, now });
+      if (r.closed) closed++;
     }
 
     // --- Demo trades ---
@@ -83,12 +84,8 @@ export default async function handler(req, res) {
       const exitPrice = applySpread(marketPrice, closeDirection, SPREAD_PERCENT);
       const pnl = calculatePnL(trade, exitPrice);
 
-      await db.collection('demo_trades').updateOne(
-        { _id: trade._id },
-        { $set: { status: 'closed', exitPrice, pnl, closedAt: now, updatedAt: now, closeReason: reason } }
-      );
-      await db.collection('users').updateOne({ walletAddress: trade.walletAddress }, { $inc: { demoBalance: trade.amount + pnl } });
-      demoClosed++;
+      const r = await closeInternalTrade({ db, collection: 'demo_trades', trade, exitPrice, pnl, marketPrice, closeReason: reason, balanceField: 'demoBalance', now });
+      if (r.closed) demoClosed++;
     }
 
     return res.status(200).json({ success: true, closed, demoClosed });

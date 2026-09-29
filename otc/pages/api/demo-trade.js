@@ -2,6 +2,7 @@ import { connectToDatabase } from '../../lib/mongodb';
 import { getFreshExecutionPrice, applySpread, calculatePnL } from '../../lib/prices';
 import { isRateLimited } from '../../lib/security';
 import { getSessionWallet } from '../../lib/userAuth';
+import { closeInternalTrade } from '../../lib/settleTrade';
 import { ObjectId } from 'mongodb';
 
 const SPREAD_PERCENT = 0.3; // same spread as real internal trades — demo should feel like the real thing
@@ -77,13 +78,9 @@ export default async function handler(req, res) {
       const closeDirection = trade.direction === 'buy' ? 'sell' : 'buy';
       const exitPrice = applySpread(marketPrice, closeDirection, SPREAD_PERCENT);
       const pnl = calculatePnL(trade, exitPrice);
-      const now = new Date();
 
-      await db.collection('demo_trades').updateOne(
-        { _id: trade._id },
-        { $set: { status: 'closed', exitPrice, pnl, closedAt: now, updatedAt: now, closeReason: 'manual' } }
-      );
-      await db.collection('users').updateOne({ walletAddress }, { $inc: { demoBalance: trade.amount + pnl } });
+      const r = await closeInternalTrade({ db, collection: 'demo_trades', trade, exitPrice, pnl, marketPrice, closeReason: 'manual', balanceField: 'demoBalance' });
+      if (!r.closed) return res.status(409).json({ error: 'Demo trade is already closed.' });
 
       return res.status(200).json({ success: true, exitPrice, pnl, message: `[DEMO] Closed ${trade.symbol} — ${pnl >= 0 ? '+' : ''}$${pnl.toFixed(2)}` });
     }

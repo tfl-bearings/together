@@ -1,9 +1,12 @@
 import { connectToDatabase } from '../../../lib/mongodb';
+import { getFreshExecutionPrice, applySpread, calculatePnL } from '../../../lib/prices';
+import { closeInternalTrade } from '../../../lib/settleTrade';
 
 // This route is called by Vercel Cron at midnight UTC every day
 // vercel.json: { "crons": [{ "path": "/api/cron/overnight-fees", "schedule": "0 0 * * *" }] }
 
 const CRON_SECRET = process.env.CRON_SECRET || '';
+const SPREAD_PERCENT = 0.3;
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
@@ -15,25 +18,47 @@ export default async function handler(req, res) {
 
   try {
     const { db } = await connectToDatabase();
+    const now = new Date();
+    const today = now.toISOString().slice(0, 10); // YYYY-MM-DD (UTC) — matches the 00:00 UTC schedule
+
+    // Idempotency guard: if this UTC day's fees were already charged, do nothing.
+    // Without it, a cron retry (or anyone re-hitting the endpoint) would charge
+    // every open position a second time for the same night.
+    // Note: this guards against re-invocation of a *completed* run. A crash
+    // partway through a run is a narrower window not covered here — full
+    // coverage would need per-trade charge markers inside a transaction.
+    const lastRun = await db.collection('platform_config').findOne({ key: 'overnight_fee_last_date' });
+    if (lastRun?.value === today) {
+      return res.status(200).json({ success: true, skipped: true, reason: `Overnight fees already charged for ${today}.` });
+    }
 
     // Get overnight fee rate from platform config (default 0.05%)
     const feeConfig = await db.collection('platform_config').findOne({ key: 'overnight_fee_percent' });
     const feePercent = feeConfig?.value ?? 0.05;
     const feeRate = feePercent / 100;
 
-    // Get all open trades
+    // Overnight financing applies to INTERNAL-book positions only. AI-routed
+    // trades settle on a real external exchange where SnipeXTrade is not the
+    // counterparty and carries no financing cost of its own, so charging them
+    // an internal overnight fee was never correct.
     const openTrades = await db.collection('trades')
-      .find({ status: 'open' })
+      .find({ status: 'open', viaAiSignal: { $ne: true } })
       .toArray();
 
+    const markDayDone = () => db.collection('platform_config').updateOne(
+      { key: 'overnight_fee_last_date' },
+      { $set: { key: 'overnight_fee_last_date', value: today, updatedAt: now } },
+      { upsert: true }
+    );
+
     if (openTrades.length === 0) {
+      await markDayDone();
       return res.status(200).json({ success: true, message: 'No open trades', feesCharged: 0 });
     }
 
     // Group trades by wallet and calculate fees
     const feesByWallet = {};
     const feeRecords = [];
-    const now = new Date();
 
     for (const trade of openTrades) {
       const fee = (trade.exposure || trade.amount || 0) * feeRate;
@@ -52,6 +77,13 @@ export default async function handler(req, res) {
         chargedAt: now,
       });
     }
+
+    // Fresh price per symbol, fetched once, for the force-close path below.
+    const priceCache = {};
+    const getPrice = async (symbol) => {
+      if (!(symbol in priceCache)) priceCache[symbol] = await getFreshExecutionPrice(db, symbol);
+      return priceCache[symbol];
+    };
 
     // Apply fees to each wallet
     let walletsCharged = 0;
@@ -81,13 +113,29 @@ export default async function handler(req, res) {
         totalFeesCollected += currentBalance;
         walletsCharged++;
       } else {
-        // Balance is 0 — force close their open trades to prevent debt
+        // Balance is 0 — can't collect the fee. Close their open positions to
+        // stop further exposure, settling at the CURRENT market price and
+        // RETURNING their margin (± P&L, floored at 0 by closeInternalTrade).
+        // The old code closed at entry with pnl 0 and credited nothing, which
+        // silently confiscated the user's margin.
         const userTrades = openTrades.filter(t => t.walletAddress === walletAddress);
-        for (const trade of userTrades) {
-          await db.collection('trades').updateOne(
-            { _id: trade._id },
-            { $set: { status: 'closed', exitPrice: trade.entryPrice, pnl: 0, closedAt: now, closeReason: 'insufficient_balance_overnight_fee', updatedAt: now } }
-          );
+        for (const t of userTrades) {
+          const marketPrice = await getPrice(t.symbol);
+          let exitPrice, pnl;
+          if (marketPrice) {
+            const closeDir = t.direction === 'buy' ? 'sell' : 'buy';
+            exitPrice = applySpread(marketPrice, closeDir, SPREAD_PERCENT);
+            pnl = calculatePnL(t, exitPrice);
+          } else {
+            // No price available — close flat, but still return the margin.
+            exitPrice = t.entryPrice;
+            pnl = 0;
+          }
+          await closeInternalTrade({
+            db, collection: 'trades', trade: t, exitPrice, pnl,
+            marketPrice: marketPrice || null,
+            closeReason: 'insufficient_balance_overnight_fee', now,
+          });
         }
         closedForInsufficientBalance.push(walletAddress);
       }
@@ -98,6 +146,9 @@ export default async function handler(req, res) {
       await db.collection('overnight_fees').insertMany(feeRecords).catch(() => {});
     }
 
+    // Mark this UTC day done so a retry can't double-charge.
+    await markDayDone();
+
     // Log the cron run
     await db.collection('admin_logs').insertOne({
       action: 'overnight_fees_cron',
@@ -107,6 +158,7 @@ export default async function handler(req, res) {
       totalFeesCollected: parseFloat(totalFeesCollected.toFixed(4)),
       feePercent,
       closedForInsufficientBalance,
+      date: today,
       timestamp: now,
     }).catch(() => {});
 

@@ -76,12 +76,14 @@ export default async function handler(req, res) {
           const { ObjectId } = await import('mongodb');
           const deposit = await db.collection('deposits').findOne({ _id: new ObjectId(depositId) });
           if (!deposit) return res.status(404).json({ error: 'Deposit not found' });
-          if (deposit.status === 'approved') return res.status(400).json({ error: 'Already approved' });
 
-          await db.collection('deposits').updateOne(
-            { _id: new ObjectId(depositId) },
+          // Atomic transition to approved — credit the balance exactly once even
+          // if two approvals race or the deposit was already approved.
+          const depUpd = await db.collection('deposits').updateOne(
+            { _id: new ObjectId(depositId), status: { $ne: 'approved' } },
             { $set: { status: 'approved', approvedBy: admin.email, approvedAt: new Date(), updatedAt: new Date() } }
           );
+          if (depUpd.modifiedCount !== 1) return res.status(400).json({ error: 'Deposit is already approved.' });
           await db.collection('users').updateOne(
             { walletAddress: deposit.walletAddress },
             { $inc: { balanceUsdt: deposit.amountUsdt }, $set: { updatedAt: new Date() } }
@@ -95,10 +97,12 @@ export default async function handler(req, res) {
           const { withdrawalId } = req.body;
           if (!withdrawalId) return res.status(400).json({ error: 'withdrawalId required' });
           const { ObjectId } = await import('mongodb');
-          await db.collection('withdrawals').updateOne(
-            { _id: new ObjectId(withdrawalId) },
+          // Only a still-pending withdrawal can be marked completed.
+          const wUpd = await db.collection('withdrawals').updateOne(
+            { _id: new ObjectId(withdrawalId), status: 'pending' },
             { $set: { status: 'completed', completedBy: admin.email, completedAt: new Date(), updatedAt: new Date() } }
           );
+          if (wUpd.modifiedCount !== 1) return res.status(400).json({ error: 'Withdrawal is not pending (already completed or rejected).' });
           logEntry.withdrawalId = withdrawalId;
           break;
         }

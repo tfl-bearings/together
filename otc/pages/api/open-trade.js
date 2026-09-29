@@ -131,36 +131,58 @@ export default async function handler(req, res) {
     const marketPrice = await getFreshExecutionPrice(db, symbol);
     if (!marketPrice) return res.status(503).json({ error: 'Price unavailable for this asset. Please try again.' });
 
-    let entryPrice, executionVenue, exchangeOrderId = null;
-
-    if (viaAiSignal) {
-      // Real execution against the external exchange — SnipeXTrade is not the counterparty here.
-      const quantity = (amt / marketPrice).toFixed(6);
-      const order = await placeMarketOrder({ symbol, side: direction, quantity, referencePrice: marketPrice });
-      entryPrice = order.avgPrice || marketPrice;
-      executionVenue = 'external_exchange';
-      exchangeOrderId = order.orderId;
-    } else {
-      entryPrice = applySpread(marketPrice, direction, SPREAD_PERCENT);
-      executionVenue = 'internal_book';
+    // Validate stop-loss / take-profit BEFORE any state change (margin debit or
+    // external order). A level on the wrong side of entry would either never
+    // trigger or trigger instantly. The reference is the internal spread-
+    // adjusted entry, or — for AI-routed trades where the real fill isn't known
+    // until the order is placed — the live market price. Rejecting here means we
+    // never take the user's margin, or place a real order, only to bounce the
+    // request afterwards (which is how margin used to silently vanish).
+    const provisionalEntry = viaAiSignal
+      ? marketPrice
+      : applySpread(marketPrice, direction, SPREAD_PERCENT);
+    if (sl !== null || tp !== null) {
+      const badSl = sl !== null && ((direction === 'buy' && sl >= provisionalEntry) || (direction === 'sell' && sl <= provisionalEntry));
+      const badTp = tp !== null && ((direction === 'buy' && tp <= provisionalEntry) || (direction === 'sell' && tp >= provisionalEntry));
+      if (badSl) return res.status(400).json({ error: `Stop loss ($${sl}) must be ${direction === 'buy' ? 'below' : 'above'} your entry price ($${provisionalEntry.toFixed(4)}).` });
+      if (badTp) return res.status(400).json({ error: `Take profit ($${tp}) must be ${direction === 'buy' ? 'above' : 'below'} your entry price ($${provisionalEntry.toFixed(4)}).` });
     }
 
-    // Deduct margin from balance
-    await db.collection('users').updateOne(
-      { walletAddress },
-      { $inc: { balanceUsdt: -margin } }
+    // Reserve the margin with a CONDITIONAL debit ($gte: margin). Two opens
+    // firing at once can't both pass the balance read above and overdraw the
+    // account — only one conditional debit can win. If it doesn't apply, the
+    // balance moved under us; refuse rather than go negative.
+    const debit = await db.collection('users').updateOne(
+      { walletAddress, balanceUsdt: { $gte: margin } },
+      { $inc: { balanceUsdt: -margin }, $set: { updatedAt: new Date() } }
     );
+    if (debit.modifiedCount !== 1)
+      return res.status(400).json({ error: `Insufficient balance. You have $${(user.balanceUsdt || 0).toFixed(2)} USDT, need $${margin.toFixed(2)} USDT.` });
+
+    let entryPrice, executionVenue, exchangeOrderId = null;
+    try {
+      if (viaAiSignal) {
+        // Real execution against the external exchange — SnipeXTrade is not the counterparty here.
+        const quantity = (amt / marketPrice).toFixed(6);
+        const order = await placeMarketOrder({ symbol, side: direction, quantity, referencePrice: marketPrice });
+        entryPrice = order.avgPrice || marketPrice;
+        executionVenue = 'external_exchange';
+        exchangeOrderId = order.orderId;
+      } else {
+        entryPrice = provisionalEntry;
+        executionVenue = 'internal_book';
+      }
+    } catch (e) {
+      // Execution failed after we reserved margin — refund it so the user isn't
+      // charged for a trade that never opened, then surface the error.
+      await db.collection('users').updateOne(
+        { walletAddress },
+        { $inc: { balanceUsdt: margin }, $set: { updatedAt: new Date() } }
+      );
+      throw e;
+    }
 
     // Create trade record
-    // Direction sanity check — a SL/TP that's on the wrong side of entry
-    // would either never trigger or trigger instantly, neither of which is
-    // what the user meant.
-    if (sl !== null || tp !== null) {
-      const badSl = sl !== null && ((direction === 'buy' && sl >= entryPrice) || (direction === 'sell' && sl <= entryPrice));
-      const badTp = tp !== null && ((direction === 'buy' && tp <= entryPrice) || (direction === 'sell' && tp >= entryPrice));
-      if (badSl) return res.status(400).json({ error: `Stop loss ($${sl}) must be ${direction === 'buy' ? 'below' : 'above'} your entry price ($${entryPrice.toFixed(4)}).` });
-      if (badTp) return res.status(400).json({ error: `Take profit ($${tp}) must be ${direction === 'buy' ? 'above' : 'below'} your entry price ($${entryPrice.toFixed(4)}).` });
-    }
 
     const trade = {
       walletAddress,
