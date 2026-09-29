@@ -1,12 +1,12 @@
 import { connectToDatabase } from '../../../lib/mongodb';
 import { getFreshExecutionPrice, applySpread, calculatePnL } from '../../../lib/prices';
 import { closeInternalTrade } from '../../../lib/settleTrade';
+import { getConfig } from '../../../lib/platformConfig';
 
 // This route is called by Vercel Cron at midnight UTC every day
 // vercel.json: { "crons": [{ "path": "/api/cron/overnight-fees", "schedule": "0 0 * * *" }] }
 
 const CRON_SECRET = process.env.CRON_SECRET || '';
-const SPREAD_PERCENT = 0.3;
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
@@ -32,9 +32,8 @@ export default async function handler(req, res) {
       return res.status(200).json({ success: true, skipped: true, reason: `Overnight fees already charged for ${today}.` });
     }
 
-    // Get overnight fee rate from platform config (default 0.05%)
-    const feeConfig = await db.collection('platform_config').findOne({ key: 'overnight_fee_percent' });
-    const feePercent = feeConfig?.value ?? 0.05;
+    // Overnight fee rate + spread (for the force-close path), from config.
+    const { overnight_fee_percent: feePercent, spread_percent } = await getConfig(db, ['overnight_fee_percent', 'spread_percent']);
     const feeRate = feePercent / 100;
 
     // Overnight financing applies to INTERNAL-book positions only. AI-routed
@@ -124,7 +123,7 @@ export default async function handler(req, res) {
           let exitPrice, pnl;
           if (marketPrice) {
             const closeDir = t.direction === 'buy' ? 'sell' : 'buy';
-            exitPrice = applySpread(marketPrice, closeDir, SPREAD_PERCENT);
+            exitPrice = applySpread(marketPrice, closeDir, spread_percent);
             pnl = calculatePnL(t, exitPrice);
           } else {
             // No price available — close flat, but still return the margin.

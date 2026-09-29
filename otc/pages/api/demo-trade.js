@@ -3,10 +3,8 @@ import { getFreshExecutionPrice, applySpread, calculatePnL } from '../../lib/pri
 import { isRateLimited } from '../../lib/security';
 import { getSessionWallet } from '../../lib/userAuth';
 import { closeInternalTrade } from '../../lib/settleTrade';
+import { getConfig } from '../../lib/platformConfig';
 import { ObjectId } from 'mongodb';
-
-const SPREAD_PERCENT = 0.3; // same spread as real internal trades — demo should feel like the real thing
-const MIN_TRADE_USDT = 10;
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -21,12 +19,15 @@ export default async function handler(req, res) {
     const walletAddress = await getSessionWallet(req, db);
     if (!walletAddress) return res.status(401).json({ error: 'Please log in first.' });
 
+    // Demo mirrors the real internal book — same spread and minimum, from config.
+    const { spread_percent, min_trade_usdt } = await getConfig(db, ['spread_percent', 'min_trade_usdt']);
+
     if (action === 'open') {
       const { symbol, direction, amount, leverage = 1, stopLoss, takeProfit } = req.body;
       const amt = parseFloat(amount);
       const lev = parseInt(leverage);
-      if (!walletAddress || !symbol || !direction || !amt) return res.status(400).json({ error: 'Missing required fields' });
-      if (amt < MIN_TRADE_USDT) return res.status(400).json({ error: `Minimum demo trade is $${MIN_TRADE_USDT}` });
+      if (!symbol || !direction || !amt) return res.status(400).json({ error: 'Missing required fields' });
+      if (amt < min_trade_usdt) return res.status(400).json({ error: `Minimum demo trade is $${min_trade_usdt}` });
 
       const sl = stopLoss ? parseFloat(stopLoss) : null;
       const tp = takeProfit ? parseFloat(takeProfit) : null;
@@ -42,7 +43,7 @@ export default async function handler(req, res) {
       const marketPrice = await getFreshExecutionPrice(db, symbol);
       if (!marketPrice) return res.status(503).json({ error: 'Price unavailable. Please try again.' });
 
-      const entryPrice = applySpread(marketPrice, direction, SPREAD_PERCENT);
+      const entryPrice = applySpread(marketPrice, direction, spread_percent);
 
       if (sl !== null || tp !== null) {
         const badSl = sl !== null && ((direction === 'buy' && sl >= entryPrice) || (direction === 'sell' && sl <= entryPrice));
@@ -57,7 +58,7 @@ export default async function handler(req, res) {
       await db.collection('users').updateOne({ walletAddress }, { $inc: { demoBalance: -amt } });
       const result = await db.collection('demo_trades').insertOne({
         walletAddress, symbol, direction, amount: amt, leverage: lev, exposure,
-        entryPrice, marketPriceAtEntry: marketPrice, spreadPercent: SPREAD_PERCENT,
+        entryPrice, marketPriceAtEntry: marketPrice, spreadPercent: spread_percent,
         stopLoss: sl, takeProfit: tp,
         botManaged: false, status: 'open', pnl: 0, openedAt: now, updatedAt: now,
       });
@@ -76,7 +77,7 @@ export default async function handler(req, res) {
       if (!marketPrice) return res.status(503).json({ error: 'Price unavailable. Please try again.' });
 
       const closeDirection = trade.direction === 'buy' ? 'sell' : 'buy';
-      const exitPrice = applySpread(marketPrice, closeDirection, SPREAD_PERCENT);
+      const exitPrice = applySpread(marketPrice, closeDirection, spread_percent);
       const pnl = calculatePnL(trade, exitPrice);
 
       const r = await closeInternalTrade({ db, collection: 'demo_trades', trade, exitPrice, pnl, marketPrice, closeReason: 'manual', balanceField: 'demoBalance' });

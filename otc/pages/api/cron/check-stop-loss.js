@@ -1,6 +1,7 @@
 import { connectToDatabase } from '../../../lib/mongodb';
 import { getFreshExecutionPrice, applySpread, calculatePnL } from '../../../lib/prices';
 import { closeInternalTrade } from '../../../lib/settleTrade';
+import { getConfig } from '../../../lib/platformConfig';
 
 // Watches every open manual trade (real and demo) with a stop loss or take
 // profit set, and closes it the moment price crosses that level. Runs
@@ -11,7 +12,6 @@ import { closeInternalTrade } from '../../../lib/settleTrade';
 // vercel.json: { "path": "/api/cron/check-stop-loss", "schedule": "*/2 * * * *" }
 
 const CRON_SECRET = process.env.CRON_SECRET || '';
-const SPREAD_PERCENT = 0.3;
 
 function checkTrigger(trade, currentPrice) {
   if (trade.direction === 'buy') {
@@ -35,6 +35,8 @@ export default async function handler(req, res) {
   let demoClosed = 0;
 
   try {
+    // Current spread, once per run (same rate used at open/close).
+    const { spread_percent } = await getConfig(db, 'spread_percent');
     // Fresh per symbol, fetched once per run (not once per trade) — avoids
     // redundant calls for the same symbol while still using genuinely
     // current prices, not the 30s display cache.
@@ -57,7 +59,7 @@ export default async function handler(req, res) {
       if (!reason) continue;
 
       const closeDirection = trade.direction === 'buy' ? 'sell' : 'buy';
-      const exitPrice = applySpread(marketPrice, closeDirection, SPREAD_PERCENT);
+      const exitPrice = applySpread(marketPrice, closeDirection, spread_percent);
       const pnl = calculatePnL(trade, exitPrice);
 
       // Atomic close — if a manual close (or a duplicate cron run) already
@@ -81,7 +83,7 @@ export default async function handler(req, res) {
       if (!reason) continue;
 
       const closeDirection = trade.direction === 'buy' ? 'sell' : 'buy';
-      const exitPrice = applySpread(marketPrice, closeDirection, SPREAD_PERCENT);
+      const exitPrice = applySpread(marketPrice, closeDirection, spread_percent);
       const pnl = calculatePnL(trade, exitPrice);
 
       const r = await closeInternalTrade({ db, collection: 'demo_trades', trade, exitPrice, pnl, marketPrice, closeReason: reason, balanceField: 'demoBalance', now });

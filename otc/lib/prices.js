@@ -75,18 +75,23 @@ async function fetchMetalPrices() {
     );
     if (res.ok) {
       const data = await res.json();
-      const goldPrice = data['pax-gold']?.usd || data['tether-gold']?.usd || 2350;
+      const rawGold = data['pax-gold']?.usd || data['tether-gold']?.usd;
+      const goldPrice = rawGold || 2350;
       return {
-        GOLD:   { price: goldPrice, change24h: data['pax-gold']?.usd_24h_change || 0 },
-        SILVER: { price: goldPrice / 85, change24h: 0 }, // rough gold/silver ratio
+        // `stale` marks a price that must NOT be used to settle money (see
+        // getFreshExecutionPrice). Gold is real when it comes from PAXG; if we
+        // had to fall back to a constant, it's stale. Silver here is synthetic
+        // (gold / 85), never a real quote, so it's always stale.
+        GOLD:   { price: goldPrice, change24h: data['pax-gold']?.usd_24h_change || 0, stale: !rawGold },
+        SILVER: { price: goldPrice / 85, change24h: 0, stale: true },
       };
     }
   } catch (_) {}
 
-  // Static fallback if all fails
+  // Static fallback if all fails — display-only, never settle against these.
   return {
-    GOLD:   { price: 2350, change24h: 0 },
-    SILVER: { price: 27.5, change24h: 0 },
+    GOLD:   { price: 2350, change24h: 0, stale: true },
+    SILVER: { price: 27.5, change24h: 0, stale: true },
   };
 }
 
@@ -118,12 +123,13 @@ async function fetchStockPrices() {
     }
     return prices;
   } catch (_) {
-    // Static fallback
+    // Static fallback — display-only. Marked stale so it can never be used to
+    // settle a trade (see getFreshExecutionPrice).
     return {
-      AAPL: { price: 195, change24h: 0 },
-      TSLA: { price: 250, change24h: 0 },
-      AMZN: { price: 185, change24h: 0 },
-      NVDA: { price: 875, change24h: 0 },
+      AAPL: { price: 195, change24h: 0, stale: true },
+      TSLA: { price: 250, change24h: 0, stale: true },
+      AMZN: { price: 185, change24h: 0, stale: true },
+      NVDA: { price: 875, change24h: 0, stale: true },
     };
   }
 }
@@ -179,10 +185,16 @@ export async function getFreshExecutionPrice(db, symbol) {
       }
     } catch (_) { /* fall through to cache below if Binance hiccups */ }
   }
-  // Metals/stocks (no live feed yet) or a Binance hiccup — the 30s cache
-  // remains a reasonable fallback for these lower-frequency, lower-risk assets.
+  // Metals/stocks (no live feed yet) or a Binance hiccup — fall back to the 30s
+  // cache, but NEVER settle against a hardcoded/synthetic fallback price. A
+  // price marked `stale` (a feed was down, or it's a derived guess like
+  // silver = gold/85) returns 0 here, and callers treat 0 as "price
+  // unavailable" and decline to open/close rather than trade on a made-up
+  // number. This is what stops trades settling at e.g. a constant $2350 gold.
   const prices = await getAllPrices(db);
-  return prices[symbol]?.price || 0;
+  const entry = prices[symbol];
+  if (!entry || entry.stale || !(entry.price > 0)) return 0;
+  return entry.price;
 }
 
 // Get price for a single asset with spread applied

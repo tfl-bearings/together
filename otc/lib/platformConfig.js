@@ -1,0 +1,43 @@
+import { connectToDatabase } from './mongodb';
+
+// Central defaults for the tunables the admin Settings page exposes. Reading a
+// setting THROUGH this module is what makes an admin change actually take
+// effect — previously several of these (spread, max leverage, min/max trade
+// size) were shown in the admin UI but shadowed by a constant hardcoded into
+// each file, so changing them in the panel did nothing.
+export const CONFIG_DEFAULTS = {
+  spread_percent: 0.3,
+  max_leverage: 10,
+  min_trade_usdt: 10,
+  max_trade_usdt: 50000,
+  overnight_fee_percent: 0.05,
+  withdrawal_fee_usdt: 1,
+  ai_subscription_price_usdt: 100,
+  referral_commission_percent: 40,
+  bot_position_size_percent: 10,
+  bot_confidence_threshold: 0.6,
+};
+
+// Fetch one or many config values with defaults applied. Pass a key or a list
+// of keys; returns an object keyed by those names. A stored value is only used
+// when it matches the type of its default (a number for a numeric setting),
+// otherwise the default is used — this guards against a value saved as a blank
+// string, null, or the wrong type silently poisoning settlement math.
+export async function getConfig(db, keys) {
+  const wanted = Array.isArray(keys) ? keys : [keys];
+  const docs = await db.collection('platform_config').find({ key: { $in: wanted } }).toArray();
+  const stored = {};
+  for (const d of docs) stored[d.key] = d.value;
+
+  const out = {};
+  for (const k of wanted) {
+    const def = CONFIG_DEFAULTS[k];
+    const v = stored[k];
+    if (typeof def === 'number') {
+      out[k] = (typeof v === 'number' && Number.isFinite(v)) ? v : def;
+    } else {
+      out[k] = v !== undefined ? v : def;
+    }
+  }
+  return out;
+}

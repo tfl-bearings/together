@@ -3,10 +3,8 @@ import { getFreshExecutionPrice, applySpread, ASSETS } from '../../lib/prices';
 import { isRateLimited } from '../../lib/security';
 import { getSessionWallet } from '../../lib/userAuth';
 import { isExchangeConfigured, placeMarketOrder } from '../../lib/exchangeRouter';
+import { getConfig } from '../../lib/platformConfig';
 
-const SPREAD_PERCENT = 0.3;
-const MAX_LEVERAGE = 10;
-const MIN_TRADE_USDT = 10;
 // Symbols that can be routed to the real exchange for AI-subscriber trades.
 // GOLD/SILVER/stocks aren't spot pairs on Binance — keep AI routing to crypto only for now.
 const AI_ROUTABLE_SYMBOLS = ['BTC', 'ETH', 'SOL', 'BNB', 'XRP'];
@@ -36,11 +34,9 @@ export default async function handler(req, res) {
   if (sl !== null && (isNaN(sl) || sl <= 0)) return res.status(400).json({ error: 'Invalid stop loss price.' });
   if (tp !== null && (isNaN(tp) || tp <= 0)) return res.status(400).json({ error: 'Invalid take profit price.' });
 
-  const lev = Math.min(Math.max(Number(leverage), 1), MAX_LEVERAGE);
   const amt = parseFloat(amount);
-
-  if (isNaN(amt) || amt < MIN_TRADE_USDT)
-    return res.status(400).json({ error: `Minimum trade is $${MIN_TRADE_USDT} USDT` });
+  if (isNaN(amt) || amt <= 0)
+    return res.status(400).json({ error: 'Invalid trade amount.' });
 
   try {
     const { db } = await connectToDatabase();
@@ -48,6 +44,17 @@ export default async function handler(req, res) {
     // Who is actually making this request — from the session cookie, not the body.
     const walletAddress = await getSessionWallet(req, db);
     if (!walletAddress) return res.status(401).json({ error: 'Please log in to trade.' });
+
+    // Tunable limits from admin Settings — read through platformConfig so a
+    // change in the panel actually takes effect (these used to be hardcoded).
+    const { spread_percent, max_leverage, min_trade_usdt, max_trade_usdt } =
+      await getConfig(db, ['spread_percent', 'max_leverage', 'min_trade_usdt', 'max_trade_usdt']);
+
+    const lev = Math.min(Math.max(Number(leverage) || 1, 1), max_leverage);
+    if (amt < min_trade_usdt)
+      return res.status(400).json({ error: `Minimum trade is $${min_trade_usdt} USDT` });
+    if (amt > max_trade_usdt)
+      return res.status(400).json({ error: `Maximum trade is $${max_trade_usdt} USDT per order` });
 
     // --- Platform-wide risk controls (enforced server-side, not just hidden in the UI) ---
     const configs = await db.collection('platform_config')
@@ -140,7 +147,7 @@ export default async function handler(req, res) {
     // request afterwards (which is how margin used to silently vanish).
     const provisionalEntry = viaAiSignal
       ? marketPrice
-      : applySpread(marketPrice, direction, SPREAD_PERCENT);
+      : applySpread(marketPrice, direction, spread_percent);
     if (sl !== null || tp !== null) {
       const badSl = sl !== null && ((direction === 'buy' && sl >= provisionalEntry) || (direction === 'sell' && sl <= provisionalEntry));
       const badTp = tp !== null && ((direction === 'buy' && tp <= provisionalEntry) || (direction === 'sell' && tp >= provisionalEntry));
@@ -193,7 +200,7 @@ export default async function handler(req, res) {
       exposure: totalExposure,  // total position size
       entryPrice,
       marketPriceAtEntry: marketPrice,
-      spreadPercent: viaAiSignal ? 0 : SPREAD_PERCENT,
+      spreadPercent: viaAiSignal ? 0 : spread_percent,
       executionVenue,
       exchangeOrderId,
       viaAiSignal: !!viaAiSignal,

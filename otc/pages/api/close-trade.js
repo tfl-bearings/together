@@ -4,9 +4,8 @@ import { isRateLimited } from '../../lib/security';
 import { getSessionWallet } from '../../lib/userAuth';
 import { placeMarketOrder } from '../../lib/exchangeRouter';
 import { closeInternalTrade, claimTradeForClose, finalizeClaimedClose, releaseClaim } from '../../lib/settleTrade';
+import { getConfig } from '../../lib/platformConfig';
 import { ObjectId } from 'mongodb';
-
-const SPREAD_PERCENT = 0.3;
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -67,7 +66,8 @@ export default async function handler(req, res) {
       // Internal book — single atomic open->closed flip; credit only on the
       // winning call, floored at 0. A double-click or a manual close racing the
       // stop-loss cron can no longer pay the trade out twice.
-      exitPrice = applySpread(marketPrice, closeDirection, SPREAD_PERCENT);
+      const { spread_percent } = await getConfig(db, 'spread_percent');
+      exitPrice = applySpread(marketPrice, closeDirection, spread_percent);
       pnl = calculatePnL(trade, exitPrice);
       result = await closeInternalTrade({ db, collection: 'trades', trade, exitPrice, pnl, marketPrice, closeReason: 'manual' });
       if (!result.closed) return res.status(409).json({ error: 'Trade is already closed.' });

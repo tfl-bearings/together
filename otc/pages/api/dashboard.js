@@ -1,5 +1,6 @@
 import { connectToDatabase } from '../../lib/mongodb';
 import { getAllPrices, calculatePnL, applySpread } from '../../lib/prices';
+import { getConfig } from '../../lib/platformConfig';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
@@ -19,11 +20,12 @@ export default async function handler(req, res) {
       .toArray();
 
     const prices = await getAllPrices(db);
+    const { spread_percent } = await getConfig(db, 'spread_percent');
 
     const openTradesWithPnl = openTrades.map(trade => {
       const currentPrice = prices[trade.symbol]?.price || trade.entryPrice;
       const closeDirection = trade.direction === 'buy' ? 'sell' : 'buy';
-      const exitPrice = applySpread(currentPrice, closeDirection, 0.3);
+      const exitPrice = applySpread(currentPrice, closeDirection, spread_percent);
       const pnl = calculatePnL(trade, exitPrice);
       return {
         ...trade,
