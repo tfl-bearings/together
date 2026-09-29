@@ -1,6 +1,7 @@
 import { connectToDatabase } from '../../lib/mongodb';
 import { getFreshExecutionPrice, applySpread, calculatePnL, ASSETS } from '../../lib/prices';
 import { isRateLimited } from '../../lib/security';
+import { getSessionWallet } from '../../lib/userAuth';
 import { placeMarketOrder } from '../../lib/exchangeRouter';
 import { ObjectId } from 'mongodb';
 
@@ -10,11 +11,15 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   if (isRateLimited(req, res, 'close-trade', 20)) return;
 
-  const { walletAddress, tradeId } = req.body;
-  if (!walletAddress || !tradeId) return res.status(400).json({ error: 'walletAddress and tradeId required' });
+  const { tradeId } = req.body;
+  if (!tradeId) return res.status(400).json({ error: 'tradeId required' });
 
   try {
     const { db } = await connectToDatabase();
+
+    // Who is actually making this request — from the session cookie, not the body.
+    const walletAddress = await getSessionWallet(req, db);
+    if (!walletAddress) return res.status(401).json({ error: 'Please log in first.' });
 
     // Fetch the trade
     const trade = await db.collection('trades').findOne({

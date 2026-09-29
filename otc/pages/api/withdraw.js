@@ -1,5 +1,6 @@
 import { connectToDatabase } from '../../lib/mongodb';
 import { isRateLimited } from '../../lib/security';
+import { getSessionWallet } from '../../lib/userAuth';
 
 const DEFAULT_WITHDRAWAL_FEE = 1; // USDT
 const MIN_WITHDRAWAL = 10; // USDT
@@ -8,9 +9,9 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   if (isRateLimited(req, res, 'withdraw', 5)) return;
 
-  const { walletAddress, amount, destinationAddress } = req.body;
-  if (!walletAddress || !amount || !destinationAddress)
-    return res.status(400).json({ error: 'walletAddress, amount, destinationAddress required' });
+  const { amount, destinationAddress } = req.body;
+  if (!amount || !destinationAddress)
+    return res.status(400).json({ error: 'amount and destinationAddress required' });
 
   const withdrawAmt = parseFloat(amount);
   if (isNaN(withdrawAmt) || withdrawAmt < MIN_WITHDRAWAL)
@@ -18,6 +19,12 @@ export default async function handler(req, res) {
 
   try {
     const { db } = await connectToDatabase();
+
+    // Whose money is being withdrawn — from the session cookie, not the body.
+    // This is the account that gets debited; the destination address is where
+    // the payout goes, and is the only address the caller gets to choose.
+    const walletAddress = await getSessionWallet(req, db);
+    if (!walletAddress) return res.status(401).json({ error: 'Please log in first.' });
 
     // Get withdrawal fee from config
     const feeConfig = await db.collection('platform_config').findOne({ key: 'withdrawal_fee_usdt' });

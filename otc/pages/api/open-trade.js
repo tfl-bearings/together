@@ -1,6 +1,7 @@
 import { connectToDatabase } from '../../lib/mongodb';
 import { getFreshExecutionPrice, applySpread, ASSETS } from '../../lib/prices';
 import { isRateLimited } from '../../lib/security';
+import { getSessionWallet } from '../../lib/userAuth';
 import { isExchangeConfigured, placeMarketOrder } from '../../lib/exchangeRouter';
 
 const SPREAD_PERCENT = 0.3;
@@ -14,10 +15,13 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   if (isRateLimited(req, res, 'open-trade', 20)) return;
 
-  const { walletAddress, symbol, direction, amount, leverage = 1, viaAiSignal = false, stopLoss, takeProfit } = req.body;
+  // walletAddress is NEVER taken from the body — it's resolved from the
+  // session cookie below, once the DB is connected. Trusting the body here
+  // would let anyone trade any account they know the id of.
+  const { symbol, direction, amount, leverage = 1, viaAiSignal = false, stopLoss, takeProfit } = req.body;
 
-  if (!walletAddress || !symbol || !direction || !amount)
-    return res.status(400).json({ error: 'walletAddress, symbol, direction, amount required' });
+  if (!symbol || !direction || !amount)
+    return res.status(400).json({ error: 'symbol, direction, amount required' });
 
   if (!['buy', 'sell'].includes(direction))
     return res.status(400).json({ error: 'direction must be buy or sell' });
@@ -40,6 +44,10 @@ export default async function handler(req, res) {
 
   try {
     const { db } = await connectToDatabase();
+
+    // Who is actually making this request — from the session cookie, not the body.
+    const walletAddress = await getSessionWallet(req, db);
+    if (!walletAddress) return res.status(401).json({ error: 'Please log in to trade.' });
 
     // --- Platform-wide risk controls (enforced server-side, not just hidden in the UI) ---
     const configs = await db.collection('platform_config')

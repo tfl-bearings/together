@@ -1,6 +1,7 @@
 import { connectToDatabase } from '../../lib/mongodb';
 import { getFreshExecutionPrice, applySpread, calculatePnL } from '../../lib/prices';
 import { isRateLimited } from '../../lib/security';
+import { getSessionWallet } from '../../lib/userAuth';
 import { ObjectId } from 'mongodb';
 
 const SPREAD_PERCENT = 0.3; // same spread as real internal trades — demo should feel like the real thing
@@ -15,8 +16,12 @@ export default async function handler(req, res) {
   try {
     const { db } = await connectToDatabase();
 
+    // Whose demo account this acts on — from the session cookie, not the body.
+    const walletAddress = await getSessionWallet(req, db);
+    if (!walletAddress) return res.status(401).json({ error: 'Please log in first.' });
+
     if (action === 'open') {
-      const { walletAddress, symbol, direction, amount, leverage = 1, stopLoss, takeProfit } = req.body;
+      const { symbol, direction, amount, leverage = 1, stopLoss, takeProfit } = req.body;
       const amt = parseFloat(amount);
       const lev = parseInt(leverage);
       if (!walletAddress || !symbol || !direction || !amt) return res.status(400).json({ error: 'Missing required fields' });
@@ -60,8 +65,8 @@ export default async function handler(req, res) {
     }
 
     if (action === 'close') {
-      const { walletAddress, tradeId } = req.body;
-      if (!walletAddress || !tradeId) return res.status(400).json({ error: 'Missing required fields' });
+      const { tradeId } = req.body;
+      if (!tradeId) return res.status(400).json({ error: 'tradeId required' });
 
       const trade = await db.collection('demo_trades').findOne({ _id: new ObjectId(tradeId), walletAddress, status: 'open' });
       if (!trade) return res.status(404).json({ error: 'Demo trade not found.' });
@@ -84,8 +89,8 @@ export default async function handler(req, res) {
     }
 
     if (action === 'update_sltp') {
-      const { walletAddress, tradeId, stopLoss, takeProfit } = req.body;
-      if (!walletAddress || !tradeId) return res.status(400).json({ error: 'walletAddress and tradeId required' });
+      const { tradeId, stopLoss, takeProfit } = req.body;
+      if (!tradeId) return res.status(400).json({ error: 'tradeId required' });
 
       const trade = await db.collection('demo_trades').findOne({ _id: new ObjectId(tradeId), walletAddress, status: 'open' });
       if (!trade) return res.status(404).json({ error: 'Open demo trade not found.' });

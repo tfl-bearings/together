@@ -1,5 +1,6 @@
 import { connectToDatabase } from '../../lib/mongodb';
 import { isRateLimited } from '../../lib/security';
+import { getSessionWallet } from '../../lib/userAuth';
 
 const BSCSCAN_API_KEY = process.env.BSCSCAN_API_KEY || '';
 
@@ -119,9 +120,9 @@ export default async function handler(req, res) {
   if (req.method === 'POST') {
     if (isRateLimited(req, res, 'deposit', 5)) return;
 
-    const { walletAddress, txHash, amountUsdt, network = 'BNB Smart Chain (BEP-20)' } = req.body;
-    if (!walletAddress || !txHash || !amountUsdt)
-      return res.status(400).json({ error: 'walletAddress, txHash, amountUsdt required' });
+    const { txHash, amountUsdt, network = 'BNB Smart Chain (BEP-20)' } = req.body;
+    if (!txHash || !amountUsdt)
+      return res.status(400).json({ error: 'txHash and amountUsdt required' });
 
     if (!txHash.startsWith('0x') || txHash.length < 60)
       return res.status(400).json({ error: 'Invalid transaction hash format. BSC tx hashes start with 0x.' });
@@ -132,6 +133,10 @@ export default async function handler(req, res) {
 
     try {
       const { db } = await connectToDatabase();
+
+      // Which account gets credited — from the session cookie, not the body.
+      const walletAddress = await getSessionWallet(req, db);
+      if (!walletAddress) return res.status(401).json({ error: 'Please log in first.' });
 
       const addrDoc = await db.collection('platform_config').findOne({ key: 'deposit_addresses' });
       const masterWallet = (addrDoc?.value?.BSC || '').toLowerCase();

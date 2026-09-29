@@ -1,16 +1,22 @@
 import { connectToDatabase } from '../../lib/mongodb';
 import { isRateLimited } from '../../lib/security';
+import { getSessionWallet } from '../../lib/userAuth';
 import { ObjectId } from 'mongodb';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   if (isRateLimited(req, res, 'update-trade', 20)) return;
 
-  const { walletAddress, tradeId, stopLoss, takeProfit } = req.body;
-  if (!walletAddress || !tradeId) return res.status(400).json({ error: 'walletAddress and tradeId required' });
+  const { tradeId, stopLoss, takeProfit } = req.body;
+  if (!tradeId) return res.status(400).json({ error: 'tradeId required' });
 
   try {
     const { db } = await connectToDatabase();
+
+    // Who is actually making this request — from the session cookie, not the body.
+    const walletAddress = await getSessionWallet(req, db);
+    if (!walletAddress) return res.status(401).json({ error: 'Please log in first.' });
+
     const trade = await db.collection('trades').findOne({ _id: new ObjectId(tradeId), walletAddress, status: 'open' });
     if (!trade) return res.status(404).json({ error: 'Open trade not found.' });
 
