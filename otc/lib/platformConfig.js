@@ -16,6 +16,14 @@ export const CONFIG_DEFAULTS = {
   referral_commission_percent: 40,
   bot_position_size_percent: 10,
   bot_confidence_threshold: 0.6,
+  // Risk controls. A position is auto-closed (liquidated) once its unrealized
+  // loss reaches this % of the margin put up — 100 means "close when the margin
+  // is fully gone", matching the payout floor. Exposure caps are the max total
+  // OPEN position size allowed per asset (platform-wide) and per user; 0 = no
+  // limit (disabled).
+  liquidation_threshold_percent: 100,
+  max_symbol_exposure_usdt: 0,
+  max_user_exposure_usdt: 0,
 };
 
 // Fetch one or many config values with defaults applied. Pass a key or a list

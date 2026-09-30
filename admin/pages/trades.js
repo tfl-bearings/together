@@ -1,6 +1,18 @@
 import { useState, useEffect } from 'react';
 import Head from 'next/head';
 
+const REASON_LABELS = {
+  admin_force_close: '⚠ Admin (entry)',
+  admin_market_close: '⚠ Admin (market)',
+  admin_emergency_close_all: '⚠ Emergency',
+  liquidation: 'Liquidated',
+  stop_loss: 'Stop loss',
+  take_profit: 'Take profit',
+  insufficient_balance_overnight_fee: 'Fee close',
+  bot_signal_flip: 'Bot',
+  manual: 'Manual',
+};
+
 export default function Trades() {
   const [trades, setTrades] = useState([]);
   const [total, setTotal] = useState(0);
@@ -22,12 +34,23 @@ export default function Trades() {
   useEffect(() => { fetchTrades(); }, [status, symbol]);
 
   const forceClose = async (tradeId) => {
-    if (!confirm('Force close this trade at entry price (no P&L)?')) return;
+    if (!confirm('Close this trade at ENTRY price — neutral, no P&L either way, margin returned. Proceed?')) return;
     const res = await fetch('/api/trades', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'force_close', tradeId }) });
     const d = await res.json();
-    setMsg(d.success ? '✓ Trade force closed' : `Error: ${d.error}`);
+    setMsg(d.success ? '✓ Trade closed at entry (neutral)' : `Error: ${d.error}`);
     fetchTrades();
     setTimeout(() => setMsg(''), 4000);
+  };
+
+  const forceCloseMarket = async (tradeId) => {
+    const reason = prompt('Close this trade at the CURRENT market price. Real P&L is settled to the user and this is recorded in the audit log.\n\nEnter a reason (required):');
+    if (reason === null) return; // cancelled
+    if (!reason.trim()) { setMsg('Error: a reason is required.'); setTimeout(() => setMsg(''), 4000); return; }
+    const res = await fetch('/api/trades', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'force_close_market', tradeId, reason: reason.trim() }) });
+    const d = await res.json();
+    setMsg(d.success ? `✓ Closed at market — P&L ${d.pnl>=0?'+':''}$${d.pnl} (returned $${d.credited})` : `Error: ${d.error}`);
+    fetchTrades();
+    setTimeout(() => setMsg(''), 5000);
   };
 
   const totalExposure = trades.filter(t => t.status==='open').reduce((s,t) => s + (t.exposure||0), 0);
@@ -83,10 +106,13 @@ export default function Trades() {
                     {status==='closed' && <>
                       <td className="mono" style={{ fontSize:'.78rem' }}>${(t.exitPrice||0).toFixed(4)}</td>
                       <td className="mono" style={{ color:(t.pnl||0)>=0?'#00ffaa':'#ff5050', fontWeight:600 }}>{(t.pnl||0)>=0?'+':''}${(t.pnl||0).toFixed(2)}</td>
-                      <td className="muted" style={{ fontSize:'.72rem' }}>{t.closeReason==='admin_force_close'?'⚠ Admin':'Manual'}</td>
+                      <td className="muted" style={{ fontSize:'.72rem' }} title={t.adminCloseReason || ''}>{REASON_LABELS[t.closeReason] || t.closeReason || 'Manual'}</td>
                     </>}
                     <td className="muted" style={{ fontSize:'.72rem' }}>{new Date(t.openedAt||t.closedAt).toLocaleString()}</td>
-                    {status==='open' && <td><button className="btn btn-danger btn-sm" onClick={() => forceClose(t._id)}>Force Close</button></td>}
+                    {status==='open' && <td><div style={{ display:'flex', gap:'.4rem', flexWrap:'wrap' }}>
+                      <button className="btn btn-primary btn-sm" onClick={() => forceCloseMarket(t._id)} title="Close at live market price, real P&L, with an audit record">Close @ Market</button>
+                      <button className="btn btn-danger btn-sm" onClick={() => forceClose(t._id)} title="Close at entry price — neutral, margin returned">Close @ Entry</button>
+                    </div></td>}
                   </tr>
                 ))}
               </tbody>

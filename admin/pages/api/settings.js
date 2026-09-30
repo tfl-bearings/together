@@ -19,6 +19,9 @@ const NUMERIC_SETTINGS = {
   bot_position_size_percent:  { min: 0, max: 100 },
   bot_confidence_threshold:   { min: 0, max: 1 },
   min_buffer_percent:         { min: 0, max: 100, nullable: true },
+  liquidation_threshold_percent: { min: 1, max: 100 },
+  max_symbol_exposure_usdt:   { min: 0, max: 1e12 },
+  max_user_exposure_usdt:     { min: 0, max: 1e12 },
 };
 const BOOL_SETTINGS = ['maintenance_mode', 'trading_halted'];
 

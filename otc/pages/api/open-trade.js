@@ -47,8 +47,8 @@ export default async function handler(req, res) {
 
     // Tunable limits from admin Settings — read through platformConfig so a
     // change in the panel actually takes effect (these used to be hardcoded).
-    const { spread_percent, max_leverage, min_trade_usdt, max_trade_usdt } =
-      await getConfig(db, ['spread_percent', 'max_leverage', 'min_trade_usdt', 'max_trade_usdt']);
+    const { spread_percent, max_leverage, min_trade_usdt, max_trade_usdt, max_symbol_exposure_usdt, max_user_exposure_usdt } =
+      await getConfig(db, ['spread_percent', 'max_leverage', 'min_trade_usdt', 'max_trade_usdt', 'max_symbol_exposure_usdt', 'max_user_exposure_usdt']);
 
     const lev = Math.min(Math.max(Number(leverage) || 1, 1), max_leverage);
     if (amt < min_trade_usdt)
@@ -102,6 +102,32 @@ export default async function handler(req, res) {
     const margin = amt; // amount IS the margin they're putting up
     const effectiveLeverage = viaAiSignal ? 1 : lev; // AI-routed trades are spot — no leverage
     const totalExposure = amt * effectiveLeverage; // actual position size
+
+    // --- Exposure limits (internal book only; AI-routed trades don't sit on our pool) ---
+    // Cap the total OPEN position size per asset (platform-wide) and per user, so
+    // one asset or one account can't build unbounded exposure against the pool.
+    // A limit of 0 (or unset) means "no limit". Uses the same $sum-of-exposure
+    // pattern as the buffer check below.
+    if (!viaAiSignal && (max_symbol_exposure_usdt > 0 || max_user_exposure_usdt > 0)) {
+      const [symbolAgg, userAgg] = await Promise.all([
+        max_symbol_exposure_usdt > 0
+          ? db.collection('trades').aggregate([{ $match: { status: 'open', symbol, viaAiSignal: { $ne: true } } }, { $group: { _id: null, total: { $sum: '$exposure' } } }]).toArray()
+          : Promise.resolve([]),
+        max_user_exposure_usdt > 0
+          ? db.collection('trades').aggregate([{ $match: { status: 'open', walletAddress, viaAiSignal: { $ne: true } } }, { $group: { _id: null, total: { $sum: '$exposure' } } }]).toArray()
+          : Promise.resolve([]),
+      ]);
+      const symbolExposure = symbolAgg[0]?.total || 0;
+      const userExposure = userAgg[0]?.total || 0;
+
+      if (max_symbol_exposure_usdt > 0 && symbolExposure + totalExposure > max_symbol_exposure_usdt) {
+        console.log(`[open-trade] symbol exposure cap hit: ${symbol} current=$${symbolExposure.toFixed(2)} +$${totalExposure.toFixed(2)} cap=$${max_symbol_exposure_usdt}`);
+        return res.status(503).json({ error: `Trading limit reached for ${symbol}. Please try a smaller size or try again later.` });
+      }
+      if (max_user_exposure_usdt > 0 && userExposure + totalExposure > max_user_exposure_usdt) {
+        return res.status(400).json({ error: `This would exceed your maximum open position size of $${max_user_exposure_usdt} USDT. Close some positions or reduce the size.` });
+      }
+    }
 
     // Auto-halt new trades if this position would push the safety buffer below the configured minimum.
     // Only applies to internal-book trades — AI-routed trades don't touch our pool's exposure.

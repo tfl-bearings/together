@@ -3,11 +3,14 @@ import { getFreshExecutionPrice, applySpread, calculatePnL } from '../../../lib/
 import { closeInternalTrade } from '../../../lib/settleTrade';
 import { getConfig } from '../../../lib/platformConfig';
 
-// Watches every open manual trade (real and demo) with a stop loss or take
-// profit set, and closes it the moment price crosses that level. Runs
-// frequently so the gap between "price hit it" and "actually closed" stays
-// small. Does not touch AlgoBot's own trades — those exit on signal flips,
-// not fixed price levels, handled entirely in bot-trader.js.
+// Position monitor for open manual trades (real and demo). Two jobs:
+//   1. Stop loss / take profit — close the moment price crosses the level.
+//   2. Liquidation — close once unrealized loss reaches the configured % of
+//      margin (liquidation_threshold_percent, default 100), so a leveraged
+//      position can't run past its margin into a loss the user never funded.
+// Runs frequently so the gap between "hit" and "closed" stays small. Does not
+// touch AlgoBot's own trades — those exit on signal flips, handled in
+// bot-trader.js.
 //
 // vercel.json: { "path": "/api/cron/check-stop-loss", "schedule": "*/2 * * * *" }
 
@@ -35,8 +38,9 @@ export default async function handler(req, res) {
   let demoClosed = 0;
 
   try {
-    // Current spread, once per run (same rate used at open/close).
-    const { spread_percent } = await getConfig(db, 'spread_percent');
+    // Spread + liquidation threshold, once per run.
+    const { spread_percent, liquidation_threshold_percent } = await getConfig(db, ['spread_percent', 'liquidation_threshold_percent']);
+    const liqFraction = liquidation_threshold_percent / 100;
     // Fresh per symbol, fetched once per run (not once per trade) — avoids
     // redundant calls for the same symbol while still using genuinely
     // current prices, not the 30s display cache.
@@ -46,21 +50,31 @@ export default async function handler(req, res) {
       return priceCache[symbol];
     };
 
-    // --- Real manual trades ---
+    // Decide why (if at all) a position should close this pass: an SL/TP level
+    // crossing, or liquidation once the loss reaches the margin threshold.
+    const closeReasonFor = (trade, marketPrice, pnl) => {
+      const triggered = checkTrigger(trade, marketPrice);
+      if (triggered) return triggered;
+      if (pnl <= -(trade.amount * liqFraction)) return 'liquidation';
+      return null;
+    };
+
+    // --- Real manual trades (every open internal position, so liquidation is
+    // checked even on trades with no SL/TP set) ---
     const openReal = await db.collection('trades').find({
       status: 'open', viaAiSignal: { $ne: true },
-      $or: [{ stopLoss: { $ne: null } }, { takeProfit: { $ne: null } }],
     }).toArray();
 
     for (const trade of openReal) {
       const marketPrice = await getPrice(trade.symbol);
       if (!marketPrice) continue;
-      const reason = checkTrigger(trade, marketPrice);
-      if (!reason) continue;
 
       const closeDirection = trade.direction === 'buy' ? 'sell' : 'buy';
       const exitPrice = applySpread(marketPrice, closeDirection, spread_percent);
       const pnl = calculatePnL(trade, exitPrice);
+
+      const reason = closeReasonFor(trade, marketPrice, pnl);
+      if (!reason) continue;
 
       // Atomic close — if a manual close (or a duplicate cron run) already
       // settled this trade, closeInternalTrade sees status != 'open' and does
@@ -71,20 +85,18 @@ export default async function handler(req, res) {
     }
 
     // --- Demo trades ---
-    const openDemo = await db.collection('demo_trades').find({
-      status: 'open',
-      $or: [{ stopLoss: { $ne: null } }, { takeProfit: { $ne: null } }],
-    }).toArray();
+    const openDemo = await db.collection('demo_trades').find({ status: 'open' }).toArray();
 
     for (const trade of openDemo) {
       const marketPrice = await getPrice(trade.symbol);
       if (!marketPrice) continue;
-      const reason = checkTrigger(trade, marketPrice);
-      if (!reason) continue;
 
       const closeDirection = trade.direction === 'buy' ? 'sell' : 'buy';
       const exitPrice = applySpread(marketPrice, closeDirection, spread_percent);
       const pnl = calculatePnL(trade, exitPrice);
+
+      const reason = closeReasonFor(trade, marketPrice, pnl);
+      if (!reason) continue;
 
       const r = await closeInternalTrade({ db, collection: 'demo_trades', trade, exitPrice, pnl, marketPrice, closeReason: reason, balanceField: 'demoBalance', now });
       if (r.closed) demoClosed++;

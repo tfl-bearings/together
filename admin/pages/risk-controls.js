@@ -125,6 +125,34 @@ export default function RiskControls() {
         </div>
       </div>
 
+      {/* Position risk limits */}
+      <div className="card" style={{ marginBottom:'1rem' }}>
+        <div style={{ fontWeight:700, marginBottom:'.5rem' }}>Position Risk Limits</div>
+        <div style={{ fontSize:'.78rem', color:'rgba(255,255,255,0.4)', marginBottom:'.85rem' }}>
+          Liquidation auto-closes a position once its loss reaches this % of the margin put up (100 = when the margin is fully gone). Exposure caps limit total open position size per asset (platform-wide) and per user; set 0 to disable a cap.
+        </div>
+        <div style={{ display:'grid', gap:'.85rem', maxWidth:460 }}>
+          {[
+            { key:'liquidation_threshold_percent', label:'Liquidation threshold (% of margin)', def:100 },
+            { key:'max_symbol_exposure_usdt', label:'Max exposure per asset (USDT, 0 = off)', def:0 },
+            { key:'max_user_exposure_usdt', label:'Max exposure per user (USDT, 0 = off)', def:0 },
+          ].map(f => (
+            <div key={f.key} style={{ display:'flex', gap:'.5rem', alignItems:'center' }}>
+              <div style={{ flex:1 }}>
+                <div style={{ fontSize:'.85rem' }}>{f.label}</div>
+                <div style={{ fontSize:'.72rem', color:'rgba(255,255,255,0.3)' }}>Current: <strong style={{ color:'rgba(255,255,255,0.5)' }}>{settings[f.key] ?? f.def}</strong></div>
+              </div>
+              <input className="input" type="number" defaultValue={settings[f.key] ?? f.def} id={`risk-${f.key}`} style={{ width:120 }}
+                onKeyDown={e => { if (e.key === 'Enter') saveSetting(f.key, parseFloat(e.target.value)); }} />
+              <button className="btn btn-primary" disabled={busy===f.key}
+                onClick={() => { const v = document.getElementById(`risk-${f.key}`).value; saveSetting(f.key, parseFloat(v)); }}>
+                {busy===f.key ? '...' : 'Save'}
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+
       {/* Per-symbol halts */}
       <div className="card" style={{ marginBottom:'1rem' }}>
         <div style={{ fontWeight:700, marginBottom:'.75rem' }}>Per-Asset Halt</div>
