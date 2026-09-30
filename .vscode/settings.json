@@ -1,0 +1,16 @@
+{
+  "// note": "Keeps VS Code from watching/scanning generated folders (node_modules, .next). These are git-ignored; this just stops the editor from counting their thousands of files as 'changes' and slowing down.",
+  "files.watcherExclude": {
+    "**/node_modules/**": true,
+    "**/.next/**": true,
+    "**/out/**": true,
+    "**/dist/**": true
+  },
+  "search.exclude": {
+    "**/node_modules": true,
+    "**/.next": true,
+    "**/out": true,
+    "**/dist": true
+  },
+  "git.ignoreLimitWarning": true
+}

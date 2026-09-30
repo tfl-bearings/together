@@ -1,6 +1,8 @@
 import { connectToDatabase } from '../../../lib/mongodb';
 import { validateAdminToken } from '../../../lib/security';
-import { getAllPrices, calculatePnL, applySpread } from '../../../lib/prices';
+import { getFreshExecutionPrice, calculatePnL, applySpread } from '../../../lib/prices';
+import { getConfig } from '../../../lib/platformConfig';
+import { closeInternalTrade } from '../../../lib/settleTrade';
 
 export default async function handler(req, res) {
   try {
@@ -76,12 +78,14 @@ export default async function handler(req, res) {
           const { ObjectId } = await import('mongodb');
           const deposit = await db.collection('deposits').findOne({ _id: new ObjectId(depositId) });
           if (!deposit) return res.status(404).json({ error: 'Deposit not found' });
-          if (deposit.status === 'approved') return res.status(400).json({ error: 'Already approved' });
 
-          await db.collection('deposits').updateOne(
-            { _id: new ObjectId(depositId) },
+          // Atomic transition to approved — credit the balance exactly once even
+          // if two approvals race or the deposit was already approved.
+          const depUpd = await db.collection('deposits').updateOne(
+            { _id: new ObjectId(depositId), status: { $ne: 'approved' } },
             { $set: { status: 'approved', approvedBy: admin.email, approvedAt: new Date(), updatedAt: new Date() } }
           );
+          if (depUpd.modifiedCount !== 1) return res.status(400).json({ error: 'Deposit is already approved.' });
           await db.collection('users').updateOne(
             { walletAddress: deposit.walletAddress },
             { $inc: { balanceUsdt: deposit.amountUsdt }, $set: { updatedAt: new Date() } }
@@ -95,37 +99,47 @@ export default async function handler(req, res) {
           const { withdrawalId } = req.body;
           if (!withdrawalId) return res.status(400).json({ error: 'withdrawalId required' });
           const { ObjectId } = await import('mongodb');
-          await db.collection('withdrawals').updateOne(
-            { _id: new ObjectId(withdrawalId) },
+          // Only a still-pending withdrawal can be marked completed.
+          const wUpd = await db.collection('withdrawals').updateOne(
+            { _id: new ObjectId(withdrawalId), status: 'pending' },
             { $set: { status: 'completed', completedBy: admin.email, completedAt: new Date(), updatedAt: new Date() } }
           );
+          if (wUpd.modifiedCount !== 1) return res.status(400).json({ error: 'Withdrawal is not pending (already completed or rejected).' });
           logEntry.withdrawalId = withdrawalId;
           break;
         }
 
         case 'force_close_all_trades': {
-          // Close all open trades for this user at current market price
+          // Close all open trades for this user at the current market price.
+          // Each close goes through the shared atomic settler (fresh price,
+          // configured spread, payout floored at 0, credited exactly once) so
+          // this admin path can't double-pay or use a stale/hardcoded spread.
           const openTrades = await db.collection('trades').find({ walletAddress, status: 'open' }).toArray();
-          const prices = await getAllPrices(db);
+          const { spread_percent } = await getConfig(db, 'spread_percent');
           let totalReturn = 0;
 
           for (const trade of openTrades) {
-            const marketPrice = prices[trade.symbol]?.price || trade.entryPrice;
-            const closeDirection = trade.direction === 'buy' ? 'sell' : 'buy';
-            const exitPrice = applySpread(marketPrice, closeDirection, 0.3);
-            const pnl = calculatePnL(trade, exitPrice);
-            const returnAmt = Math.max(0, trade.amount + pnl);
-            totalReturn += returnAmt;
-
-            await db.collection('trades').updateOne(
-              { _id: trade._id },
-              { $set: { status: 'closed', exitPrice, pnl, closedAt: new Date(), closeReason: 'admin_force_close', updatedAt: new Date() } }
-            );
+            const marketPrice = await getFreshExecutionPrice(db, trade.symbol);
+            let exitPrice, pnl;
+            if (marketPrice) {
+              const closeDirection = trade.direction === 'buy' ? 'sell' : 'buy';
+              exitPrice = applySpread(marketPrice, closeDirection, spread_percent);
+              pnl = calculatePnL(trade, exitPrice);
+            } else {
+              // No live price — close flat, still returning margin.
+              exitPrice = trade.entryPrice;
+              pnl = 0;
+            }
+            const r = await closeInternalTrade({
+              db, collection: 'trades', trade, exitPrice, pnl,
+              marketPrice: marketPrice || null, closeReason: 'admin_force_close',
+            });
+            if (r.closed) totalReturn += r.credited;
           }
 
           await db.collection('users').updateOne(
             { walletAddress },
-            { $inc: { balanceUsdt: totalReturn }, $set: { updatedAt: new Date() } }
+            { $set: { updatedAt: new Date() } }
           );
           logEntry.tradesCount = openTrades.length;
           logEntry.totalReturn = totalReturn;

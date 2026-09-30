@@ -3,11 +3,32 @@ import Head from 'next/head';
 
 export default function Settings({ walletAddress, walletConnected, onConnect }) {
   const [userData, setUserData] = useState(null);
+  const [allowlist, setAllowlist] = useState([]);
+  const [newAddr, setNewAddr] = useState('');
+  const [allowMsg, setAllowMsg] = useState('');
+  const [allowBusy, setAllowBusy] = useState(false);
 
   useEffect(() => {
     if (!walletAddress) return;
     fetch(`/api/dashboard?wallet=${walletAddress}`).then(r => r.json()).then(d => setUserData(d)).catch(() => {});
+    fetch('/api/withdraw-allowlist').then(r => r.json()).then(d => setAllowlist(d.allowlist || [])).catch(() => {});
   }, [walletAddress]);
+
+  const updateAllowlist = async (action, address) => {
+    setAllowBusy(true);
+    setAllowMsg('');
+    try {
+      const res = await fetch('/api/withdraw-allowlist', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, address }),
+      });
+      const d = await res.json();
+      if (d.success) { setAllowlist(d.allowlist || []); if (action === 'add') setNewAddr(''); }
+      else setAllowMsg(d.error || 'Could not update the allow-list.');
+    } catch { setAllowMsg('Could not update the allow-list.'); }
+    setAllowBusy(false);
+    setTimeout(() => setAllowMsg(''), 4000);
+  };
 
   if (!walletConnected) {
     return (
@@ -78,6 +99,38 @@ export default function Settings({ walletAddress, walletConnected, onConnect }) 
           {kycStatus === 'rejected' && (
             <div style={{ background:'rgba(255,80,80,0.05)', border:'1px solid rgba(255,80,80,0.2)', borderRadius:8, padding:'.75rem 1rem', fontSize:'.82rem', color:'#ff5050' }}>
               ✕ KYC rejected. Please contact support to resubmit your documents.
+            </div>
+          )}
+        </div>
+
+        {/* Withdrawal allow-list */}
+        <div className="card">
+          <div style={{ fontWeight:700, fontSize:'1rem', marginBottom:'.25rem' }}>Withdrawal Allow-list</div>
+          <div style={{ fontSize:'.8rem', color:'rgba(255,255,255,0.4)', marginBottom:'1rem', lineHeight:1.6 }}>
+            Optional extra protection. When this list has at least one address, withdrawals can only be sent to an address on it — so even if your account is compromised, funds can't be sent elsewhere. Leave it empty to allow any address.
+          </div>
+
+          {allowMsg && (
+            <div style={{ background:'rgba(255,80,80,0.06)', border:'1px solid rgba(255,80,80,0.2)', borderRadius:8, padding:'.6rem .85rem', marginBottom:'.85rem', fontSize:'.8rem', color:'#ff5050' }}>{allowMsg}</div>
+          )}
+
+          <div style={{ display:'flex', gap:'.5rem', marginBottom:'1rem' }}>
+            <input className="input" placeholder="0x… BEP-20 address" value={newAddr} onChange={e => setNewAddr(e.target.value)} style={{ flex:1, fontFamily:'monospace', fontSize:'.8rem' }} />
+            <button className="btn btn-primary" disabled={allowBusy || !newAddr.trim()} onClick={() => updateAllowlist('add', newAddr.trim())}>
+              {allowBusy ? '...' : 'Add'}
+            </button>
+          </div>
+
+          {allowlist.length === 0 ? (
+            <div style={{ fontSize:'.8rem', color:'rgba(255,255,255,0.35)' }}>No addresses yet — withdrawals to any valid address are allowed.</div>
+          ) : (
+            <div style={{ display:'flex', flexDirection:'column', gap:'.4rem' }}>
+              {allowlist.map((addr, i) => (
+                <div key={i} style={{ display:'flex', alignItems:'center', justifyContent:'space-between', gap:'.5rem', background:'rgba(255,255,255,0.03)', borderRadius:8, padding:'.5rem .75rem' }}>
+                  <span style={{ fontFamily:'monospace', fontSize:'.78rem', color:'rgba(255,255,255,0.7)', wordBreak:'break-all' }}>{addr}</span>
+                  <button className="btn btn-secondary" disabled={allowBusy} onClick={() => updateAllowlist('remove', addr)} style={{ flexShrink:0 }}>Remove</button>
+                </div>
+              ))}
             </div>
           )}
         </div>

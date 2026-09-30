@@ -1,20 +1,25 @@
 import { connectToDatabase } from '../../lib/mongodb';
 import { getFreshExecutionPrice, applySpread, calculatePnL, ASSETS } from '../../lib/prices';
 import { isRateLimited } from '../../lib/security';
+import { getSessionWallet } from '../../lib/userAuth';
 import { placeMarketOrder } from '../../lib/exchangeRouter';
+import { closeInternalTrade, claimTradeForClose, finalizeClaimedClose, releaseClaim } from '../../lib/settleTrade';
+import { getConfig } from '../../lib/platformConfig';
 import { ObjectId } from 'mongodb';
-
-const SPREAD_PERCENT = 0.3;
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   if (isRateLimited(req, res, 'close-trade', 20)) return;
 
-  const { walletAddress, tradeId } = req.body;
-  if (!walletAddress || !tradeId) return res.status(400).json({ error: 'walletAddress and tradeId required' });
+  const { tradeId } = req.body;
+  if (!tradeId) return res.status(400).json({ error: 'tradeId required' });
 
   try {
     const { db } = await connectToDatabase();
+
+    // Who is actually making this request — from the session cookie, not the body.
+    const walletAddress = await getSessionWallet(req, db);
+    if (!walletAddress) return res.status(401).json({ error: 'Please log in first.' });
 
     // Fetch the trade
     const trade = await db.collection('trades').findOne({
@@ -35,52 +40,45 @@ export default async function handler(req, res) {
 
     // Close direction is opposite of open direction
     const closeDirection = trade.direction === 'buy' ? 'sell' : 'buy';
-    let exitPrice, pnl;
+    let result, exitPrice, pnl;
 
     if (trade.viaAiSignal) {
-      // This position lives on the real exchange — actually sell/buy it back there.
-      // Don't price this against our own feed; use the real fill.
-      const quantity = (trade.exposure / trade.entryPrice).toFixed(6);
-      const order = await placeMarketOrder({ symbol: trade.symbol, side: closeDirection, quantity, referencePrice: marketPrice });
-      exitPrice = order.avgPrice || marketPrice;
-      const direction = trade.direction === 'buy' ? 1 : -1;
-      pnl = (exitPrice - trade.entryPrice) * direction * quantity;
-    } else {
-      exitPrice = applySpread(marketPrice, closeDirection, SPREAD_PERCENT);
-      pnl = calculatePnL(trade, exitPrice);
-    }
+      // This position lives on the real exchange. Claim it first (open->closing)
+      // so a double-click or a racing close can't place the exchange order twice;
+      // only the caller that wins the claim proceeds to sell/buy it back there.
+      const claimed = await claimTradeForClose(db, 'trades', tradeId);
+      if (!claimed) return res.status(409).json({ error: 'Trade is already being closed or is closed.' });
 
-    const returnAmount = trade.amount + pnl; // margin back + profit/loss
-
-    // Close trade
-    await db.collection('trades').updateOne(
-      { _id: new ObjectId(tradeId) },
-      {
-        $set: {
-          status: 'closed',
-          exitPrice,
-          marketPriceAtExit: marketPrice,
-          pnl,
-          closedAt: new Date(),
-          updatedAt: new Date(),
-          closeReason: 'manual',
-        },
+      const quantity = parseFloat((trade.exposure / trade.entryPrice).toFixed(6));
+      try {
+        const order = await placeMarketOrder({ symbol: trade.symbol, side: closeDirection, quantity: quantity.toString(), referencePrice: marketPrice });
+        exitPrice = order.avgPrice || marketPrice;
+        const dir = trade.direction === 'buy' ? 1 : -1;
+        pnl = (exitPrice - trade.entryPrice) * dir * quantity;
+      } catch (e) {
+        // Order didn't go through — put the position back to 'open' so it isn't
+        // stranded in 'closing', then surface the error.
+        await releaseClaim(db, 'trades', tradeId);
+        throw e;
       }
-    );
-
-    // Return margin + P&L to user balance (only if positive return)
-    const balanceChange = Math.max(0, returnAmount); // can't go below 0
-    await db.collection('users').updateOne(
-      { walletAddress },
-      { $inc: { balanceUsdt: balanceChange } }
-    );
+      result = await finalizeClaimedClose({ db, collection: 'trades', trade, exitPrice, pnl, marketPrice, closeReason: 'manual' });
+    } else {
+      // Internal book — single atomic open->closed flip; credit only on the
+      // winning call, floored at 0. A double-click or a manual close racing the
+      // stop-loss cron can no longer pay the trade out twice.
+      const { spread_percent } = await getConfig(db, 'spread_percent');
+      exitPrice = applySpread(marketPrice, closeDirection, spread_percent);
+      pnl = calculatePnL(trade, exitPrice);
+      result = await closeInternalTrade({ db, collection: 'trades', trade, exitPrice, pnl, marketPrice, closeReason: 'manual' });
+      if (!result.closed) return res.status(409).json({ error: 'Trade is already closed.' });
+    }
 
     return res.status(200).json({
       success: true,
       exitPrice,
       marketPrice,
       pnl: parseFloat(pnl.toFixed(4)),
-      returned: parseFloat(balanceChange.toFixed(4)),
+      returned: parseFloat((result.credited || 0).toFixed(4)),
       message: `${trade.symbol} closed at $${exitPrice.toFixed(4)} | P&L: ${pnl >= 0 ? '+' : ''}$${pnl.toFixed(2)}`,
     });
 

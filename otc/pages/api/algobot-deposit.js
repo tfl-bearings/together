@@ -1,5 +1,6 @@
 import { connectToDatabase } from '../../lib/mongodb';
 import { isRateLimited } from '../../lib/security';
+import { getSessionWallet } from '../../lib/userAuth';
 import { deriveWallet } from '../../lib/depositWallet';
 
 // Completely separate from the main OTC deposit system (deposit.js), on
@@ -99,9 +100,9 @@ export default async function handler(req, res) {
   if (req.method === 'POST') {
     if (isRateLimited(req, res, 'algobot-deposit', 5)) return;
 
-    const { walletAddress, txHash, amountUsdt } = req.body;
-    if (!walletAddress || !txHash || !amountUsdt)
-      return res.status(400).json({ error: 'walletAddress, txHash, amountUsdt required' });
+    const { txHash, amountUsdt } = req.body;
+    if (!txHash || !amountUsdt)
+      return res.status(400).json({ error: 'txHash and amountUsdt required' });
     if (!txHash.startsWith('0x') || txHash.length < 60)
       return res.status(400).json({ error: 'Invalid transaction hash format.' });
 
@@ -110,6 +111,10 @@ export default async function handler(req, res) {
 
     try {
       const { db } = await connectToDatabase();
+
+      // Which account gets credited — from the session cookie, not the body.
+      const walletAddress = await getSessionWallet(req, db);
+      if (!walletAddress) return res.status(401).json({ error: 'Please log in first.' });
 
       const existing = await db.collection('algobot_deposits').findOne({ txHash: txHash.toLowerCase() });
       if (existing) return res.status(400).json({ error: 'This transaction has already been submitted.' });

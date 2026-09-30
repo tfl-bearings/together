@@ -1,6 +1,18 @@
 import { useState, useEffect } from 'react';
 import Head from 'next/head';
 
+const REASON_LABELS = {
+  manual: 'Manual',
+  stop_loss: 'Stop loss',
+  take_profit: 'Take profit',
+  liquidation: 'Liquidated',
+  admin_force_close: 'Closed by admin (neutral)',
+  admin_market_close: 'Closed by admin (market)',
+  admin_emergency_close_all: 'Emergency close',
+  insufficient_balance_overnight_fee: 'Closed — overnight fee',
+  bot_signal_flip: 'Bot signal',
+};
+
 export default function History({ walletAddress, walletConnected, onConnect }) {
   const [trades, setTrades] = useState([]);
   const [stats, setStats] = useState({});
@@ -41,6 +53,7 @@ export default function History({ walletAddress, walletConnected, onConnect }) {
           { label:'Win Rate', value: `${stats.winRate || 0}%` },
           { label:'Wins / Losses', value: `${stats.wins||0} / ${stats.losses||0}` },
           { label:'Total P&L', value: `${(stats.totalPnl||0) >= 0 ? '+' : ''}$${(stats.totalPnl||0).toFixed(2)}`, color: (stats.totalPnl||0) >= 0 ? '#00ffaa' : '#ff5050' },
+          { label:'Overnight Fees Paid', value: `$${(stats.totalOvernightFees||0).toFixed(2)}`, color:'#ffaa00' },
         ].map((s,i) => (
           <div className="card" key={i}>
             <div className="card-title">{s.label}</div>
@@ -61,7 +74,7 @@ export default function History({ walletAddress, walletConnected, onConnect }) {
           <div className="table-wrap">
             <table>
               <thead>
-                <tr><th>Date</th><th>Asset</th><th>Direction</th><th>Margin</th><th>Leverage</th><th>Entry</th><th>Exit</th><th>P&L</th><th>Reason</th></tr>
+                <tr><th>Date</th><th>Asset</th><th>Direction</th><th>Margin</th><th>Leverage</th><th>Entry</th><th>Exit</th><th>P&L</th><th>Fees</th><th>Reason</th></tr>
               </thead>
               <tbody>
                 {trades.map(t => (
@@ -76,7 +89,8 @@ export default function History({ walletAddress, walletConnected, onConnect }) {
                     <td className="mono" style={{ fontWeight:600, color: (t.pnl||0) >= 0 ? '#00ffaa' : '#ff5050' }}>
                       {(t.pnl||0) >= 0 ? '+' : ''}${(t.pnl||0).toFixed(2)}
                     </td>
-                    <td className="muted" style={{ fontSize:'.75rem' }}>{t.closeReason === 'admin_force_close' ? '⚠ Admin' : 'Manual'}</td>
+                    <td className="mono muted" style={{ fontSize:'.75rem' }}>{(t.overnightFees||0) > 0 ? `-$${(t.overnightFees).toFixed(2)}` : '—'}</td>
+                    <td className="muted" style={{ fontSize:'.75rem' }}>{REASON_LABELS[t.closeReason] || t.closeReason || 'Manual'}</td>
                   </tr>
                 ))}
               </tbody>
