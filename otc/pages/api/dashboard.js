@@ -35,17 +35,42 @@ export default async function handler(req, res) {
       };
     });
 
-    // Get closed trades (last 50)
+    // ALL-TIME closed-trade stats via aggregation — not just the 50 shown below.
+    // (These were previously computed from the capped 50-trade list but labelled
+    // as all-time, so win rate and totals were wrong for anyone past 50 trades.)
+    const statsAgg = await db.collection('trades').aggregate([
+      { $match: { walletAddress: wallet, status: 'closed' } },
+      { $group: {
+          _id: null,
+          totalTrades: { $sum: 1 },
+          totalPnl: { $sum: '$pnl' },
+          wins: { $sum: { $cond: [{ $gt: ['$pnl', 0] }, 1, 0] } },
+      } },
+    ]).toArray();
+    const agg = statsAgg[0] || { totalTrades: 0, totalPnl: 0, wins: 0 };
+    const winRate = agg.totalTrades > 0 ? (agg.wins / agg.totalTrades) * 100 : 0;
+
+    // Recent closed trades for the list (last 50).
     const closedTrades = await db.collection('trades')
       .find({ walletAddress: wallet, status: 'closed' })
       .sort({ closedAt: -1 })
       .limit(50)
       .toArray();
 
-    // Stats
-    const totalPnl = closedTrades.reduce((sum, t) => sum + (t.pnl || 0), 0);
-    const wins = closedTrades.filter(t => (t.pnl || 0) > 0).length;
-    const winRate = closedTrades.length > 0 ? (wins / closedTrades.length) * 100 : 0;
+    // Overnight fees: all-time total, plus per-trade totals for the recent list
+    // so history can show what financing each position cost.
+    const feeAgg = await db.collection('overnight_fees').aggregate([
+      { $match: { walletAddress: wallet } },
+      { $group: { _id: '$tradeId', total: { $sum: '$feeUsdt' } } },
+    ]).toArray();
+    const feeByTrade = {};
+    let totalOvernightFees = 0;
+    for (const f of feeAgg) { feeByTrade[String(f._id)] = f.total; totalOvernightFees += f.total; }
+    const closedWithFees = closedTrades.map(t => ({
+      ...t,
+      overnightFees: parseFloat((feeByTrade[String(t._id)] || 0).toFixed(6)),
+    }));
+
     const openPnl = openTradesWithPnl.reduce((sum, t) => sum + t.pnl, 0);
 
     return res.status(200).json({
@@ -56,14 +81,15 @@ export default async function handler(req, res) {
       kycStatus: user.kycStatus || 'none',
       aiSubscriptionActive: !!(user.aiSubscriptionActive && user.aiSubscriptionExpiresAt && new Date(user.aiSubscriptionExpiresAt) > new Date()),
       openTrades: openTradesWithPnl,
-      closedTrades,
+      closedTrades: closedWithFees,
       stats: {
-        totalTrades: closedTrades.length,
+        totalTrades: agg.totalTrades,
         winRate: parseFloat(winRate.toFixed(1)),
-        totalPnl: parseFloat(totalPnl.toFixed(2)),
+        totalPnl: parseFloat((agg.totalPnl || 0).toFixed(2)),
         openPnl: parseFloat(openPnl.toFixed(2)),
-        wins,
-        losses: closedTrades.length - wins,
+        wins: agg.wins,
+        losses: agg.totalTrades - agg.wins,
+        totalOvernightFees: parseFloat(totalOvernightFees.toFixed(2)),
       },
     });
 
