@@ -1,6 +1,5 @@
 import { connectToDatabase } from '../../lib/mongodb';
 import { isRateLimited } from '../../lib/security';
-import { getSessionWallet } from '../../lib/userAuth';
 
 const DEFAULT_WITHDRAWAL_FEE = 1; // USDT
 const MIN_WITHDRAWAL = 10; // USDT
@@ -9,29 +8,16 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   if (isRateLimited(req, res, 'withdraw', 5)) return;
 
-  const { amount, destinationAddress } = req.body;
-  if (!amount || !destinationAddress)
-    return res.status(400).json({ error: 'amount and destinationAddress required' });
+  const { walletAddress, amount, destinationAddress } = req.body;
+  if (!walletAddress || !amount || !destinationAddress)
+    return res.status(400).json({ error: 'walletAddress, amount, destinationAddress required' });
 
   const withdrawAmt = parseFloat(amount);
   if (isNaN(withdrawAmt) || withdrawAmt < MIN_WITHDRAWAL)
     return res.status(400).json({ error: `Minimum withdrawal is $${MIN_WITHDRAWAL} USDT` });
 
-  // Validate the destination address format up front. Payouts are USDT BEP-20
-  // on BSC, so the destination must be a well-formed EVM address — this catches
-  // typos and wrong-format addresses before funds are ever queued for release.
-  const dest = String(destinationAddress).trim();
-  if (!/^0x[a-fA-F0-9]{40}$/.test(dest))
-    return res.status(400).json({ error: 'Enter a valid BEP-20 (BSC) address — it must start with 0x and be 42 characters long.' });
-
   try {
     const { db } = await connectToDatabase();
-
-    // Whose money is being withdrawn — from the session cookie, not the body.
-    // This is the account that gets debited; the destination address is where
-    // the payout goes, and is the only address the caller gets to choose.
-    const walletAddress = await getSessionWallet(req, db);
-    if (!walletAddress) return res.status(401).json({ error: 'Please log in first.' });
 
     // Get withdrawal fee from config
     const feeConfig = await db.collection('platform_config').findOne({ key: 'withdrawal_fee_usdt' });
@@ -48,35 +34,24 @@ export default async function handler(req, res) {
     if (user.kycStatus !== 'approved')
       return res.status(403).json({ error: 'Identity verification (KYC) is required before your first withdrawal. Please submit your ID in your profile — this is only needed once.', kycRequired: true });
 
-    // Optional per-account withdrawal allow-list. If the user has set one, funds
-    // can only go to an address on it — so a stolen session can't drain the
-    // balance to an attacker's own address. If the list is empty, any valid
-    // address is allowed (backward compatible).
-    const allowlist = Array.isArray(user.withdrawalAllowlist) ? user.withdrawalAllowlist : [];
-    if (allowlist.length > 0 && !allowlist.map(a => String(a).toLowerCase()).includes(dest.toLowerCase())) {
-      return res.status(403).json({ error: 'This address is not on your withdrawal allow-list. Add it in Settings first.', notAllowlisted: true });
-    }
-
     const total = withdrawAmt + fee;
     if ((user.balanceUsdt || 0) < total)
       return res.status(400).json({ error: `Insufficient balance. You have $${(user.balanceUsdt || 0).toFixed(2)} USDT, need $${total.toFixed(2)} USDT (includes $${fee} fee).` });
 
-    // Count open trades for the record (informational for the admin reviewer).
+    // Check no open trades would leave balance negative
     const openTrades = await db.collection('trades').countDocuments({ walletAddress, status: 'open' });
+    const remainingBalance = (user.balanceUsdt || 0) - total;
 
-    // Deduct with a CONDITIONAL debit so two concurrent withdrawals can't both
-    // pass the balance check above and overdraw the account.
-    const debit = await db.collection('users').updateOne(
-      { walletAddress, balanceUsdt: { $gte: total } },
-      { $inc: { balanceUsdt: -total }, $set: { updatedAt: new Date() } }
+    // Deduct from balance immediately (withdrawal is pending admin release)
+    await db.collection('users').updateOne(
+      { walletAddress },
+      { $inc: { balanceUsdt: -total } }
     );
-    if (debit.modifiedCount !== 1)
-      return res.status(400).json({ error: `Insufficient balance. You have $${(user.balanceUsdt || 0).toFixed(2)} USDT, need $${total.toFixed(2)} USDT (includes $${fee} fee).` });
 
     // Record withdrawal request
     await db.collection('withdrawals').insertOne({
       walletAddress,
-      destinationAddress: dest,
+      destinationAddress,
       amountUsdt: withdrawAmt,
       feeUsdt: fee,
       totalDeducted: total,

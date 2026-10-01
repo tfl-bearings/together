@@ -38,7 +38,7 @@ export default function Support({ walletAddress }) {
         ) : (
           <div className="card">
             {error && <div style={{ background:'rgba(255,80,80,0.06)', border:'1px solid rgba(255,80,80,0.2)', borderRadius:8, padding:'.65rem', marginBottom:'1rem', color:'#ff5050', fontSize:'.82rem' }}>⚠ {error}</div>}
-            <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:'1rem', marginBottom:'1rem' }}>
+            <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(200px, 1fr))', gap:'1rem', marginBottom:'1rem' }}>
               <div>
                 <div className="input-label">Name *</div>
                 <input className="input" value={form.name} onChange={e => setForm(f=>({...f,name:e.target.value}))} placeholder="Your name" />

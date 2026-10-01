@@ -6,7 +6,17 @@ import Link from 'next/link';
 
 function CursorCanvas() {
   const canvasRef = useRef(null);
+  const [enabled, setEnabled] = useState(false);
+  // Desktop-only effect: skipped on touch devices (no cursor to follow, and
+  // a full-screen animation loop drains phone batteries) and for anyone who
+  // has asked their device to reduce motion.
   useEffect(() => {
+    const touch = window.matchMedia('(hover: none), (pointer: coarse)').matches;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setEnabled(!touch && !reduced);
+  }, []);
+  useEffect(() => {
+    if (!enabled) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -48,7 +58,8 @@ function CursorCanvas() {
     };
     draw();
     return () => { cancelAnimationFrame(raf); window.removeEventListener('mousemove',onMove); window.removeEventListener('touchmove',onMove); window.removeEventListener('resize',resize); };
-  }, []);
+  }, [enabled]);
+  if (!enabled) return null;
   return <canvas ref={canvasRef} style={{ position:'fixed', top:0, left:0, width:'100%', height:'100%', pointerEvents:'none', zIndex:9999 }} />;
 }
 
@@ -113,6 +124,14 @@ export default function App({ Component, pageProps }) {
   const [maintenance, setMaintenance] = useState(false);
   const [maintenanceMsg, setMaintenanceMsg] = useState('');
   const [theme, setTheme] = useState('dark');
+  const [showMore, setShowMore] = useState(false); // phone "More" sheet
+
+  // Close the sheet whenever the route changes, and stop the page scrolling behind it.
+  useEffect(() => { setShowMore(false); }, [router.asPath]);
+  useEffect(() => {
+    document.body.style.overflow = showMore ? 'hidden' : '';
+    return () => { document.body.style.overflow = ''; };
+  }, [showMore]);
 
   useEffect(() => {
     // Capture a referral code the moment it shows up in the URL, on any
@@ -250,7 +269,7 @@ export default function App({ Component, pageProps }) {
   return (
     <>
       <Head>
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
       </Head>
       <CursorCanvas />
@@ -365,12 +384,96 @@ export default function App({ Component, pageProps }) {
         .muted { color: var(--text2); }
         .mono { font-family: var(--font-mono); }
 
+        /* ---------- Trade page layout (classes so phones can restack it) ---------- */
+        .trade-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 1.5rem; align-items: start; }
+        .trade-ticket { position: sticky; top: 80px; }
+        .chart-box { height: 328px; width: 100%; }
+        .tf-row { display: flex; gap: .35rem; padding: .6rem .9rem; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
+        .tf-row::-webkit-scrollbar { display: none; }
+        .tf-row button { flex-shrink: 0; }
+        .asset-list { max-height: 400px; overflow-y: auto; }
+        .asset-price { width: 110px; text-align: right; }
+        .asset-change { width: 80px; text-align: right; }
+        .asset-spread { width: 60px; text-align: right; }
+
+        /* ---------- "More" sheet (phones) ---------- */
+        .sheet-overlay { position: fixed; inset: 0; background: rgba(4,6,10,0.6); backdrop-filter: blur(4px); z-index: 1100; }
+        .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1101; background: var(--surface2); border-top: 1px solid var(--border-strong); border-radius: 18px 18px 0 0; padding: .6rem 1rem calc(1rem + env(safe-area-inset-bottom)); animation: sheetUp .2s ease-out; max-height: 85vh; max-height: 85dvh; overflow-y: auto; }
+        .sheet-grip { width: 38px; height: 4px; border-radius: 2px; background: var(--border-strong); margin: 0 auto .9rem; }
+        .sheet-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; margin-bottom: 1rem; }
+        .sheet-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .4rem; min-height: 78px; padding: .6rem .3rem; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); color: var(--text2); font-size: .74rem; font-weight: 600; text-align: center; }
+        .sheet-tile.active { color: var(--accent); border-color: var(--border-strong); background: var(--accent-bg); }
+        @keyframes sheetUp { from { transform: translateY(100%); } to { transform: none; } }
+
+        /* ---------- Tablet and below: trade layout stacks ---------- */
+        @media (max-width: 1024px) {
+          .trade-grid { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+          .trade-ticket { position: static; }
+        }
+
+        /* ---------- Phones ---------- */
         @media (max-width: 768px) {
+          html, body { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
+          body { overflow-x: hidden; }
+
+          /* Top bar: keep logo, theme, Deposit. Withdraw + account live in the More sheet. */
+          .navbar { padding: env(safe-area-inset-top) .9rem 0; height: calc(56px + env(safe-area-inset-top)); }
+          .main-layout { padding-top: calc(56px + env(safe-area-inset-top)); }
+          .theme-toggle { width: 38px; height: 38px; margin-right: .5rem; }
+          .nav-withdraw, .wallet-badge { display: none !important; }
+
           .sidebar { display: none; }
-          .content { margin-left: 0; max-width: 100vw; padding: 1rem; padding-bottom: 80px; }
-          .grid-4 { grid-template-columns: repeat(2, 1fr); }
-          .grid-3 { grid-template-columns: repeat(2, 1fr); }
-          .bottom-nav { display: flex; justify-content: space-around; }
+          .content { margin-left: 0; max-width: 100vw; padding: 1rem; padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
+          .grid-4, .grid-3 { grid-template-columns: repeat(2, 1fr); gap: .75rem; }
+          .grid-2 { grid-template-columns: 1fr; }
+          .page-title { font-size: 1.25rem; }
+          .card { padding: 1rem; }
+          .card-value { font-size: 1.3rem; }
+
+          /* Comfortable thumb targets; inputs at 16px so iOS doesn't zoom the page on focus */
+          .btn { min-height: 44px; }
+          input, select, textarea { font-size: 16px !important; }
+          .input { padding: .75rem .9rem; }
+          .btn:active, .bn-item:active, .sheet-tile:active { transform: scale(.97); }
+          .pct-btn { padding: .6rem 0 !important; font-size: .8rem !important; }
+          .lev-btn { padding: .65rem 0 !important; }
+          .tf-row { padding: .5rem .75rem; }
+          .tf-row button { padding: .45rem .8rem !important; min-height: 36px; }
+
+          /* Modals become bottom sheets */
+          .modal-overlay { align-items: flex-end; padding: 0; }
+          .modal { position: relative; max-width: 100% !important; border-radius: 18px 18px 0 0; max-height: 92vh; max-height: 92dvh; overflow-y: auto; padding-bottom: env(safe-area-inset-bottom); }
+          .modal-hd { padding: 1.1rem 1.1rem .9rem; }
+          .modal-body { padding: 1.1rem; }
+          .modal-footer { padding: .6rem 1.1rem 1.1rem; }
+
+          /* Asset picker rows fit a phone: drop the spread column, tighten the rest */
+          .asset-list { max-height: 58vh; }
+          .asset-spread { display: none; }
+          .asset-price { width: auto; min-width: 84px; }
+          .asset-change { width: 66px; }
+
+          /* Chart is a bit shorter so the ticket is closer under the thumb */
+          .chart-box { height: 280px; }
+
+          /* Bottom nav */
+          .bottom-nav { display: flex; justify-content: space-around; padding: .35rem 0 calc(.35rem + env(safe-area-inset-bottom)); }
+          .bn-item { flex: 1; min-width: 0; min-height: 48px; justify-content: center; font-size: .62rem; background: none; border: none; font-family: inherit; }
+
+          /* Tables turn into cards: label on the left, value on the right */
+          .table-wrap { -webkit-overflow-scrolling: touch; }
+          table.rt thead { display: none; }
+          table.rt, table.rt tbody, table.rt tr, table.rt td { display: block; }
+          table.rt tr { margin: .6rem .75rem; padding: .5rem .85rem; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+          table.rt tr:hover td { background: transparent; }
+          table.rt td { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .4rem 0; border-bottom: none; text-align: right; }
+          table.rt td::before { content: attr(data-label); flex-shrink: 0; font-size: .66rem; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; color: var(--text3); text-align: left; }
+          table.rt td[data-label=""]::before { content: none; }
+          table.rt td.rt-action { justify-content: flex-end; padding-top: .55rem; }
+          table.rt td { flex-wrap: wrap; }
+          table.rt .rt-cell { text-align: right; }
+          table.rt .rt-edit { flex: 1 1 100%; justify-content: flex-end; }
+          table.rt .rt-hide-m { display: none; }
         }
 
         @keyframes spin { to { transform: rotate(360deg); } }
@@ -394,7 +497,7 @@ export default function App({ Component, pageProps }) {
             </button>
             {walletConnected ? (
               <>
-                <Link href="/wallet?tab=withdraw" className="btn btn-secondary" style={{ fontSize:'.8rem', padding:'.4rem .9rem', marginRight:'.5rem' }}>Withdraw</Link>
+                <Link href="/wallet?tab=withdraw" className="btn btn-secondary nav-withdraw" style={{ fontSize:'.8rem', padding:'.4rem .9rem', marginRight:'.5rem' }}>Withdraw</Link>
                 <Link href="/wallet?tab=deposit" className="btn btn-primary" style={{ fontSize:'.8rem', padding:'.4rem .9rem', marginRight:'.75rem' }}>Deposit</Link>
                 <div className="wallet-badge" onClick={logout} title="Click to log out">
                   <div style={{ width:7, height:7, borderRadius:'50%', background:'var(--accent)' }} />
@@ -486,25 +589,73 @@ export default function App({ Component, pageProps }) {
       )}
 
       {/* Mobile bottom nav */}
-      {!isPublicPage && (
-        <nav className="bottom-nav">
-          {[
-            { href:'/dashboard', icon:'dashboard', label:'Dashboard' },
-            { href:'/trade', icon:'trade', label:'Trade' },
-            { href:'/wallet', icon:'wallet', label:'Wallet' },
-            { href:'/history', icon:'history', label:'History' },
-            { href:'/settings', icon:'settings', label:'Settings' },
-          ].map(item => (
-            <Link key={item.href} href={item.href} className={`bn-item ${router.pathname === item.href ? 'active' : ''}`}>
-              <span className="bn-icon"><NavIcon name={item.icon} size={18} /></span>
-              {item.label}
-            </Link>
-          ))}
-          {!walletConnected && (
-            <button onClick={() => { setAuthMode('signup'); setAuthError(''); setShowAuthModal(true); }} style={{ fontSize:'.6rem', padding:'.3rem .5rem', background:'var(--accent)', border:'none', borderRadius:6, color:'var(--on-accent)', fontWeight:700, cursor:'pointer' }}>Sign Up</button>
-          )}
-        </nav>
-      )}
+      {!isPublicPage && (() => {
+        const moreItems = [
+          { href:'/history', icon:'history', label:'History' },
+          { href:'/referrals', icon:'referrals', label:'Referrals' },
+          { href:'/wallet?tab=withdraw', icon:'wallet', label:'Withdraw' },
+          { href:'/kyc', icon:'verification', label:'Verification' },
+          { href:'/settings', icon:'settings', label:'Settings' },
+          { href:'/support', icon:'support', label:'Support' },
+        ];
+        const moreActive = ['/history','/referrals','/kyc','/settings','/support'].includes(router.pathname);
+        return (
+          <>
+            <nav className="bottom-nav" aria-label="Main">
+              {[
+                { href:'/dashboard', icon:'dashboard', label:'Dashboard' },
+                { href:'/trade', icon:'trade', label:'Trade' },
+                { href:'/algobot', icon:'algobot', label:'AlgoBot' },
+                { href:'/wallet', icon:'wallet', label:'Wallet' },
+              ].map(item => (
+                <Link key={item.href} href={item.href} className={`bn-item ${router.pathname === item.href ? 'active' : ''}`}>
+                  <span className="bn-icon"><NavIcon name={item.icon} size={20} /></span>
+                  {item.label}
+                </Link>
+              ))}
+              <button className={`bn-item ${moreActive || showMore ? 'active' : ''}`} onClick={() => setShowMore(true)} aria-haspopup="dialog" aria-expanded={showMore}>
+                <span className="bn-icon">
+                  <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="4.5" cy="10" r="1.6" fill="currentColor"/><circle cx="10" cy="10" r="1.6" fill="currentColor"/><circle cx="15.5" cy="10" r="1.6" fill="currentColor"/></svg>
+                </span>
+                More
+              </button>
+            </nav>
+
+            {showMore && (
+              <>
+                <div className="sheet-overlay" onClick={() => setShowMore(false)} />
+                <div className="sheet" role="dialog" aria-label="More">
+                  <div className="sheet-grip" />
+                  <div className="sheet-grid">
+                    {moreItems.map(item => (
+                      <Link key={item.label} href={item.href} className={`sheet-tile ${router.pathname === item.href.split('?')[0] && item.label !== 'Withdraw' ? 'active' : ''}`}>
+                        <NavIcon name={item.icon} size={22} />
+                        {item.label}
+                      </Link>
+                    ))}
+                  </div>
+                  {walletConnected ? (
+                    <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', gap:'.75rem', padding:'.85rem 1rem', background:'var(--surface)', border:'1px solid var(--border)', borderRadius:12 }}>
+                      <div style={{ minWidth:0 }}>
+                        <div style={{ fontSize:'.68rem', color:'var(--text3)', fontWeight:700, letterSpacing:'.4px', textTransform:'uppercase' }}>Signed in</div>
+                        <div style={{ fontSize:'.85rem', color:'var(--text)', whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>
+                          {userEmail || (userEvmAddress ? `${userEvmAddress.slice(0,6)}...${userEvmAddress.slice(-4)}` : 'Account')}
+                        </div>
+                      </div>
+                      <button className="btn btn-danger" onClick={() => { setShowMore(false); logout(); }}>Log out</button>
+                    </div>
+                  ) : (
+                    <div style={{ display:'flex', gap:'.6rem' }}>
+                      <button className="btn btn-primary btn-full" onClick={() => { setShowMore(false); setAuthMode('signup'); setAuthError(''); setShowAuthModal(true); }}>Sign up</button>
+                      <button className="btn btn-secondary btn-full" onClick={() => { setShowMore(false); setAuthMode('login'); setAuthError(''); setShowAuthModal(true); }}>Log in</button>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+          </>
+        );
+      })()}
     </>
   );
 }

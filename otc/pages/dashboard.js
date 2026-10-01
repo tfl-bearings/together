@@ -7,7 +7,6 @@ export default function Dashboard({ walletAddress, walletConnected, onConnect })
   const [loading, setLoading] = useState(true);
   const [closing, setClosing] = useState(null);
   const [msg, setMsg] = useState('');
-  const [notifications, setNotifications] = useState([]);
 
   const fetchData = useCallback(async () => {
     if (!walletAddress) { setLoading(false); return; }
@@ -19,28 +18,11 @@ export default function Dashboard({ walletAddress, walletConnected, onConnect })
     setLoading(false);
   }, [walletAddress]);
 
-  const fetchNotifications = useCallback(async () => {
-    if (!walletAddress) return;
-    try {
-      const r = await fetch('/api/notifications');
-      const d = await r.json();
-      setNotifications(d.notifications || []);
-    } catch (_) {}
-  }, [walletAddress]);
-
   useEffect(() => {
     fetchData();
-    fetchNotifications();
-    const interval = setInterval(() => { fetchData(); fetchNotifications(); }, 30000); // refresh every 30s
+    const interval = setInterval(fetchData, 30000); // refresh every 30s
     return () => clearInterval(interval);
-  }, [fetchData, fetchNotifications]);
-
-  const dismissNotification = async (id) => {
-    setNotifications(prev => prev.filter(n => n._id !== id)); // optimistic
-    try {
-      await fetch('/api/notifications', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
-    } catch (_) {}
-  };
+  }, [fetchData]);
 
   const closeTrade = async (tradeId, symbol) => {
     setClosing(tradeId);
@@ -82,17 +64,6 @@ export default function Dashboard({ walletAddress, walletConnected, onConnect })
   return (
     <>
       <Head><title>Dashboard | SnipeXTrade</title></Head>
-
-      {notifications.filter(n => !n.read).map(n => (
-        <div key={n._id} style={{ background:'rgba(0,212,255,0.06)', border:'1px solid rgba(0,212,255,0.25)', borderRadius:10, padding:'.85rem 1rem', marginBottom:'1rem', display:'flex', alignItems:'flex-start', justifyContent:'space-between', gap:'1rem' }}>
-          <div style={{ fontSize:'.85rem' }}>
-            <div style={{ fontWeight:600, marginBottom:'.15rem', color:'#00d4ff' }}>📢 Message from SnipeXTrade</div>
-            <div style={{ color:'rgba(255,255,255,0.8)' }}>{n.message}</div>
-            <div style={{ fontSize:'.7rem', color:'rgba(255,255,255,0.35)', marginTop:'.25rem' }}>{new Date(n.createdAt).toLocaleString()}</div>
-          </div>
-          <button className="btn btn-secondary" style={{ flexShrink:0 }} onClick={() => dismissNotification(n._id)}>Dismiss</button>
-        </div>
-      ))}
 
       {data?.frozen && (
         <div style={{ background:'rgba(255,80,80,0.08)', border:'1px solid rgba(255,80,80,0.3)', borderRadius:10, padding:'.85rem 1rem', marginBottom:'1.5rem', color:'#ff5050', fontSize:'.85rem' }}>
@@ -156,7 +127,7 @@ export default function Dashboard({ walletAddress, walletConnected, onConnect })
           </div>
         ) : (
           <div className="table-wrap">
-            <table>
+            <table className="rt">
               <thead>
                 <tr>
                   <th>Asset</th>
@@ -173,19 +144,19 @@ export default function Dashboard({ walletAddress, walletConnected, onConnect })
               <tbody>
                 {openTrades.map(trade => (
                   <tr key={trade._id}>
-                    <td><strong>{trade.symbol}</strong></td>
-                    <td><span className={`badge ${trade.direction === 'buy' ? 'badge-green' : 'badge-red'}`}>{trade.direction.toUpperCase()}</span></td>
-                    <td className="mono">${(trade.amount||0).toFixed(2)}</td>
-                    <td><span className="badge badge-blue">{trade.leverage}x</span></td>
-                    <td className="mono">${(trade.entryPrice||0).toFixed(4)}</td>
-                    <td className="mono">${(trade.currentPrice||0).toFixed(4)}</td>
-                    <td className="mono" style={{ color: (trade.pnl||0) >= 0 ? '#00ffaa' : '#ff5050', fontWeight:600 }}>
+                    <td data-label="Asset"><strong>{trade.symbol}</strong></td>
+                    <td data-label="Direction"><span className={`badge ${trade.direction === 'buy' ? 'badge-green' : 'badge-red'}`}>{trade.direction.toUpperCase()}</span></td>
+                    <td data-label="Margin" className="mono">${(trade.amount||0).toFixed(2)}</td>
+                    <td data-label="Leverage"><span className="badge badge-blue">{trade.leverage}x</span></td>
+                    <td data-label="Entry Price" className="mono">${(trade.entryPrice||0).toFixed(4)}</td>
+                    <td data-label="Current" className="mono">${(trade.currentPrice||0).toFixed(4)}</td>
+                    <td data-label="P&L" className="mono" style={{ color: (trade.pnl||0) >= 0 ? '#00ffaa' : '#ff5050', fontWeight:600 }}>
                       {(trade.pnl||0) >= 0 ? '+' : ''}${(trade.pnl||0).toFixed(2)}
                     </td>
-                    <td style={{ color: (trade.pnlPercent||0) >= 0 ? '#00ffaa' : '#ff5050' }}>
+                    <td data-label="P&L %" style={{ color: (trade.pnlPercent||0) >= 0 ? '#00ffaa' : '#ff5050' }}>
                       {(trade.pnlPercent||0) >= 0 ? '+' : ''}{(trade.pnlPercent||0).toFixed(2)}%
                     </td>
-                    <td>
+                    <td data-label="" className="rt-action">
                       <button className="btn btn-danger" style={{ fontSize:'.72rem', padding:'.3rem .65rem' }}
                         onClick={() => closeTrade(trade._id, trade.symbol)} disabled={closing === trade._id}>
                         {closing === trade._id ? '...' : 'Close'}

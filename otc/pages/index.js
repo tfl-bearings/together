@@ -28,15 +28,20 @@ export default function Landing() {
         .btn-outline { background:transparent; color:#fff; border:1px solid rgba(255,255,255,0.2); }
         .btn-outline:hover { border-color:rgba(0,255,170,0.4); color:#00ffaa; }
         .card { background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.07); border-radius:12px; padding:1.5rem; }
+        @media (max-width:520px) {
+          .landing-nav { padding:0 1rem !important; }
+          .landing-nav-secondary { display:none !important; }
+          .btn { min-height:44px; }
+        }
       `}</style>
 
       {/* Nav */}
-      <nav style={{ position:'fixed', top:0, left:0, right:0, height:60, background:'rgba(6,8,16,0.95)', backdropFilter:'blur(12px)', borderBottom:'1px solid rgba(255,255,255,0.06)', display:'flex', alignItems:'center', justifyContent:'space-between', padding:'0 2rem', zIndex:100 }}>
+      <nav className="landing-nav" style={{ position:'fixed', top:0, left:0, right:0, height:60, background:'rgba(6,8,16,0.95)', backdropFilter:'blur(12px)', borderBottom:'1px solid rgba(255,255,255,0.06)', display:'flex', alignItems:'center', justifyContent:'space-between', padding:'0 2rem', zIndex:100 }}>
         <div style={{ fontWeight:800, fontSize:'1.1rem' }}>
           SNIPE<span style={{ color:'#00d4ff' }}>X</span><span style={{ color:'#00ffaa' }}>TRADE</span>
         </div>
         <div style={{ display:'flex', gap:'1rem', alignItems:'center' }}>
-          <Link href="/dashboard" className="btn btn-outline" style={{ padding:'.4rem 1rem', fontSize:'.82rem' }}>Dashboard</Link>
+          <Link href="/dashboard" className="btn btn-outline landing-nav-secondary" style={{ padding:'.4rem 1rem', fontSize:'.82rem' }}>Dashboard</Link>
           <Link href="/trade" className="btn btn-primary" style={{ padding:'.4rem 1rem', fontSize:'.82rem' }}>Start Trading</Link>
         </div>
       </nav>

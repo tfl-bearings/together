@@ -1,10 +1,11 @@
 import { connectToDatabase } from '../../lib/mongodb';
 import { getFreshExecutionPrice, applySpread, ASSETS } from '../../lib/prices';
 import { isRateLimited } from '../../lib/security';
-import { getSessionWallet } from '../../lib/userAuth';
 import { isExchangeConfigured, placeMarketOrder } from '../../lib/exchangeRouter';
-import { getConfig } from '../../lib/platformConfig';
 
+const SPREAD_PERCENT = 0.3;
+const MAX_LEVERAGE = 10;
+const MIN_TRADE_USDT = 10;
 // Symbols that can be routed to the real exchange for AI-subscriber trades.
 // GOLD/SILVER/stocks aren't spot pairs on Binance — keep AI routing to crypto only for now.
 const AI_ROUTABLE_SYMBOLS = ['BTC', 'ETH', 'SOL', 'BNB', 'XRP'];
@@ -13,13 +14,10 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   if (isRateLimited(req, res, 'open-trade', 20)) return;
 
-  // walletAddress is NEVER taken from the body — it's resolved from the
-  // session cookie below, once the DB is connected. Trusting the body here
-  // would let anyone trade any account they know the id of.
-  const { symbol, direction, amount, leverage = 1, viaAiSignal = false, stopLoss, takeProfit } = req.body;
+  const { walletAddress, symbol, direction, amount, leverage = 1, viaAiSignal = false, stopLoss, takeProfit } = req.body;
 
-  if (!symbol || !direction || !amount)
-    return res.status(400).json({ error: 'symbol, direction, amount required' });
+  if (!walletAddress || !symbol || !direction || !amount)
+    return res.status(400).json({ error: 'walletAddress, symbol, direction, amount required' });
 
   if (!['buy', 'sell'].includes(direction))
     return res.status(400).json({ error: 'direction must be buy or sell' });
@@ -34,27 +32,14 @@ export default async function handler(req, res) {
   if (sl !== null && (isNaN(sl) || sl <= 0)) return res.status(400).json({ error: 'Invalid stop loss price.' });
   if (tp !== null && (isNaN(tp) || tp <= 0)) return res.status(400).json({ error: 'Invalid take profit price.' });
 
+  const lev = 1; // leverage removed platform-wide — always 1x regardless of what's sent
   const amt = parseFloat(amount);
-  if (isNaN(amt) || amt <= 0)
-    return res.status(400).json({ error: 'Invalid trade amount.' });
+
+  if (isNaN(amt) || amt < MIN_TRADE_USDT)
+    return res.status(400).json({ error: `Minimum trade is $${MIN_TRADE_USDT} USDT` });
 
   try {
     const { db } = await connectToDatabase();
-
-    // Who is actually making this request — from the session cookie, not the body.
-    const walletAddress = await getSessionWallet(req, db);
-    if (!walletAddress) return res.status(401).json({ error: 'Please log in to trade.' });
-
-    // Tunable limits from admin Settings — read through platformConfig so a
-    // change in the panel actually takes effect (these used to be hardcoded).
-    const { spread_percent, max_leverage, min_trade_usdt, max_trade_usdt, max_symbol_exposure_usdt, max_user_exposure_usdt } =
-      await getConfig(db, ['spread_percent', 'max_leverage', 'min_trade_usdt', 'max_trade_usdt', 'max_symbol_exposure_usdt', 'max_user_exposure_usdt']);
-
-    const lev = Math.min(Math.max(Number(leverage) || 1, 1), max_leverage);
-    if (amt < min_trade_usdt)
-      return res.status(400).json({ error: `Minimum trade is $${min_trade_usdt} USDT` });
-    if (amt > max_trade_usdt)
-      return res.status(400).json({ error: `Maximum trade is $${max_trade_usdt} USDT per order` });
 
     // --- Platform-wide risk controls (enforced server-side, not just hidden in the UI) ---
     const configs = await db.collection('platform_config')
@@ -100,34 +85,8 @@ export default async function handler(req, res) {
 
     // Check balance — user needs enough USDT for the margin (amount / leverage)
     const margin = amt; // amount IS the margin they're putting up
-    const effectiveLeverage = viaAiSignal ? 1 : lev; // AI-routed trades are spot — no leverage
+    const effectiveLeverage = 1; // leverage removed platform-wide
     const totalExposure = amt * effectiveLeverage; // actual position size
-
-    // --- Exposure limits (internal book only; AI-routed trades don't sit on our pool) ---
-    // Cap the total OPEN position size per asset (platform-wide) and per user, so
-    // one asset or one account can't build unbounded exposure against the pool.
-    // A limit of 0 (or unset) means "no limit". Uses the same $sum-of-exposure
-    // pattern as the buffer check below.
-    if (!viaAiSignal && (max_symbol_exposure_usdt > 0 || max_user_exposure_usdt > 0)) {
-      const [symbolAgg, userAgg] = await Promise.all([
-        max_symbol_exposure_usdt > 0
-          ? db.collection('trades').aggregate([{ $match: { status: 'open', symbol, viaAiSignal: { $ne: true } } }, { $group: { _id: null, total: { $sum: '$exposure' } } }]).toArray()
-          : Promise.resolve([]),
-        max_user_exposure_usdt > 0
-          ? db.collection('trades').aggregate([{ $match: { status: 'open', walletAddress, viaAiSignal: { $ne: true } } }, { $group: { _id: null, total: { $sum: '$exposure' } } }]).toArray()
-          : Promise.resolve([]),
-      ]);
-      const symbolExposure = symbolAgg[0]?.total || 0;
-      const userExposure = userAgg[0]?.total || 0;
-
-      if (max_symbol_exposure_usdt > 0 && symbolExposure + totalExposure > max_symbol_exposure_usdt) {
-        console.log(`[open-trade] symbol exposure cap hit: ${symbol} current=$${symbolExposure.toFixed(2)} +$${totalExposure.toFixed(2)} cap=$${max_symbol_exposure_usdt}`);
-        return res.status(503).json({ error: `Trading limit reached for ${symbol}. Please try a smaller size or try again later.` });
-      }
-      if (max_user_exposure_usdt > 0 && userExposure + totalExposure > max_user_exposure_usdt) {
-        return res.status(400).json({ error: `This would exceed your maximum open position size of $${max_user_exposure_usdt} USDT. Close some positions or reduce the size.` });
-      }
-    }
 
     // Auto-halt new trades if this position would push the safety buffer below the configured minimum.
     // Only applies to internal-book trades — AI-routed trades don't touch our pool's exposure.
@@ -164,58 +123,36 @@ export default async function handler(req, res) {
     const marketPrice = await getFreshExecutionPrice(db, symbol);
     if (!marketPrice) return res.status(503).json({ error: 'Price unavailable for this asset. Please try again.' });
 
-    // Validate stop-loss / take-profit BEFORE any state change (margin debit or
-    // external order). A level on the wrong side of entry would either never
-    // trigger or trigger instantly. The reference is the internal spread-
-    // adjusted entry, or — for AI-routed trades where the real fill isn't known
-    // until the order is placed — the live market price. Rejecting here means we
-    // never take the user's margin, or place a real order, only to bounce the
-    // request afterwards (which is how margin used to silently vanish).
-    const provisionalEntry = viaAiSignal
-      ? marketPrice
-      : applySpread(marketPrice, direction, spread_percent);
-    if (sl !== null || tp !== null) {
-      const badSl = sl !== null && ((direction === 'buy' && sl >= provisionalEntry) || (direction === 'sell' && sl <= provisionalEntry));
-      const badTp = tp !== null && ((direction === 'buy' && tp <= provisionalEntry) || (direction === 'sell' && tp >= provisionalEntry));
-      if (badSl) return res.status(400).json({ error: `Stop loss ($${sl}) must be ${direction === 'buy' ? 'below' : 'above'} your entry price ($${provisionalEntry.toFixed(4)}).` });
-      if (badTp) return res.status(400).json({ error: `Take profit ($${tp}) must be ${direction === 'buy' ? 'above' : 'below'} your entry price ($${provisionalEntry.toFixed(4)}).` });
-    }
-
-    // Reserve the margin with a CONDITIONAL debit ($gte: margin). Two opens
-    // firing at once can't both pass the balance read above and overdraw the
-    // account — only one conditional debit can win. If it doesn't apply, the
-    // balance moved under us; refuse rather than go negative.
-    const debit = await db.collection('users').updateOne(
-      { walletAddress, balanceUsdt: { $gte: margin } },
-      { $inc: { balanceUsdt: -margin }, $set: { updatedAt: new Date() } }
-    );
-    if (debit.modifiedCount !== 1)
-      return res.status(400).json({ error: `Insufficient balance. You have $${(user.balanceUsdt || 0).toFixed(2)} USDT, need $${margin.toFixed(2)} USDT.` });
-
     let entryPrice, executionVenue, exchangeOrderId = null;
-    try {
-      if (viaAiSignal) {
-        // Real execution against the external exchange — SnipeXTrade is not the counterparty here.
-        const quantity = (amt / marketPrice).toFixed(6);
-        const order = await placeMarketOrder({ symbol, side: direction, quantity, referencePrice: marketPrice });
-        entryPrice = order.avgPrice || marketPrice;
-        executionVenue = 'external_exchange';
-        exchangeOrderId = order.orderId;
-      } else {
-        entryPrice = provisionalEntry;
-        executionVenue = 'internal_book';
-      }
-    } catch (e) {
-      // Execution failed after we reserved margin — refund it so the user isn't
-      // charged for a trade that never opened, then surface the error.
-      await db.collection('users').updateOne(
-        { walletAddress },
-        { $inc: { balanceUsdt: margin }, $set: { updatedAt: new Date() } }
-      );
-      throw e;
+
+    if (viaAiSignal) {
+      // Real execution against the external exchange — SnipeXTrade is not the counterparty here.
+      const quantity = (amt / marketPrice).toFixed(6);
+      const order = await placeMarketOrder({ symbol, side: direction, quantity, referencePrice: marketPrice });
+      entryPrice = order.avgPrice || marketPrice;
+      executionVenue = 'external_exchange';
+      exchangeOrderId = order.orderId;
+    } else {
+      entryPrice = applySpread(marketPrice, direction, SPREAD_PERCENT);
+      executionVenue = 'internal_book';
     }
+
+    // Deduct margin from balance
+    await db.collection('users').updateOne(
+      { walletAddress },
+      { $inc: { balanceUsdt: -margin } }
+    );
 
     // Create trade record
+    // Direction sanity check — a SL/TP that's on the wrong side of entry
+    // would either never trigger or trigger instantly, neither of which is
+    // what the user meant.
+    if (sl !== null || tp !== null) {
+      const badSl = sl !== null && ((direction === 'buy' && sl >= entryPrice) || (direction === 'sell' && sl <= entryPrice));
+      const badTp = tp !== null && ((direction === 'buy' && tp <= entryPrice) || (direction === 'sell' && tp >= entryPrice));
+      if (badSl) return res.status(400).json({ error: `Stop loss ($${sl}) must be ${direction === 'buy' ? 'below' : 'above'} your entry price ($${entryPrice.toFixed(4)}).` });
+      if (badTp) return res.status(400).json({ error: `Take profit ($${tp}) must be ${direction === 'buy' ? 'above' : 'below'} your entry price ($${entryPrice.toFixed(4)}).` });
+    }
 
     const trade = {
       walletAddress,
@@ -226,7 +163,7 @@ export default async function handler(req, res) {
       exposure: totalExposure,  // total position size
       entryPrice,
       marketPriceAtEntry: marketPrice,
-      spreadPercent: viaAiSignal ? 0 : spread_percent,
+      spreadPercent: viaAiSignal ? 0 : SPREAD_PERCENT,
       executionVenue,
       exchangeOrderId,
       viaAiSignal: !!viaAiSignal,

@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import Head from 'next/head';
 
 const CATEGORIES = ['All', 'Crypto', 'Metals', 'Stocks'];
-const LEVERAGES = [1, 2, 5, 10];
 const BRANDFETCH_CLIENT_ID = process.env.NEXT_PUBLIC_BRANDFETCH_CLIENT_ID || '';
 const TIMEFRAMES = ['1m', '5m', '15m', '30m', '1h', '4h', '1d']; // real Binance intervals
 
@@ -46,8 +45,8 @@ function PriceChart({ symbol, category, trades = [], onLivePrice }) {
         const chart = createChart(containerRef.current, {
           layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor },
           grid: { vertLines: { color: gridColor }, horzLines: { color: gridColor } },
-          width: containerRef.current.clientWidth,
-          height: 328,
+          autoSize: true, // follows its container (rotation, sidebar, keyboard); height comes from .chart-box
+          handleScroll: { vertTouchDrag: false }, // vertical swipes scroll the page instead of getting trapped by the chart
           timeScale: { borderColor: gridColor },
           rightPriceScale: { borderColor: gridColor },
         });
@@ -83,15 +82,7 @@ function PriceChart({ symbol, category, trades = [], onLivePrice }) {
         };
         wsRef.current = ws;
 
-        const handleResize = () => {
-          if (containerRef.current && chartRef.current) {
-            chartRef.current.applyOptions({ width: containerRef.current.clientWidth });
-          }
-        };
-        window.addEventListener('resize', handleResize);
         setStatus('ok');
-
-        return () => window.removeEventListener('resize', handleResize);
       } catch (e) {
         console.error('[chart]', e);
         if (!cancelled) setStatus('error');
@@ -150,7 +141,7 @@ function PriceChart({ symbol, category, trades = [], onLivePrice }) {
   return (
     <div>
       {category === 'crypto' && (
-        <div style={{ display: 'flex', gap: '.35rem', padding: '.6rem .9rem', borderBottom: '1px solid var(--border)' }}>
+        <div className="tf-row">
           {TIMEFRAMES.map(tf => (
             <button key={tf} onClick={() => setInterval_(tf)}
               style={{ padding: '.3rem .6rem', borderRadius: 6, border: '1px solid', cursor: 'pointer', fontFamily: 'var(--font-mono)', fontSize: '.72rem', fontWeight: 600,
@@ -164,7 +155,7 @@ function PriceChart({ symbol, category, trades = [], onLivePrice }) {
       )}
 
       {status === 'unavailable' || status === 'error' ? (
-        <div style={{ height: 328, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: '.5rem',
+        <div className="chart-box" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: '.5rem',
           background: 'radial-gradient(ellipse 500px 260px at 50% 0%, var(--accent-bg) 0%, transparent 72%), var(--bg)' }}>
           <div style={{ color: 'var(--text3)', fontSize: '.85rem' }}>
             {status === 'error' ? 'Chart temporarily unavailable' : 'Live chart not yet available for this asset'}
@@ -174,7 +165,7 @@ function PriceChart({ symbol, category, trades = [], onLivePrice }) {
           </div>
         </div>
       ) : (
-        <div ref={containerRef} style={{ height: 328, width: '100%' }} />
+        <div ref={containerRef} className="chart-box" />
       )}
     </div>
   );
@@ -225,7 +216,6 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
   const [category, setCategory] = useState('All');
   const [direction, setDirection] = useState('buy');
   const [amount, setAmount] = useState('');
-  const [leverage, setLeverage] = useState(1);
   const [stopLoss, setStopLoss] = useState('');
   const [takeProfit, setTakeProfit] = useState('');
   const [closingId, setClosingId] = useState('');
@@ -316,7 +306,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
   const price = (asset?.category === 'crypto' && livePrice) || asset?.price || 0;
   const spread = price * 0.003;
   const displayPrice = direction === 'buy' ? price + spread : price - spread;
-  const exposure = parseFloat(amount || 0) * leverage;
+  const exposure = parseFloat(amount || 0); // leverage removed — always 1x
   const estimatedPnl1Pct = exposure * 0.01;
 
   const filtered = Object.entries(assets).filter(([, a]) =>
@@ -332,8 +322,8 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
     try {
       const endpoint = demoMode ? '/api/demo-trade' : '/api/open-trade';
       const body = demoMode
-        ? { action: 'open', walletAddress, symbol: selected, direction, amount: parseFloat(amount), leverage, stopLoss: stopLoss || undefined, takeProfit: takeProfit || undefined }
-        : { walletAddress, symbol: selected, direction, amount: parseFloat(amount), leverage, stopLoss: stopLoss || undefined, takeProfit: takeProfit || undefined };
+        ? { action: 'open', walletAddress, symbol: selected, direction, amount: parseFloat(amount), stopLoss: stopLoss || undefined, takeProfit: takeProfit || undefined }
+        : { walletAddress, symbol: selected, direction, amount: parseFloat(amount), stopLoss: stopLoss || undefined, takeProfit: takeProfit || undefined };
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -404,7 +394,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
           <div className="page-title">Trade</div>
           <div style={{ color:'var(--text2)', fontSize:'.82rem', marginTop:'.2rem' }}>Trade crypto, metals & stocks with USDT</div>
         </div>
-        <div style={{ display:'flex', alignItems:'center', gap:'.75rem' }}>
+        <div style={{ display:'flex', alignItems:'center', gap:'.6rem', flexWrap:'wrap' }}>
           <button onClick={() => setDemoMode(m => !m)}
             style={{ display:'flex', alignItems:'center', gap:'.5rem', padding:'.4rem .85rem', borderRadius:8, border:'1px solid', cursor:'pointer', fontFamily:'inherit', fontSize:'.8rem', fontWeight:600,
               background: demoMode ? 'rgba(255,170,0,0.1)' : 'var(--surface)', borderColor: demoMode ? 'rgba(255,170,0,0.4)' : 'var(--border)', color: demoMode ? '#ffaa00' : 'var(--text2)' }}>
@@ -427,7 +417,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
         </div>
       </div>
 
-      <div style={{ display:'grid', gridTemplateColumns:'1fr 360px', gap:'1.5rem', alignItems:'start' }}>
+      <div className="trade-grid">
 
         {/* Chart placeholder + selected-asset panel */}
         <div>
@@ -465,7 +455,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
         </div>
 
         {/* Trade panel */}
-        <div style={{ position:'sticky', top:'80px' }}>
+        <div className="trade-ticket">
           {demoMode && !demoData?.demoModeEnabled ? (
             <div className="card">
               <div style={{ fontWeight:700, marginBottom:'.5rem' }}>Start Demo Trading</div>
@@ -511,30 +501,13 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
                       const availableBalance = demoMode ? (demoData?.demoBalance || 0) : balance;
                       setAmount(((availableBalance * pct) / 100).toFixed(2));
                     }}
-                      className="mono"
+                      className="mono pct-btn"
                       style={{ flex:1, padding:'.2rem', background:'var(--surface)', border:'1px solid var(--border)', borderRadius:6, color:'var(--text2)', fontSize:'.7rem', cursor:'pointer', fontFamily:'inherit' }}>
                       {pct}%
                     </button>
                   ))}
                 </div>
               )}
-            </div>
-
-            {/* Leverage */}
-            <div style={{ marginBottom:'1.25rem' }}>
-              <div className="input-label">Leverage</div>
-              <div style={{ display:'grid', gridTemplateColumns:'repeat(4,1fr)', gap:'.4rem' }}>
-                {LEVERAGES.map(l => (
-                  <button key={l} onClick={() => setLeverage(l)}
-                    className="mono"
-                    style={{ padding:'.4rem', borderRadius:8, border:'1px solid', cursor:'pointer', fontFamily:'inherit', fontWeight:700, fontSize:'.82rem',
-                      background: leverage===l ? 'var(--accent-bg)' : 'var(--surface)',
-                      borderColor: leverage===l ? 'var(--border-strong)' : 'var(--border)',
-                      color: leverage===l ? 'var(--accent)' : 'var(--text2)' }}>
-                    {l}x
-                  </button>
-                ))}
-              </div>
             </div>
 
             {/* Stop Loss / Take Profit — optional, checked every 2 min and auto-closed when hit */}
@@ -609,26 +582,26 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
               <div className="empty-state">No open positions{demoMode ? ' in demo' : ''}.</div>
             ) : (
               <div className="table-wrap">
-                <table>
+                <table className="rt">
                   <thead><tr><th>Asset</th><th>Direction</th><th>Entry</th><th>Size</th><th>SL / TP</th><th>P&L</th><th>Opened</th><th></th></tr></thead>
                   <tbody>
                     {openPositions.map(t => (
                       <tr key={t._id}>
-                        <td style={{ fontWeight:600 }}>{t.symbol}</td>
-                        <td className={t.direction === 'buy' ? 'green' : 'red'} style={{ textTransform:'uppercase', fontSize:'.75rem', fontWeight:700 }}>{t.direction}</td>
-                        <td className="mono">
+                        <td data-label="Asset" style={{ fontWeight:600 }}>{t.symbol}</td>
+                        <td data-label="Direction" className={t.direction === 'buy' ? 'green' : 'red'} style={{ textTransform:'uppercase', fontSize:'.75rem', fontWeight:700 }}>{t.direction}</td>
+                        <td data-label="Entry" className="mono"><div className="rt-cell">
                           ${t.entryPrice?.toFixed(4)}
                           {t.marketPriceAtEntry && (
                             <div style={{ fontSize:'.65rem', color:'var(--text3)' }}>mkt ${t.marketPriceAtEntry.toFixed(2)} + spread</div>
                           )}
                           {t.openedAt && (
-                            <div style={{ fontSize:'.65rem', color:'var(--text3)' }}>{new Date(t.openedAt).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:false })}</div>
+                            <div className="rt-hide-m" style={{ fontSize:'.65rem', color:'var(--text3)' }}>{new Date(t.openedAt).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:false })}</div>
                           )}
-                        </td>
-                        <td className="mono">${t.amount?.toFixed(2)} ({t.leverage}x)</td>
-                        <td className="mono" style={{ fontSize:'.75rem', color:'var(--text3)' }}>
+                        </div></td>
+                        <td data-label="Size" className="mono">${t.amount?.toFixed(2)}</td>
+                        <td data-label="SL / TP" className="mono" style={{ fontSize:'.75rem', color:'var(--text3)' }}>
                           {editingSltpId === t._id ? (
-                            <div style={{ display:'flex', gap:'.3rem', alignItems:'center' }}>
+                            <div className="rt-edit" style={{ display:'flex', gap:'.3rem', alignItems:'center' }}>
                               <input className="input mono" value={editSl} onChange={e => setEditSl(e.target.value)} placeholder="SL" style={{ width:70, padding:'.25rem .4rem', fontSize:'.72rem' }} />
                               <input className="input mono" value={editTp} onChange={e => setEditTp(e.target.value)} placeholder="TP" style={{ width:70, padding:'.25rem .4rem', fontSize:'.72rem' }} />
                               <button className="btn btn-primary" style={{ fontSize:'.68rem', padding:'.25rem .5rem' }} disabled={savingSltp} onClick={() => saveSltp(t._id)}>{savingSltp ? '...' : 'Save'}</button>
@@ -640,11 +613,11 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
                             </span>
                           )}
                         </td>
-                        <td className={`mono ${(t.pnl||0) >= 0 ? 'green' : 'red'}`}>{(t.pnl||0) >= 0 ? '+' : ''}${(t.pnl||0).toFixed(2)}</td>
-                        <td className="mono" style={{ fontSize:'.72rem', color:'var(--text3)' }}>
+                        <td data-label="P&L" className={`mono ${(t.pnl||0) >= 0 ? 'green' : 'red'}`}>{(t.pnl||0) >= 0 ? '+' : ''}${(t.pnl||0).toFixed(2)}</td>
+                        <td data-label="Opened" className="mono" style={{ fontSize:'.72rem', color:'var(--text3)' }}>
                           {t.openedAt ? new Date(t.openedAt).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit', second:'2-digit' }) : '—'}
                         </td>
-                        <td>
+                        <td data-label="" className="rt-action">
                           <button className="btn btn-secondary" style={{ fontSize:'.75rem', padding:'.35rem .75rem' }}
                             onClick={() => closePosition(t._id)} disabled={closingId === t._id}>
                             {closingId === t._id ? '...' : 'Close'}
@@ -684,7 +657,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
               ))}
             </div>
 
-            <div className="modal-body" style={{ paddingTop:'1rem', maxHeight: 400, overflowY:'auto' }}>
+            <div className="modal-body asset-list" style={{ paddingTop:'1rem' }}>
               {filtered.length === 0 ? (
                 <div className="empty-state">Loading prices...</div>
               ) : filtered.map(([symbol, a]) => (
@@ -696,11 +669,11 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
                     <div style={{ fontWeight:600, fontSize:'.85rem' }}>{a.symbol}</div>
                     <div style={{ fontSize:'.72rem', color:'var(--text3)' }}>{a.name}</div>
                   </div>
-                  <div className="mono" style={{ fontSize:'.82rem', fontWeight:600, width:110, textAlign:'right' }}>${fmtPrice(a.price)}</div>
-                  <div className="mono" style={{ fontSize:'.78rem', fontWeight:600, width:80, textAlign:'right', color: (a.change24h||0) >= 0 ? 'var(--accent)' : 'var(--danger)' }}>
+                  <div className="mono asset-price" style={{ fontSize:'.82rem', fontWeight:600 }}>${fmtPrice(a.price)}</div>
+                  <div className="mono asset-change" style={{ fontSize:'.78rem', fontWeight:600, color: (a.change24h||0) >= 0 ? 'var(--accent)' : 'var(--danger)' }}>
                     {(a.change24h||0) >= 0 ? '+' : ''}{(a.change24h||0).toFixed(2)}%
                   </div>
-                  <div className="mono" style={{ fontSize:'.72rem', color:'var(--text3)', width:60, textAlign:'right' }}>0.3%</div>
+                  <div className="mono asset-spread" style={{ fontSize:'.72rem', color:'var(--text3)' }}>0.3%</div>
                 </div>
               ))}
             </div>

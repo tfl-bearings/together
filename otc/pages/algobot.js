@@ -8,10 +8,23 @@ export default function AlgoBotPage({ walletAddress, walletConnected, onConnect 
   const [toggling, setToggling] = useState(false);
   const [msg, setMsg] = useState({ type: '', text: '' });
   const [fundData, setFundData] = useState(null);
+  const [fundQrDataUrl, setFundQrDataUrl] = useState('');
   const [txHash, setTxHash] = useState('');
   const [fundAmount, setFundAmount] = useState('');
   const [funding, setFunding] = useState(false);
   const [showFund, setShowFund] = useState(false);
+
+  useEffect(() => {
+    const addr = fundData?.algoBotDepositAddress;
+    if (!addr) { setFundQrDataUrl(''); return; }
+    let cancelled = false;
+    import('qrcode').then(QRCode => {
+      QRCode.toDataURL(addr, { width: 176, margin: 1, color: { dark: '#000000', light: '#ffffff' } })
+        .then(url => { if (!cancelled) setFundQrDataUrl(url); })
+        .catch(() => {});
+    });
+    return () => { cancelled = true; };
+  }, [fundData?.algoBotDepositAddress]);
 
   const fetchInfo = async () => {
     const url = walletConnected ? `/api/algobot-info?wallet=${walletAddress}` : '/api/algobot-info';
@@ -126,16 +139,27 @@ export default function AlgoBotPage({ walletAddress, walletConnected, onConnect 
           {showFund && (
             <div style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid var(--border)' }}>
               <div className="input-label">Your AlgoBot deposit address (BEP-20)</div>
-              <div style={{ display: 'flex', gap: '.5rem', marginBottom: '.85rem' }}>
-                <div className="mono" style={{ flex: 1, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '.6rem .75rem', fontSize: '.75rem', wordBreak: 'break-all' }}>
-                  {fundData?.algoBotDepositAddress || 'Loading...'}
+              <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-start', flexWrap: 'wrap', marginBottom: '.85rem' }}>
+                {fundQrDataUrl && (
+                  <div style={{ flexShrink: 0, textAlign: 'center' }}>
+                    <img src={fundQrDataUrl} alt="AlgoBot deposit address QR code" width={100} height={100}
+                      style={{ borderRadius: 8, background: '#fff', padding: 6 }} />
+                    <div style={{ fontSize: '.64rem', color: 'var(--text3)', marginTop: '.3rem', maxWidth: 100 }}>
+                      Or scan from Binance or your wallet app
+                    </div>
+                  </div>
+                )}
+                <div style={{ flex: 1, minWidth: 160, display: 'flex', gap: '.5rem' }}>
+                  <div className="mono" style={{ flex: 1, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '.6rem .75rem', fontSize: '.75rem', wordBreak: 'break-all' }}>
+                    {fundData?.algoBotDepositAddress || 'Loading...'}
+                  </div>
+                  <button className="btn btn-secondary" style={{ flexShrink: 0 }} onClick={() => copy(fundData?.algoBotDepositAddress)}>Copy</button>
                 </div>
-                <button className="btn btn-secondary" style={{ flexShrink: 0 }} onClick={() => copy(fundData?.algoBotDepositAddress)}>Copy</button>
               </div>
               <div style={{ fontSize: '.72rem', color: '#ffaa00', marginBottom: '1rem' }}>
                 ⚠ Send USDT (BEP-20 / BNB Smart Chain) only, to this exact address. This is a unique address just for your AlgoBot funding.
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '.6rem', marginBottom: '.85rem' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '.6rem', marginBottom: '.85rem' }}>
                 <div>
                   <div className="input-label">Amount sent (USDT)</div>
                   <input className="input mono" type="number" value={fundAmount} onChange={e => setFundAmount(e.target.value)} placeholder="100" />

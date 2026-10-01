@@ -17,9 +17,21 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
   const [withdrawAmt, setWithdrawAmt] = useState('');
   const [destAddr, setDestAddr] = useState('');
   const [masterWallet, setMasterWallet] = useState('');
+  const [qrDataUrl, setQrDataUrl] = useState('');
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState({ type:'', text:'' });
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!masterWallet) { setQrDataUrl(''); return; }
+    let cancelled = false;
+    import('qrcode').then(QRCode => {
+      QRCode.toDataURL(masterWallet, { width: 176, margin: 1, color: { dark: '#000000', light: '#ffffff' } })
+        .then(url => { if (!cancelled) setQrDataUrl(url); })
+        .catch(() => {});
+    });
+    return () => { cancelled = true; };
+  }, [masterWallet]);
 
   useEffect(() => {
     if (!walletAddress) return;
@@ -140,17 +152,30 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
               <div style={{ fontSize:'.82rem', color:'rgba(255,255,255,0.6)', marginBottom:'.75rem', lineHeight:'1.6' }}>
                 Send <strong style={{ color:'#fff' }}>USDT (BEP-20)</strong> to the address below on the <strong style={{ color:'#fff' }}>BNB Smart Chain</strong> network. After sending, paste your transaction hash below.
               </div>
-              <div style={{ display:'flex', alignItems:'center', gap:'.5rem', marginBottom:'.5rem' }}>
+              <div style={{ display:'flex', alignItems:'center', gap:'.5rem', marginBottom:'.5rem', flexWrap:'wrap' }}>
                 <span style={{ background:'rgba(243,186,47,0.12)', border:'1px solid rgba(243,186,47,0.25)', borderRadius:6, padding:'.15rem .5rem', fontSize:'.72rem', fontWeight:700, color:'#f3ba2f' }}>BNB Smart Chain</span>
                 <span style={{ background:'rgba(0,212,255,0.08)', border:'1px solid rgba(0,212,255,0.2)', borderRadius:6, padding:'.15rem .5rem', fontSize:'.72rem', fontWeight:700, color:'#00d4ff' }}>BEP-20</span>
                 <span style={{ background:'rgba(0,255,170,0.08)', border:'1px solid rgba(0,255,170,0.2)', borderRadius:6, padding:'.15rem .5rem', fontSize:'.72rem', fontWeight:700, color:'#00ffaa' }}>USDT</span>
               </div>
-              <div style={{ fontFamily:'monospace', fontSize:'.78rem', background:'rgba(255,255,255,0.04)', borderRadius:8, padding:'.65rem .85rem', wordBreak:'break-all', color:'rgba(255,255,255,0.8)', marginBottom:'.6rem' }}>
-                {masterWallet || 'Loading deposit address...'}
+              <div style={{ display:'flex', gap:'1rem', alignItems:'flex-start', flexWrap:'wrap', marginBottom:'.6rem' }}>
+                {qrDataUrl && (
+                  <div style={{ flexShrink:0, textAlign:'center' }}>
+                    <img src={qrDataUrl} alt="Deposit address QR code" width={112} height={112}
+                      style={{ borderRadius:8, background:'#fff', padding:6 }} />
+                    <div style={{ fontSize:'.66rem', color:'rgba(255,255,255,0.35)', marginTop:'.35rem', maxWidth:112 }}>
+                      Or scan from Binance or your wallet app
+                    </div>
+                  </div>
+                )}
+                <div style={{ flex:1, minWidth:180 }}>
+                  <div style={{ fontFamily:'monospace', fontSize:'.78rem', background:'rgba(255,255,255,0.04)', borderRadius:8, padding:'.65rem .85rem', wordBreak:'break-all', color:'rgba(255,255,255,0.8)', marginBottom:'.6rem' }}>
+                    {masterWallet || 'Loading deposit address...'}
+                  </div>
+                  <button className="btn btn-secondary" style={{ fontSize:'.78rem', padding:'.3rem .75rem' }} onClick={() => copy(masterWallet)}>
+                    {copied ? '✓ Copied!' : 'Copy Address'}
+                  </button>
+                </div>
               </div>
-              <button className="btn btn-secondary" style={{ fontSize:'.78rem', padding:'.3rem .75rem' }} onClick={() => copy(masterWallet)}>
-                {copied ? '✓ Copied!' : 'Copy Address'}
-              </button>
             </div>
 
             <div style={{ marginBottom:'1rem' }}>
@@ -232,18 +257,18 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
             <div className="empty-state">No deposit history yet</div>
           ) : (
             <div className="table-wrap">
-              <table>
+              <table className="rt">
                 <thead>
                   <tr><th>Date</th><th>Amount</th><th>Network</th><th>TX Hash</th><th>Status</th></tr>
                 </thead>
                 <tbody>
                   {deposits.map(d => (
                     <tr key={d._id}>
-                      <td className="muted" style={{ fontSize:'.78rem' }}>{new Date(d.createdAt).toLocaleString()}</td>
-                      <td style={{ fontWeight:600, color:'#00ffaa' }}>${d.amountUsdt?.toFixed(2)}</td>
-                      <td className="muted">{d.network}</td>
-                      <td className="mono" style={{ fontSize:'.72rem', color:'rgba(255,255,255,0.4)' }}>{d.txHash?.slice(0,16)}...</td>
-                      <td><span className={`badge ${d.status==='approved' ? 'badge-green' : d.status==='rejected' ? 'badge-red' : 'badge-yellow'}`}>{d.status}</span></td>
+                      <td data-label="Date" className="muted" style={{ fontSize:'.78rem' }}>{new Date(d.createdAt).toLocaleString()}</td>
+                      <td data-label="Amount" style={{ fontWeight:600, color:'#00ffaa' }}>${d.amountUsdt?.toFixed(2)}</td>
+                      <td data-label="Network" className="muted">{d.network}</td>
+                      <td data-label="TX Hash" className="mono" style={{ fontSize:'.72rem', color:'rgba(255,255,255,0.4)' }}>{d.txHash?.slice(0,16)}...</td>
+                      <td data-label="Status"><span className={`badge ${d.status==='approved' ? 'badge-green' : d.status==='rejected' ? 'badge-red' : 'badge-yellow'}`}>{d.status}</span></td>
                     </tr>
                   ))}
                 </tbody>

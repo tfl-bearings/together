@@ -140,7 +140,7 @@ export default function ReferralsPage({ walletAddress, walletConnected }) {
         </div>
       </div>
 
-      <div style={{ display:'grid', gridTemplateColumns:'repeat(3,1fr)', gap:'1rem', maxWidth:720, margin:'0 auto 2rem' }}>
+      <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(150px, 1fr))', gap:'1rem', maxWidth:720, margin:'0 auto 2rem' }}>
         <div className="card">
           <div className="stat-label">Total Earned</div>
           <div className="stat-value" style={{ color:'var(--accent)' }}>${(info?.referralEarningsTotal || 0).toFixed(2)}</div>

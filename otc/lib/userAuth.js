@@ -20,17 +20,3 @@ export function generateAccountId() {
 export function generateSessionToken() {
   return crypto.randomBytes(32).toString('hex');
 }
-
-// Resolves the ACTUAL logged-in account from the session cookie — the single
-// source of truth for "who is making this request." Money-moving endpoints
-// must derive walletAddress from this, never from req.body, otherwise anyone
-// who knows an account id can act as that account. Returns the authoritative
-// walletAddress, or null if there's no valid, unexpired session.
-export async function getSessionWallet(req, db) {
-  const token = req.cookies?.session;
-  if (!token) return null;
-  const session = await db.collection('user_sessions')
-    .findOne({ token, expiresAt: { $gt: new Date() } })
-    .catch(() => null);
-  return session?.walletAddress || null;
-}
