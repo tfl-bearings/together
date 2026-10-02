@@ -219,6 +219,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
   const [stopLoss, setStopLoss] = useState('');
   const [takeProfit, setTakeProfit] = useState('');
   const [closingId, setClosingId] = useState('');
+  const [closingAll, setClosingAll] = useState(false);
   const [livePrice, setLivePrice] = useState(null);
   const [editingSltpId, setEditingSltpId] = useState('');
   const [editSl, setEditSl] = useState('');
@@ -358,6 +359,30 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
       }
     } catch (e) { setError('Network error. Please try again.'); }
     setClosingId('');
+  };
+
+  // Closes every open position for the current mode, one at a time (same
+  // endpoint and real settlement logic as a single close — no shortcut, no
+  // batch endpoint, so each one gets its own fresh price and fee treatment
+  // exactly as if the user clicked Close on it individually).
+  const closeAllPositions = async () => {
+    const openPositions = demoMode ? (demoData?.openTrades || []) : userTrades.filter(t => t.status === 'open');
+    if (openPositions.length === 0) return;
+    setClosingAll(true); setError(''); setSuccess('');
+    let closed = 0, failed = 0, netPnl = 0;
+    for (const t of openPositions) {
+      try {
+        const endpoint = demoMode ? '/api/demo-trade' : '/api/close-trade';
+        const body = demoMode ? { action: 'close', walletAddress, tradeId: t._id } : { walletAddress, tradeId: t._id };
+        const res = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const data = await res.json();
+        if (data.success) { closed++; netPnl += data.pnl || 0; } else { failed++; }
+      } catch (e) { failed++; }
+    }
+    demoMode ? fetchDemo() : fetchBalance();
+    setSuccess(`Closed ${closed} position${closed === 1 ? '' : 's'}${failed ? `, ${failed} failed` : ''} — net ${netPnl >= 0 ? '+' : ''}$${netPnl.toFixed(2)}`);
+    setTimeout(() => setSuccess(''), 6000);
+    setClosingAll(false);
   };
 
   const startEditSltp = (t) => {
@@ -575,8 +600,14 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
         const openPositions = demoMode ? (demoData?.openTrades || []) : (userTrades.filter(t => t.status === 'open'));
         return (
           <div className="card" style={{ padding:0, marginTop:'1.5rem', overflow:'hidden' }}>
-            <div style={{ padding:'1rem 1.25rem', fontWeight:700, fontSize:'.9rem', borderBottom:'1px solid var(--border)' }}>
-              Open Positions {demoMode && <span style={{ color:'#ffaa00', fontWeight:600, fontSize:'.75rem' }}>(Demo)</span>}
+            <div style={{ padding:'1rem 1.25rem', fontWeight:700, fontSize:'.9rem', borderBottom:'1px solid var(--border)', display:'flex', alignItems:'center', justifyContent:'space-between', flexWrap:'wrap', gap:'.6rem' }}>
+              <span>Open Positions {demoMode && <span style={{ color:'#ffaa00', fontWeight:600, fontSize:'.75rem' }}>(Demo)</span>}</span>
+              {openPositions.length > 0 && (
+                <button className="btn btn-danger" style={{ fontSize:'.78rem', padding:'.4rem .9rem' }}
+                  disabled={closingAll} onClick={closeAllPositions}>
+                  {closingAll ? 'Closing all...' : `Close All (${openPositions.length})`}
+                </button>
+              )}
             </div>
             {openPositions.length === 0 ? (
               <div className="empty-state">No open positions{demoMode ? ' in demo' : ''}.</div>
