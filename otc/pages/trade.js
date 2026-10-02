@@ -226,6 +226,8 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
   const [editTp, setEditTp] = useState('');
   const [savingSltp, setSavingSltp] = useState(false);
   const [balance, setBalance] = useState(0);
+  const [tradesToday, setTradesToday] = useState(0);
+  const [maxTradesPerDay, setMaxTradesPerDay] = useState(10);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -285,6 +287,8 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
       const res = await fetch(`/api/dashboard?wallet=${walletAddress}`);
       const data = await res.json();
       if (data.balance !== undefined) setBalance(data.balance);
+      if (data.tradesToday !== undefined) setTradesToday(data.tradesToday);
+      if (data.maxTradesPerDay !== undefined) setMaxTradesPerDay(data.maxTradesPerDay);
       const open = data.openTrades || [];
       const closed = (data.closedTrades || []).slice(0, 20); // recent history only, keeps the chart readable
       setUserTrades([...open, ...closed]);
@@ -546,6 +550,14 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
                 <input className="input mono" type="number" placeholder="Price" value={takeProfit} onChange={e => setTakeProfit(e.target.value)} />
               </div>
             </div>
+
+            {/* Daily trade limit (real trades only) */}
+            {walletConnected && !demoMode && maxTradesPerDay > 0 && (
+              <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'1rem', fontSize:'.78rem', color: tradesToday >= maxTradesPerDay ? 'var(--danger)' : 'var(--text3)' }}>
+                <span className="muted">Trades today</span>
+                <span className="mono">{tradesToday} / {maxTradesPerDay}{tradesToday >= maxTradesPerDay ? ' — limit reached' : ''}</span>
+              </div>
+            )}
 
             {/* Trade summary */}
             {amount && parseFloat(amount) > 0 && (
