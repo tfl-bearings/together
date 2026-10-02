@@ -7,9 +7,15 @@ import { connectToDatabase } from './mongodb';
 // each file, so changing them in the panel did nothing.
 export const CONFIG_DEFAULTS = {
   spread_percent: 0.3,
-  max_leverage: 10,
+  // Leverage is DISABLED platform-wide: the cap is 1 (spot only). open-trade and
+  // demo-trade clamp any requested leverage to this, so even a direct API call
+  // can't open a leveraged position. Raising this is the only way to re-enable
+  // leverage, and the trade UI no longer exposes a selector.
+  max_leverage: 1,
   min_trade_usdt: 10,
   max_trade_usdt: 50000,
+  // Max trades a user may OPEN per UTC day (manual trades; bot trades excluded).
+  max_trades_per_day: 10,
   overnight_fee_percent: 0.05,
   withdrawal_fee_usdt: 1,
   ai_subscription_price_usdt: 100,

@@ -1,5 +1,6 @@
 import { connectToDatabase } from '../../lib/mongodb';
 import { isRateLimited } from '../../lib/security';
+import { getSessionWallet } from '../../lib/userAuth';
 
 const DEFAULT_PRICE_USDT = 100; // used only if the admin hasn't set one yet
 const SUBSCRIPTION_DAYS = 30;
@@ -8,11 +9,12 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   if (isRateLimited(req, res, 'subscribe', 10)) return;
 
-  const { walletAddress } = req.body;
-  if (!walletAddress) return res.status(400).json({ error: 'walletAddress required' });
-
   try {
     const { db } = await connectToDatabase();
+
+    // Whose AlgoBot balance pays for this — from the session cookie, not the body.
+    const walletAddress = await getSessionWallet(req, db);
+    if (!walletAddress) return res.status(401).json({ error: 'Please log in first.' });
 
     const priceDoc = await db.collection('platform_config').findOne({ key: 'ai_subscription_price_usdt' });
     const price = typeof priceDoc?.value === 'number' ? priceDoc.value : DEFAULT_PRICE_USDT;

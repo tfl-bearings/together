@@ -3,7 +3,7 @@ import Head from 'next/head';
 
 const SETTINGS = [
   { key:'spread_percent', label:'Spread %', desc:'Buy/sell price difference. Default: 0.3', type:'number', default:0.3 },
-  { key:'max_leverage', label:'Max Leverage', desc:'Maximum leverage allowed. Default: 10', type:'number', default:10 },
+  { key:'max_leverage', label:'Max Leverage', desc:'Leverage cap. 1 = DISABLED (spot only) — the launch default. Raising it re-enables leverage platform-wide; the trade UI has no leverage selector.', type:'number', default:1 },
   { key:'bot_position_size_percent', label:'Bot Position Size %', desc:'% of a subscriber\'s balance the auto-trading bot risks per trade. Default: 10', type:'number', default:10 },
   { key:'bot_confidence_threshold', label:'Bot Confidence Threshold', desc:'Minimum signal confidence (0-1) required before the bot acts. Default: 0.6', type:'number', default:0.6 },
   { key:'ai_subscription_price_usdt', label:'AlgoBot Subscription Price (USDT/month)', desc:'What subscribers pay for AlgoBot signal access + auto-trading. Default: 100', type:'number', default:100 },
@@ -12,6 +12,7 @@ const SETTINGS = [
   { key:'withdrawal_fee_usdt', label:'Withdrawal Fee (USDT)', desc:'Flat fee per withdrawal. Default: 1', type:'number', default:1 },
   { key:'min_trade_usdt', label:'Min Trade (USDT)', desc:'Minimum trade size. Default: 10', type:'number', default:10 },
   { key:'max_trade_usdt', label:'Max Trade (USDT)', desc:'Maximum trade size per order. Default: 50000', type:'number', default:50000 },
+  { key:'max_trades_per_day', label:'Max Trades / Day', desc:'How many trades a user can open per UTC day. 0 = unlimited. Default: 10', type:'number', default:10 },
   { key:'maintenance_mode', label:'Maintenance Mode', desc:'Shuts down platform for all users', type:'bool', default:false },
 ];
 

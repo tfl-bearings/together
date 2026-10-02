@@ -22,6 +22,7 @@ const NUMERIC_SETTINGS = {
   liquidation_threshold_percent: { min: 1, max: 100 },
   max_symbol_exposure_usdt:   { min: 0, max: 1e12 },
   max_user_exposure_usdt:     { min: 0, max: 1e12 },
+  max_trades_per_day:         { min: 0, max: 1000 }, // 0 = unlimited
 };
 const BOOL_SETTINGS = ['maintenance_mode', 'trading_halted'];
 
