@@ -18,7 +18,7 @@ export default async function handler(req, res) {
         subscription = {
           active: !!(user.aiSubscriptionActive && user.aiSubscriptionExpiresAt && new Date(user.aiSubscriptionExpiresAt) > new Date()),
           expiresAt: user.aiSubscriptionExpiresAt || null,
-          balance: user.algoBotBalance || 0,
+          balance: user.balanceUsdt || 0,
           botRunning: !!user.botRunning,
         };
       }

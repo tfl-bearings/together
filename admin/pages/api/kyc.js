@@ -51,7 +51,17 @@ export default async function handler(req, res) {
 
     if (action === 'view') {
       // Decrypt only on explicit, logged, admin-initiated view — not on list.
-      const image = decrypt(submission.docImageEncrypted);
+      let image;
+      try {
+        image = decrypt(submission.docImageEncrypted);
+      } catch (e) {
+        console.error('[kyc view] decrypt failed for', submissionId, ':', e.message);
+        // Most likely cause: this document was encrypted before ENCRYPTION_KEY
+        // was set to its current value — the old ciphertext can't be read with
+        // a different key, and there's no way to recover it. A re-submission
+        // is the only fix for THAT specific document going forward.
+        return res.status(500).json({ error: 'Could not decrypt this document. If it was submitted before ENCRYPTION_KEY was configured, it may need to be re-submitted — the old data cannot be recovered with a different key.' });
+      }
       await db.collection('admin_logs').insertOne({
         adminEmail: session.email, action: 'kyc_view_document', walletAddress: submission.walletAddress, timestamp: new Date(),
       }).catch(() => {});

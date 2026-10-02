@@ -17,10 +17,15 @@ export default function KycReview() {
   useEffect(() => { fetchList(); }, []);
 
   const view = async (submissionId) => {
-    setBusy(submissionId);
-    const res = await fetch('/api/kyc', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ action: 'view', submissionId }) });
-    const d = await res.json();
-    if (res.ok) setViewing({ ...d, submissionId });
+    setBusy(submissionId); setMsg('');
+    try {
+      const res = await fetch('/api/kyc', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ action: 'view', submissionId }) });
+      const d = await res.json().catch(() => ({}));
+      if (res.ok) setViewing({ ...d, submissionId });
+      else setMsg(`Error: ${d.error || 'Could not open this document.'}`);
+    } catch (e) {
+      setMsg('Error: Network error while opening the document.');
+    }
     setBusy('');
   };
 

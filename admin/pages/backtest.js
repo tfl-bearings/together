@@ -35,7 +35,7 @@ export default function Backtest() {
       </p>
 
       <div className="card" style={{ maxWidth:560, marginBottom:'1.5rem' }}>
-        <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:'1rem', marginBottom:'1rem' }}>
+        <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(150px, 1fr))', gap:'1rem', marginBottom:'1rem' }}>
           <div>
             <div style={{ fontSize:'.72rem', color:'rgba(255,255,255,0.4)', marginBottom:'.3rem' }}>Symbol</div>
             <select className="input" value={symbol} onChange={e => setSymbol(e.target.value)}>

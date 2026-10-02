@@ -48,7 +48,7 @@ export default function Support() {
 
       {msg && <div style={{ background:'rgba(0,255,170,0.06)', border:'1px solid rgba(0,255,170,0.2)', borderRadius:8, padding:'.65rem 1rem', marginBottom:'1rem', fontSize:'.82rem', color:'#00ffaa' }}>{msg}</div>}
 
-      <div style={{ display: selected ? 'grid' : 'block', gridTemplateColumns:'1fr 380px', gap:'1.5rem', alignItems:'start' }}>
+      <div className={selected ? 'md-split md-split-lg' : ''}>
         <div className="card" style={{ padding:0 }}>
           {loading ? <div className="empty-state"><div className="spinner" style={{ margin:'0 auto .75rem' }} />Loading...</div> :
           tickets.length === 0 ? <div className="empty-state">No {status.replace('_',' ')} tickets</div> : (

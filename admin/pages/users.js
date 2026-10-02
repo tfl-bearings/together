@@ -88,7 +88,7 @@ export default function Users() {
         </div>
       )}
 
-      <div style={{ display: selected ? 'grid' : 'block', gridTemplateColumns:'1fr 340px', gap:'1.5rem', alignItems:'start' }}>
+      <div className={selected ? 'md-split' : ''}>
 
         {/* Users table */}
         <div className="card" style={{ padding:0 }}>
@@ -130,7 +130,7 @@ export default function Users() {
                 {selected.walletAddress}
               </div>
 
-              <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:'.75rem', marginBottom:'1rem' }}>
+              <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(150px, 1fr))', gap:'.75rem', marginBottom:'1rem' }}>
                 <div><div className="stat-label">Balance</div><div style={{ fontWeight:700, color:'#00ffaa' }}>${(selected.balanceUsdt||0).toFixed(2)}</div></div>
                 <div><div className="stat-label">KYC</div><span className={`badge ${selected.kycStatus==='approved'?'badge-green':selected.kycStatus==='rejected'?'badge-red':'badge-yellow'}`}>{selected.kycStatus||'none'}</span></div>
                 <div><div className="stat-label">Trading</div><span className={`badge ${selected.tradingFrozen?'badge-red':'badge-green'}`}>{selected.tradingFrozen?'Frozen':'Active'}</span></div>
@@ -161,6 +161,13 @@ export default function Users() {
                 <button className="btn btn-danger" style={{ justifyContent:'center' }} onClick={() => { if(confirm('Force close ALL open trades for this user at entry price?')) doAction('force_close_all_trades', selected.walletAddress); }}>
                   ✕ Force Close All Trades
                 </button>
+                {selected.aiSubscriptionActive && (
+                  <button className="btn btn-danger" style={{ justifyContent:'center' }}
+                    onClick={() => { if (confirm('Revoke AlgoBot access for this user immediately? This stops the bot and ends their subscription now, regardless of time remaining.')) doAction('revoke_algobot', selected.walletAddress); }}
+                    disabled={actionLoading === 'revoke_algobot'}>
+                    🛑 Revoke AlgoBot Access
+                  </button>
+                )}
               </div>
 
               {/* KYC controls */}

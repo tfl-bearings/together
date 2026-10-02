@@ -24,6 +24,16 @@ export default function Deposits() {
     setTimeout(() => setMsg(''), 4000);
   };
 
+  const reject = async (depositId, walletAddress, amount) => {
+    const reason = prompt(`Decline this $${amount} USDT deposit. Reason (shown in admin logs, optional):`);
+    if (reason === null) return; // cancelled
+    const res = await fetch('/api/users', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'reject_deposit', walletAddress, depositId, reason }) });
+    const d = await res.json();
+    setMsg(d.success ? `Deposit declined — no funds credited` : `Error: ${d.error}`);
+    fetchData();
+    setTimeout(() => setMsg(''), 4000);
+  };
+
   const deposits = data?.pendingDeposits || [];
 
   return (
@@ -66,9 +76,14 @@ export default function Deposits() {
                       </a>
                     </td>
                     <td>
-                      <button className="btn btn-success btn-sm" onClick={() => approve(d._id, d.walletAddress, d.amountUsdt)}>
-                        ✓ Approve & Credit
-                      </button>
+                      <div style={{ display:'flex', gap:'.4rem' }}>
+                        <button className="btn btn-success btn-sm" onClick={() => approve(d._id, d.walletAddress, d.amountUsdt)}>
+                          ✓ Approve & Credit
+                        </button>
+                        <button className="btn btn-danger btn-sm" onClick={() => reject(d._id, d.walletAddress, d.amountUsdt)}>
+                          ✕ Decline
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}

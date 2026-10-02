@@ -26,6 +26,14 @@ export default function App({ Component, pageProps }) {
   const router = useRouter();
   const [admin, setAdmin] = useState(null);
   const [checking, setChecking] = useState(true);
+  const [navOpen, setNavOpen] = useState(false); // phone drawer
+
+  // Close the drawer on navigation, and stop the page scrolling behind it.
+  useEffect(() => { setNavOpen(false); }, [router.asPath]);
+  useEffect(() => {
+    document.body.style.overflow = navOpen ? 'hidden' : '';
+    return () => { document.body.style.overflow = ''; };
+  }, [navOpen]);
 
   const isLoginPage = router.pathname === '/login';
 
@@ -62,12 +70,28 @@ export default function App({ Component, pageProps }) {
 
   return (
     <>
-      <Head><title>SnipeXTrade Admin</title></Head>
+      <Head>
+        <title>SnipeXTrade Admin</title>
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+      </Head>
       <GlobalStyles />
 
       <div style={{ display:'flex', minHeight:'100vh', background:'#060810' }}>
+        {/* Phone top bar (hidden on desktop) */}
+        <div className="adm-topbar">
+          <button onClick={() => setNavOpen(true)} aria-label="Open menu" aria-expanded={navOpen}
+            style={{ width:40, height:40, display:'flex', alignItems:'center', justifyContent:'center', background:'rgba(255,255,255,0.06)', border:'1px solid rgba(255,255,255,0.1)', borderRadius:9, color:'#fff', cursor:'pointer' }}>
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M2.5 5H15.5M2.5 9H15.5M2.5 13H15.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/></svg>
+          </button>
+          <div style={{ fontWeight:800, fontSize:'.95rem', letterSpacing:'-0.5px' }}>
+            SNIPE<span style={{ color:'#00d4ff' }}>X</span><span style={{ color:'#00ffaa' }}>TRADE</span>
+            <span style={{ marginLeft:'.5rem', fontSize:'.62rem', color:'rgba(255,255,255,0.35)', fontWeight:600, letterSpacing:'1px' }}>ADMIN</span>
+          </div>
+        </div>
+        {navOpen && <div className="adm-overlay" onClick={() => setNavOpen(false)} />}
+
         {/* Sidebar */}
-        <aside style={{ width:220, position:'fixed', top:0, left:0, bottom:0, background:'rgba(255,255,255,0.02)', borderRight:'1px solid rgba(255,255,255,0.06)', display:'flex', flexDirection:'column', zIndex:50 }}>
+        <aside className={`adm-aside ${navOpen ? 'open' : ''}`}>
           {/* Logo */}
           <div style={{ padding:'1.25rem 1rem', borderBottom:'1px solid rgba(255,255,255,0.06)' }}>
             <div style={{ fontWeight:800, fontSize:'.95rem', letterSpacing:'-0.5px' }}>
@@ -103,7 +127,7 @@ export default function App({ Component, pageProps }) {
         </aside>
 
         {/* Main content */}
-        <main style={{ marginLeft:220, flex:1, padding:'2rem', minWidth:0 }}>
+        <main className="adm-main">
           <Component {...pageProps} />
         </main>
       </div>
@@ -154,7 +178,7 @@ function GlobalStyles() {
       .input:focus { border-color:rgba(0,255,170,0.4); }
       .input-label { font-size:.72rem; color:rgba(255,255,255,0.4); margin-bottom:.3rem; font-weight:600; }
 
-      .modal-overlay { position:fixed; inset:0; background:rgba(0,0,0,0.85); backdrop-filter:blur(6px); z-index:1000; display:flex; align-items:center; justifyContent:center; padding:1rem; }
+      .modal-overlay { position:fixed; inset:0; background:rgba(0,0,0,0.85); backdrop-filter:blur(6px); z-index:1000; display:flex; align-items:center; justify-content:center; padding:1rem; }
       .modal { background:#0d0f1a; border:1px solid rgba(255,255,255,0.12); border-radius:14px; width:100%; max-width:500px; }
       .modal-hd { padding:1.2rem 1.4rem; border-bottom:1px solid rgba(255,255,255,0.07); font-weight:700; }
       .modal-body { padding:1.2rem 1.4rem; }
@@ -169,9 +193,43 @@ function GlobalStyles() {
       @keyframes spin { to { transform:rotate(360deg); } }
       .spinner { width:20px; height:20px; border:2px solid rgba(255,255,255,0.1); border-top-color:#00ffaa; border-radius:50%; animation:spin .7s linear infinite; display:inline-block; }
 
+      /* App shell */
+      .adm-aside { width:220px; position:fixed; top:0; left:0; bottom:0; background:rgba(255,255,255,0.02); border-right:1px solid rgba(255,255,255,0.06); display:flex; flex-direction:column; z-index:50; }
+      .adm-main { margin-left:220px; flex:1; padding:2rem; min-width:0; }
+      .adm-topbar, .adm-overlay { display:none; }
+
+      /* List + detail split (Users, Support) */
+      .md-split { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:1.5rem; align-items:start; }
+      .md-split-lg { grid-template-columns:minmax(0,1fr) 380px; }
+
+      /* Overview grids (classes, so phones can restack them) */
+      .ov-stats { display:grid; grid-template-columns:repeat(5,1fr); gap:.75rem; margin-bottom:1rem; }
+      .ov-split { display:grid; grid-template-columns:1.4fr 1fr; gap:.75rem; margin-bottom:1.2rem; }
+
       @media (max-width:900px) {
         .grid-4 { grid-template-columns:repeat(2,1fr); }
         .grid-3 { grid-template-columns:repeat(2,1fr); }
+        .grid-2 { grid-template-columns:1fr; }
+        .ov-stats { grid-template-columns:repeat(2,1fr); }
+        .ov-stats > :last-child:nth-child(odd) { grid-column:1 / -1; }
+        .ov-split { grid-template-columns:1fr; }
+        .md-split, .md-split-lg { grid-template-columns:minmax(0,1fr); gap:1rem; }
+
+        /* Sidebar becomes a slide-in drawer under a slim top bar */
+        .adm-topbar { display:flex; position:fixed; top:0; left:0; right:0; height:calc(56px + env(safe-area-inset-top)); padding:env(safe-area-inset-top) .9rem 0; align-items:center; gap:.75rem; background:#0B0E17; border-bottom:1px solid rgba(255,255,255,0.06); z-index:60; }
+        .adm-aside { transform:translateX(-100%); transition:transform .2s ease; background:#0B0E17; width:270px; max-width:85vw; z-index:80; padding-top:env(safe-area-inset-top); }
+        .adm-aside.open { transform:none; }
+        .adm-overlay { display:block; position:fixed; inset:0; background:rgba(0,0,0,0.6); z-index:70; }
+        .adm-main { margin-left:0; padding:1rem; padding-top:calc(72px + env(safe-area-inset-top)); padding-bottom:calc(1.5rem + env(safe-area-inset-bottom)); }
+
+        .page-title { font-size:1.15rem; margin-bottom:1rem; }
+        .stat-value { font-size:1.3rem; }
+        .btn { min-height:40px; }
+        .btn-sm { min-height:36px; }
+        input, select, textarea { font-size:16px !important; }
+        .table-wrap { -webkit-overflow-scrolling:touch; }
+        .modal-overlay { align-items:flex-end; padding:0; }
+        .modal { max-width:100%; border-radius:16px 16px 0 0; max-height:92vh; max-height:92dvh; overflow-y:auto; }
       }
     `}</style>
   );

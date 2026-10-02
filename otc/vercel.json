@@ -21,10 +21,6 @@
       "schedule": "*/2 * * * *"
     },
     {
-      "path": "/api/cron/sweep-deposits",
-      "schedule": "*/15 * * * *"
-    },
-    {
       "path": "/api/cron/referral-commissions",
       "schedule": "0 3 * * *"
     }

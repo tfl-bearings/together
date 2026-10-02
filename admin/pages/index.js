@@ -66,6 +66,16 @@ export default function Overview() {
     setTimeout(() => setActionMsg(''), 4000);
   };
 
+  const rejectDeposit = async (depositId, walletAddress, amount) => {
+    const reason = prompt(`Decline this $${amount} USDT deposit. Reason (shown in admin logs, optional):`);
+    if (reason === null) return;
+    const res = await fetch('/api/users', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'reject_deposit', walletAddress, depositId, reason }) });
+    const d = await res.json();
+    setActionMsg(d.success ? `Deposit declined — no funds credited` : `Error: ${d.error}`);
+    fetchData();
+    setTimeout(() => setActionMsg(''), 4000);
+  };
+
   const approveDeposit = async (depositId, walletAddress) => {
     const res = await fetch('/api/users', { method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({ action:'approve_deposit', walletAddress, depositId }) });
@@ -190,7 +200,7 @@ export default function Overview() {
       </div>
 
       {/* Freeze/ban quick action row — kept from before, restyled */}
-      <div className="card" style={{ marginBottom:'1.2rem', display:'flex', gap:'.5rem', alignItems:'center' }}>
+      <div className="card" style={{ marginBottom:'1.2rem', display:'flex', gap:'.5rem', alignItems:'center', flexWrap:'wrap' }}>
         <input className="input" placeholder="Wallet address" value={freezeInput} onChange={e => setFreezeInput(e.target.value)} style={{ flex:1, minWidth:200 }} />
         <button className="btn btn-danger btn-sm" disabled={busy==='freeze' || !freezeInput.trim()} onClick={() => quickFreeze(true)}>Freeze</button>
         <button className="btn btn-success btn-sm" disabled={busy==='freeze' || !freezeInput.trim()} onClick={() => quickFreeze(false)}>Unfreeze</button>
@@ -199,7 +209,7 @@ export default function Overview() {
       </div>
 
       {/* Stat cards — icon badge + big number + trend, matches the approved preview */}
-      <div style={{ display:'grid', gridTemplateColumns:'repeat(5,1fr)', gap:'.75rem', marginBottom:'1rem' }}>
+      <div className="ov-stats">
         {[
           { label:'POOL BALANCE', value:`$${(data?.totalUserBalances||0).toFixed(2)}`, trend:'Total user balances', badge:'#00E0A8', badgeBg:'rgba(0,224,168,0.12)' },
           { label:'OPEN EXPOSURE', value:`$${(data?.totalExposure||0).toFixed(2)}`, trend:`${data?.openTradesCount||0} open trades`, badge:'#FFB454', badgeBg:'rgba(255,180,84,0.12)' },
@@ -219,7 +229,7 @@ export default function Overview() {
       </div>
 
       {/* Revenue trend + top traders */}
-      <div style={{ display:'grid', gridTemplateColumns:'1.4fr 1fr', gap:'.75rem', marginBottom:'1.2rem' }}>
+      <div className="ov-split">
         <div style={{ background:'#151B26', border:'1px solid #242C3B', borderRadius:12, padding:'1.2rem' }}>
           <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'.9rem' }}>
             <div>
@@ -325,6 +335,7 @@ export default function Overview() {
                         </td>
                         <td>
                           <button className="btn btn-success btn-sm" onClick={() => approveDeposit(d._id, d.walletAddress)}>✓ Approve</button>
+                          <button className="btn btn-danger btn-sm" onClick={() => rejectDeposit(d._id, d.walletAddress, d.amountUsdt)}>✕ Decline</button>
                         </td>
                       </tr>
                     ))}

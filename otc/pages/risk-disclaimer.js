@@ -37,8 +37,8 @@ export default function RiskDisclaimer() {
         <h2>3. Withdrawals are not instant</h2>
         <p>Withdrawal requests are queued and reviewed by SnipeXTrade before funds are released, typically within 24 hours. This manual step exists to detect fraud and account compromise. It also means SnipeXTrade has discretion over the timing of withdrawal releases, and in cases of suspected fraud, violation of our Terms of Service, or unresolved KYC requirements, a withdrawal may be delayed or declined pending review.</p>
 
-        <h2>4. Trading risk</h2>
-        <p>Trading is spot only — positions are not leveraged, so a trade cannot lose more than the amount you put into it. Trading still carries a real risk of loss up to the full amount of each position. Only trade with funds you can afford to lose.</p>
+        <h2>4. Leverage risk</h2>
+        <p>This platform offers leverage of up to 10x. Leveraged trading amplifies both gains and losses and can result in losses exceeding your initial margin. Only trade with funds you can afford to lose.</p>
 
         <h2>5. No guarantee of fund availability</h2>
         <p>SnipeXTrade maintains a buffer between total user balances and total open exposure, but this buffer is not a guarantee. In extreme market conditions or in the event of platform insolvency, SnipeXTrade may be unable to honor withdrawal requests in full or in a timely manner. This platform is not insured by any government deposit insurance scheme.</p>
