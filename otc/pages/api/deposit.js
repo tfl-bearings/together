@@ -1,5 +1,6 @@
 import { connectToDatabase } from '../../lib/mongodb';
 import { isRateLimited } from '../../lib/security';
+import { getSessionWallet } from '../../lib/userAuth';
 
 const BSCSCAN_API_KEY = process.env.BSCSCAN_API_KEY || '';
 
@@ -65,6 +66,12 @@ async function verifyBscTransaction(txHash, expectedAmountUsdt, masterWallet) {
       return result;
     }
 
+    // Record who actually sent the funds on-chain. This is the only signal
+    // that ties a shared-address deposit to a real person, and the handler
+    // uses it to decide whether the deposit can be auto-credited or must go to
+    // manual review (see the sender check below).
+    result.fromAddress = (relevantTransfer.from || '').toLowerCase();
+
     // Step 4 — Check amount (USDT has 18 decimals on BSC)
     const actualAmount = parseFloat(relevantTransfer.value) / 1e18;
     result.actualAmount = actualAmount;
@@ -119,9 +126,9 @@ export default async function handler(req, res) {
   if (req.method === 'POST') {
     if (isRateLimited(req, res, 'deposit', 5)) return;
 
-    const { walletAddress, txHash, amountUsdt, network = 'BNB Smart Chain (BEP-20)' } = req.body;
-    if (!walletAddress || !txHash || !amountUsdt)
-      return res.status(400).json({ error: 'walletAddress, txHash, amountUsdt required' });
+    const { txHash, amountUsdt, network = 'BNB Smart Chain (BEP-20)' } = req.body;
+    if (!txHash || !amountUsdt)
+      return res.status(400).json({ error: 'txHash and amountUsdt required' });
 
     if (!txHash.startsWith('0x') || txHash.length < 60)
       return res.status(400).json({ error: 'Invalid transaction hash format. BSC tx hashes start with 0x.' });
@@ -132,6 +139,10 @@ export default async function handler(req, res) {
 
     try {
       const { db } = await connectToDatabase();
+
+      // Which account gets credited — from the session cookie, not the body.
+      const walletAddress = await getSessionWallet(req, db);
+      if (!walletAddress) return res.status(401).json({ error: 'Please log in first.' });
 
       const addrDoc = await db.collection('platform_config').findOne({ key: 'deposit_addresses' });
       const masterWallet = (addrDoc?.value?.BSC || '').toLowerCase();
@@ -148,24 +159,49 @@ export default async function handler(req, res) {
       // Verify on BSC
       const verification = await verifyBscTransaction(txHash.toLowerCase(), amount, masterWallet);
 
+      // A deposit is auto-credited ONLY when the on-chain sender provably
+      // belongs to this account — the tx's `from` must equal the wallet the
+      // user authenticated with. Without this check, anyone could paste another
+      // person's BscScan tx hash and have those funds credited to their own
+      // balance. Accounts with no on-chain identity (email sign-ups), and
+      // deposits sent from a different wallet, can't be auto-attributed, so they
+      // go to manual review where an admin checks the recorded sender address.
+      const senderMatches = Boolean(
+        verification.fromAddress &&
+        user.evmAddress &&
+        verification.fromAddress === user.evmAddress.toLowerCase()
+      );
+      const autoCredit = verification.verified && senderMatches;
+
+      let reason = verification.reason;
+      let needsManualReview = verification.needsManualReview || false;
+      if (verification.verified && !senderMatches) {
+        needsManualReview = true;
+        reason = user.evmAddress
+          ? 'Funds were sent from an address that is not your account wallet — held for manual review.'
+          : 'Automatic sender verification is not available for this account type — held for manual review.';
+      }
+
       const depositDoc = {
         walletAddress,
         txHash: txHash.toLowerCase(),
         amountUsdt: verification.actualAmount || amount,
         claimedAmount: amount,
         network,
+        fromAddress: verification.fromAddress || null,
+        senderMatches,
         bscVerified: verification.verified,
-        verificationReason: verification.reason,
-        status: verification.verified ? 'approved' : 'pending',
-        needsManualReview: verification.needsManualReview || false,
+        verificationReason: reason,
+        status: autoCredit ? 'approved' : 'pending',
+        needsManualReview,
         createdAt: new Date(),
         updatedAt: new Date(),
       };
 
       await db.collection('deposits').insertOne(depositDoc);
 
-      // Auto-credit if verified
-      if (verification.verified) {
+      // Auto-credit only when verified AND the sender matches this account.
+      if (autoCredit) {
         const creditAmount = verification.actualAmount || amount;
         await db.collection('users').updateOne(
           { walletAddress },
@@ -180,13 +216,13 @@ export default async function handler(req, res) {
         });
       }
 
-      // Not auto-verified — pending manual review
+      // Not auto-credited — pending manual review
       return res.status(200).json({
         success: true,
         autoVerified: false,
-        message: verification.needsManualReview
-          ? `Deposit submitted for manual review. Reason: ${verification.reason}. Usually credited within 30 minutes.`
-          : `Deposit could not be verified: ${verification.reason}`,
+        message: needsManualReview
+          ? `Deposit submitted for manual review. Reason: ${reason}. Usually credited within 30 minutes.`
+          : `Deposit could not be verified: ${reason}`,
       });
 
     } catch (e) {

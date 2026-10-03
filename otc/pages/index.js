@@ -58,7 +58,7 @@ export default function Landing() {
             <span style={{ background:'linear-gradient(135deg,#00d4ff,#00ffaa)', WebkitBackgroundClip:'text', WebkitTextFillColor:'transparent' }}>USDT</span>
           </h1>
           <p style={{ fontSize:'1.1rem', color:'rgba(255,255,255,0.55)', lineHeight:1.7, maxWidth:550, margin:'0 auto 2.5rem' }}>
-            Live prices, up to 10x leverage, and instant execution. No volatility surprises — trade in stable USDT.
+            Live prices and instant execution. No volatility surprises — trade in stable USDT.
           </p>
           <div style={{ display:'flex', gap:'1rem', justifyContent:'center', flexWrap:'wrap' }}>
             <Link href="/trade" className="btn btn-primary" style={{ fontSize:'1rem', padding:'.8rem 2rem' }}>Start Trading →</Link>
@@ -110,7 +110,7 @@ export default function Landing() {
           <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill, minmax(240px, 1fr))', gap:'1.25rem' }}>
             {[
               { icon:'🔒', title:'Secure & Stable', desc:'All balances in USDT. No exposure to SOL price volatility.' },
-              { icon:'⚡', title:'Up to 10x Leverage', desc:'Amplify your positions with up to 10x leverage on all assets.' },
+              { icon:'⚡', title:'Instant Execution', desc:'Open and close positions instantly at live quoted prices — no slippage surprises.' },
               { icon:'🌍', title:'All Markets', desc:'Crypto, gold, silver, and stocks — all in one platform.' },
               { icon:'📊', title:'Real-time Prices', desc:'Live prices from top data providers, updated every 30 seconds.' },
               { icon:'🛡️', title:'Custodial Wallet Security', desc:'Deposits are held in a company-controlled wallet and tracked as a USDT balance in your account. Withdrawals are reviewed before release — see our Risk Disclaimer for details.' },

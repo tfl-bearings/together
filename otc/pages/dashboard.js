@@ -7,6 +7,7 @@ export default function Dashboard({ walletAddress, walletConnected, onConnect })
   const [loading, setLoading] = useState(true);
   const [closing, setClosing] = useState(null);
   const [msg, setMsg] = useState('');
+  const [notifications, setNotifications] = useState([]);
 
   const fetchData = useCallback(async () => {
     if (!walletAddress) { setLoading(false); return; }
@@ -18,11 +19,28 @@ export default function Dashboard({ walletAddress, walletConnected, onConnect })
     setLoading(false);
   }, [walletAddress]);
 
+  const fetchNotifications = useCallback(async () => {
+    if (!walletAddress) return;
+    try {
+      const r = await fetch('/api/notifications');
+      const d = await r.json();
+      setNotifications(d.notifications || []);
+    } catch (_) {}
+  }, [walletAddress]);
+
   useEffect(() => {
     fetchData();
-    const interval = setInterval(fetchData, 30000); // refresh every 30s
+    fetchNotifications();
+    const interval = setInterval(() => { fetchData(); fetchNotifications(); }, 30000); // refresh every 30s
     return () => clearInterval(interval);
-  }, [fetchData]);
+  }, [fetchData, fetchNotifications]);
+
+  const dismissNotification = async (id) => {
+    setNotifications(prev => prev.filter(n => n._id !== id)); // optimistic
+    try {
+      await fetch('/api/notifications', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
+    } catch (_) {}
+  };
 
   const closeTrade = async (tradeId, symbol) => {
     setClosing(tradeId);
@@ -64,6 +82,17 @@ export default function Dashboard({ walletAddress, walletConnected, onConnect })
   return (
     <>
       <Head><title>Dashboard | SnipeXTrade</title></Head>
+
+      {notifications.filter(n => !n.read).map(n => (
+        <div key={n._id} style={{ background:'rgba(0,212,255,0.06)', border:'1px solid rgba(0,212,255,0.25)', borderRadius:10, padding:'.85rem 1rem', marginBottom:'1rem', display:'flex', alignItems:'flex-start', justifyContent:'space-between', gap:'1rem' }}>
+          <div style={{ fontSize:'.85rem' }}>
+            <div style={{ fontWeight:600, marginBottom:'.15rem', color:'#00d4ff' }}>📢 Message from SnipeXTrade</div>
+            <div style={{ color:'rgba(255,255,255,0.8)' }}>{n.message}</div>
+            <div style={{ fontSize:'.7rem', color:'rgba(255,255,255,0.35)', marginTop:'.25rem' }}>{new Date(n.createdAt).toLocaleString()}</div>
+          </div>
+          <button className="btn btn-secondary" style={{ flexShrink:0 }} onClick={() => dismissNotification(n._id)}>Dismiss</button>
+        </div>
+      ))}
 
       {data?.frozen && (
         <div style={{ background:'rgba(255,80,80,0.08)', border:'1px solid rgba(255,80,80,0.3)', borderRadius:10, padding:'.85rem 1rem', marginBottom:'1.5rem', color:'#ff5050', fontSize:'.85rem' }}>

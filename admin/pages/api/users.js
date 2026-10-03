@@ -135,11 +135,13 @@ export default async function handler(req, res) {
           if (!depositId) return res.status(400).json({ error: 'depositId required' });
           const deposit = await db.collection('deposits').findOne({ _id: new ObjectId(depositId) });
           if (!deposit) return res.status(404).json({ error: 'Deposit not found' });
-          if (deposit.status === 'approved') return res.status(400).json({ error: 'Already approved' });
-          await db.collection('deposits').updateOne(
-            { _id: new ObjectId(depositId) },
+          // Atomic transition — credit the balance exactly once even if two
+          // approvals race or the deposit was already approved.
+          const depUpd = await db.collection('deposits').updateOne(
+            { _id: new ObjectId(depositId), status: { $ne: 'approved' } },
             { $set: { status: 'approved', approvedBy: session.email, approvedAt: new Date(), updatedAt: new Date() } }
           );
+          if (depUpd.modifiedCount !== 1) return res.status(400).json({ error: 'Deposit is already approved.' });
           await db.collection('users').updateOne(
             { walletAddress: deposit.walletAddress },
             { $inc: { balanceUsdt: deposit.amountUsdt }, $set: { updatedAt: new Date() } }
@@ -168,10 +170,12 @@ export default async function handler(req, res) {
 
         case 'complete_withdrawal': {
           if (!withdrawalId) return res.status(400).json({ error: 'withdrawalId required' });
-          await db.collection('withdrawals').updateOne(
-            { _id: new ObjectId(withdrawalId) },
+          // Only a still-pending withdrawal can be marked completed.
+          const wUpd = await db.collection('withdrawals').updateOne(
+            { _id: new ObjectId(withdrawalId), status: 'pending' },
             { $set: { status: 'completed', completedBy: session.email, completedAt: new Date(), updatedAt: new Date() } }
           );
+          if (wUpd.modifiedCount !== 1) return res.status(400).json({ error: 'Withdrawal is not pending (already completed or rejected).' });
           log.withdrawalId = withdrawalId;
           break;
         }
@@ -180,15 +184,18 @@ export default async function handler(req, res) {
           if (!withdrawalId) return res.status(400).json({ error: 'withdrawalId required' });
           const withdrawal = await db.collection('withdrawals').findOne({ _id: new ObjectId(withdrawalId) });
           if (!withdrawal) return res.status(404).json({ error: 'Withdrawal not found' });
-          // Refund the amount back to user
-          await db.collection('withdrawals').updateOne(
-            { _id: new ObjectId(withdrawalId) },
+          // Atomic pending -> rejected; refund ONLY if this call flipped it, so a
+          // double-reject (or rejecting an already-paid withdrawal) can't refund twice.
+          const wUpd = await db.collection('withdrawals').updateOne(
+            { _id: new ObjectId(withdrawalId), status: 'pending' },
             { $set: { status: 'rejected', rejectedBy: session.email, rejectedAt: new Date(), updatedAt: new Date() } }
           );
+          if (wUpd.modifiedCount !== 1) return res.status(400).json({ error: 'Withdrawal is not pending (already completed or rejected).' });
           await db.collection('users').updateOne(
             { walletAddress: withdrawal.walletAddress },
             { $inc: { balanceUsdt: withdrawal.totalDeducted }, $set: { updatedAt: new Date() } }
           );
+          log.amount = withdrawal.totalDeducted;
           break;
         }
 
