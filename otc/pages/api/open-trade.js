@@ -2,12 +2,7 @@ import { connectToDatabase } from '../../lib/mongodb';
 import { getFreshExecutionPrice, applySpread, ASSETS } from '../../lib/prices';
 import { isRateLimited } from '../../lib/security';
 import { getSessionWallet } from '../../lib/userAuth';
-import { isExchangeConfigured, placeMarketOrder } from '../../lib/exchangeRouter';
 import { getConfig } from '../../lib/platformConfig';
-
-// Symbols that can be routed to the real exchange for AI-subscriber trades.
-// GOLD/SILVER/stocks aren't spot pairs on Binance — keep AI routing to crypto only for now.
-const AI_ROUTABLE_SYMBOLS = ['BTC', 'ETH', 'SOL', 'BNB', 'XRP'];
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -107,26 +102,17 @@ export default async function handler(req, res) {
       }
     }
 
-    // --- AI-signal routed trades: these execute on a real exchange, not our internal book. ---
-    // Requires an active paid subscription, and requires the exchange to actually be configured —
-    // no silent fallback to internal execution if it isn't. Also spot-only for now (no leverage,
-    // no gold/silver/stocks) since those aren't real Binance spot pairs.
+    // AI-routed EXTERNAL execution has been retired. The AlgoBot and every trade
+    // on the platform now execute on the internal book (see bot-trader.js). Reject
+    // any legacy viaAiSignal request so nothing can ever be routed to an external
+    // exchange or depend on exchange API keys.
     if (viaAiSignal) {
-      const hasSubscription = user.aiSubscriptionActive && user.aiSubscriptionExpiresAt && new Date(user.aiSubscriptionExpiresAt) > new Date();
-      if (!hasSubscription) {
-        return res.status(403).json({ error: 'AI-routed trading requires an active AI subscription.', subscriptionRequired: true });
-      }
-      if (!AI_ROUTABLE_SYMBOLS.includes(symbol)) {
-        return res.status(400).json({ error: `${symbol} is not available for AI-routed (external exchange) trading yet.` });
-      }
-      if (!isExchangeConfigured()) {
-        return res.status(503).json({ error: 'AI-routed execution is not configured yet. This trade was not placed on our internal book, and it was not placed anywhere — contact admin.' });
-      }
+      return res.status(400).json({ error: 'AI-routed external execution has been retired. Trading runs on our internal book.' });
     }
 
-    // Check balance — user needs enough USDT for the margin (amount / leverage)
+    // Check balance — user needs enough USDT for the margin
     const margin = amt; // amount IS the margin they're putting up
-    const effectiveLeverage = viaAiSignal ? 1 : lev; // AI-routed trades are spot — no leverage
+    const effectiveLeverage = lev; // leverage is capped to 1 (spot) platform-wide
     const totalExposure = amt * effectiveLeverage; // actual position size
 
     // --- Exposure limits (internal book only; AI-routed trades don't sit on our pool) ---
@@ -218,28 +204,10 @@ export default async function handler(req, res) {
     if (debit.modifiedCount !== 1)
       return res.status(400).json({ error: `Insufficient balance. You have $${(user.balanceUsdt || 0).toFixed(2)} USDT, need $${margin.toFixed(2)} USDT.` });
 
-    let entryPrice, executionVenue, exchangeOrderId = null;
-    try {
-      if (viaAiSignal) {
-        // Real execution against the external exchange — SnipeXTrade is not the counterparty here.
-        const quantity = (amt / marketPrice).toFixed(6);
-        const order = await placeMarketOrder({ symbol, side: direction, quantity, referencePrice: marketPrice });
-        entryPrice = order.avgPrice || marketPrice;
-        executionVenue = 'external_exchange';
-        exchangeOrderId = order.orderId;
-      } else {
-        entryPrice = provisionalEntry;
-        executionVenue = 'internal_book';
-      }
-    } catch (e) {
-      // Execution failed after we reserved margin — refund it so the user isn't
-      // charged for a trade that never opened, then surface the error.
-      await db.collection('users').updateOne(
-        { walletAddress },
-        { $inc: { balanceUsdt: margin }, $set: { updatedAt: new Date() } }
-      );
-      throw e;
-    }
+    // Internal-book execution: the entry is the live price plus the standard spread.
+    const entryPrice = provisionalEntry;
+    const executionVenue = 'internal_book';
+    const exchangeOrderId = null;
 
     // Create trade record
 

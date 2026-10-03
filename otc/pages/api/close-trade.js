@@ -2,8 +2,7 @@ import { connectToDatabase } from '../../lib/mongodb';
 import { getFreshExecutionPrice, applySpread, calculatePnL, ASSETS } from '../../lib/prices';
 import { isRateLimited } from '../../lib/security';
 import { getSessionWallet } from '../../lib/userAuth';
-import { placeMarketOrder } from '../../lib/exchangeRouter';
-import { closeInternalTrade, claimTradeForClose, finalizeClaimedClose, releaseClaim } from '../../lib/settleTrade';
+import { closeInternalTrade } from '../../lib/settleTrade';
 import { getConfig } from '../../lib/platformConfig';
 import { ObjectId } from 'mongodb';
 
@@ -38,40 +37,16 @@ export default async function handler(req, res) {
     const marketPrice = await getFreshExecutionPrice(db, trade.symbol);
     if (!marketPrice) return res.status(503).json({ error: 'Price unavailable. Please try again.' });
 
-    // Close direction is opposite of open direction
+    // Close direction is opposite of open direction. All positions settle on the
+    // internal book — single atomic open->closed flip, credited only on the
+    // winning call and floored at 0, so a double-click or a manual close racing
+    // the stop-loss cron can never pay the trade out twice.
     const closeDirection = trade.direction === 'buy' ? 'sell' : 'buy';
-    let result, exitPrice, pnl;
-
-    if (trade.viaAiSignal) {
-      // This position lives on the real exchange. Claim it first (open->closing)
-      // so a double-click or a racing close can't place the exchange order twice;
-      // only the caller that wins the claim proceeds to sell/buy it back there.
-      const claimed = await claimTradeForClose(db, 'trades', tradeId);
-      if (!claimed) return res.status(409).json({ error: 'Trade is already being closed or is closed.' });
-
-      const quantity = parseFloat((trade.exposure / trade.entryPrice).toFixed(6));
-      try {
-        const order = await placeMarketOrder({ symbol: trade.symbol, side: closeDirection, quantity: quantity.toString(), referencePrice: marketPrice });
-        exitPrice = order.avgPrice || marketPrice;
-        const dir = trade.direction === 'buy' ? 1 : -1;
-        pnl = (exitPrice - trade.entryPrice) * dir * quantity;
-      } catch (e) {
-        // Order didn't go through — put the position back to 'open' so it isn't
-        // stranded in 'closing', then surface the error.
-        await releaseClaim(db, 'trades', tradeId);
-        throw e;
-      }
-      result = await finalizeClaimedClose({ db, collection: 'trades', trade, exitPrice, pnl, marketPrice, closeReason: 'manual' });
-    } else {
-      // Internal book — single atomic open->closed flip; credit only on the
-      // winning call, floored at 0. A double-click or a manual close racing the
-      // stop-loss cron can no longer pay the trade out twice.
-      const { spread_percent } = await getConfig(db, 'spread_percent');
-      exitPrice = applySpread(marketPrice, closeDirection, spread_percent);
-      pnl = calculatePnL(trade, exitPrice);
-      result = await closeInternalTrade({ db, collection: 'trades', trade, exitPrice, pnl, marketPrice, closeReason: 'manual' });
-      if (!result.closed) return res.status(409).json({ error: 'Trade is already closed.' });
-    }
+    const { spread_percent } = await getConfig(db, 'spread_percent');
+    const exitPrice = applySpread(marketPrice, closeDirection, spread_percent);
+    const pnl = calculatePnL(trade, exitPrice);
+    const result = await closeInternalTrade({ db, collection: 'trades', trade, exitPrice, pnl, marketPrice, closeReason: 'manual' });
+    if (!result.closed) return res.status(409).json({ error: 'Trade is already closed.' });
 
     return res.status(200).json({
       success: true,
