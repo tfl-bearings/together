@@ -48,6 +48,17 @@ export default async function handler(req, res) {
 
     const maxVolume = topTraders[0]?.volume || 1;
 
+    // Admin pages show WHO each row belongs to. The deposits/withdrawals documents only carry the
+    // internal account id, so look the emails up once here (one query, not one per row).
+    const pendingWallets = [...new Set([...pendingDeposits, ...pendingWithdrawals].map(r => r.walletAddress))];
+    const emailByWallet = new Map(
+      (pendingWallets.length
+        ? await db.collection('users').find({ walletAddress: { $in: pendingWallets } }).project({ walletAddress: 1, email: 1 }).toArray()
+        : []
+      ).map(u => [u.walletAddress, u.email || null])
+    );
+    const withEmail = rows => rows.map(r => ({ ...r, email: emailByWallet.get(r.walletAddress) || null }));
+
     return res.status(200).json({
       totalUserBalances: parseFloat((balanceAgg[0]?.total || 0).toFixed(2)),
       totalExposure: parseFloat((exposureAgg[0]?.total || 0).toFixed(2)),
@@ -59,8 +70,8 @@ export default async function handler(req, res) {
       todayDeposits,
       todayWithdrawals,
       todayUsers,
-      pendingWithdrawals,
-      pendingDeposits,
+      pendingWithdrawals: withEmail(pendingWithdrawals),
+      pendingDeposits: withEmail(pendingDeposits),
       recentTrades,
       topTraders: topTraders.map(t => ({ wallet: t._id, volume: t.volume, barPercent: Math.round((t.volume / maxVolume) * 100) })),
       dailyRevenue,

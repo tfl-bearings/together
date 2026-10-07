@@ -57,7 +57,7 @@ export default function KycReview() {
       <div className="card" style={{ padding:0, overflow:'hidden' }}>
         <table style={{ width:'100%', borderCollapse:'collapse', fontSize:'.84rem' }}>
           <thead>
-            <tr><th>Wallet</th><th>Doc type</th><th>Phone</th><th>Submitted</th><th></th></tr>
+            <tr><th>User</th><th>Doc type</th><th>Phone</th><th>Submitted</th><th></th></tr>
           </thead>
           <tbody>
             {loading ? (
@@ -66,7 +66,10 @@ export default function KycReview() {
               <tr><td colSpan={5}><div className="empty-state">No pending KYC submissions.</div></td></tr>
             ) : submissions.map(s => (
               <tr key={s._id}>
-                <td style={{ fontFamily:'monospace', fontSize:'.78rem' }}>{s.walletAddress.slice(0,8)}...{s.walletAddress.slice(-6)}</td>
+                <td>
+                  <div style={{ fontSize:'.8rem', fontWeight:600, wordBreak:'break-all' }}>{s.email || <span className="muted">(no email)</span>}</div>
+                  <div className="mono muted" style={{ fontSize:'.68rem' }}>{s.walletAddress.slice(0,8)}...{s.walletAddress.slice(-6)}</div>
+                </td>
                 <td style={{ textTransform:'capitalize' }}>{s.docType.replace('_',' ')}</td>
                 <td>{s.phone}</td>
                 <td style={{ color:'rgba(255,255,255,0.4)', fontSize:'.78rem' }}>{new Date(s.submittedAt).toLocaleString()}</td>
@@ -86,7 +89,8 @@ export default function KycReview() {
           <div className="modal" style={{ maxWidth: 520 }} onClick={e => e.stopPropagation()}>
             <div className="modal-hd">
               <div className="modal-title">KYC document</div>
-              <div className="modal-sub">{viewing.walletAddress} — {viewing.docType?.replace('_',' ')} — {viewing.phone}</div>
+              <div className="modal-sub">{viewing.email || '(no email)'} — {viewing.docType?.replace('_',' ')} — {viewing.phone}</div>
+              <div className="mono muted" style={{ fontSize:'.7rem' }}>{viewing.walletAddress}</div>
             </div>
             <div className="modal-body">
               <img src={viewing.docImageBase64} alt="KYC document" style={{ width:'100%', borderRadius:8, border:'1px solid rgba(255,255,255,0.1)' }} />

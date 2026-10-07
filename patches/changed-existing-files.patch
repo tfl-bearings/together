@@ -1,0 +1,272 @@
+diff -ruN a/admin/pages/_app.js b/admin/pages/_app.js
+--- a/admin/pages/_app.js	2026-10-07 17:44:30.529045070 +0000
++++ b/admin/pages/_app.js	2026-10-07 17:44:30.550400984 +0000
+@@ -20,6 +20,7 @@
+   { href: '/backtest',    icon: '🧪', label: 'AlgoBot Backtest' },
+   { href: '/revenue',     icon: '💰', label: 'Revenue' },
+   { href: '/referral-applications', icon: '🤝', label: 'Referral Applications' },
++  { href: '/bot-claims',  icon: '🎟️', label: 'Free Month Claims' },
+ ];
+ 
+ export default function App({ Component, pageProps }) {
+diff -ruN a/admin/pages/api/kyc.js b/admin/pages/api/kyc.js
+--- a/admin/pages/api/kyc.js	2026-10-07 17:44:30.528956116 +0000
++++ b/admin/pages/api/kyc.js	2026-10-07 17:44:30.535575336 +0000
+@@ -39,7 +39,13 @@
+       .project({ docImageEncrypted: 0 })
+       .sort({ submittedAt: 1 })
+       .toArray();
+-    return res.status(200).json({ submissions: pending });
++    // Attach each customer's email so the reviewer sees who it is (one query for the whole page).
++    const wallets = [...new Set(pending.map(s => s.walletAddress))];
++    const emailBy = new Map(
++      (wallets.length ? await db.collection('users').find({ walletAddress: { $in: wallets } }).project({ walletAddress: 1, email: 1 }).toArray() : [])
++        .map(u => [u.walletAddress, u.email || null])
++    );
++    return res.status(200).json({ submissions: pending.map(s => ({ ...s, email: emailBy.get(s.walletAddress) || null })) });
+   }
+ 
+   if (req.method === 'POST') {
+@@ -65,7 +71,8 @@
+       await db.collection('admin_logs').insertOne({
+         adminEmail: session.email, action: 'kyc_view_document', walletAddress: submission.walletAddress, timestamp: new Date(),
+       }).catch(() => {});
+-      return res.status(200).json({ docImageBase64: image, docType: submission.docType, phone: submission.phone, walletAddress: submission.walletAddress });
++      const owner = await db.collection('users').findOne({ walletAddress: submission.walletAddress }, { projection: { email: 1 } });
++      return res.status(200).json({ docImageBase64: image, docType: submission.docType, phone: submission.phone, walletAddress: submission.walletAddress, email: owner?.email || null });
+     }
+ 
+     if (action === 'approve') {
+diff -ruN a/admin/pages/api/overview.js b/admin/pages/api/overview.js
+--- a/admin/pages/api/overview.js	2026-10-07 17:44:30.528900741 +0000
++++ b/admin/pages/api/overview.js	2026-10-07 17:44:30.532145681 +0000
+@@ -48,6 +48,17 @@
+ 
+     const maxVolume = topTraders[0]?.volume || 1;
+ 
++    // Admin pages show WHO each row belongs to. The deposits/withdrawals documents only carry the
++    // internal account id, so look the emails up once here (one query, not one per row).
++    const pendingWallets = [...new Set([...pendingDeposits, ...pendingWithdrawals].map(r => r.walletAddress))];
++    const emailByWallet = new Map(
++      (pendingWallets.length
++        ? await db.collection('users').find({ walletAddress: { $in: pendingWallets } }).project({ walletAddress: 1, email: 1 }).toArray()
++        : []
++      ).map(u => [u.walletAddress, u.email || null])
++    );
++    const withEmail = rows => rows.map(r => ({ ...r, email: emailByWallet.get(r.walletAddress) || null }));
++
+     return res.status(200).json({
+       totalUserBalances: parseFloat((balanceAgg[0]?.total || 0).toFixed(2)),
+       totalExposure: parseFloat((exposureAgg[0]?.total || 0).toFixed(2)),
+@@ -59,8 +70,8 @@
+       todayDeposits,
+       todayWithdrawals,
+       todayUsers,
+-      pendingWithdrawals,
+-      pendingDeposits,
++      pendingWithdrawals: withEmail(pendingWithdrawals),
++      pendingDeposits: withEmail(pendingDeposits),
+       recentTrades,
+       topTraders: topTraders.map(t => ({ wallet: t._id, volume: t.volume, barPercent: Math.round((t.volume / maxVolume) * 100) })),
+       dailyRevenue,
+diff -ruN a/admin/pages/deposits.js b/admin/pages/deposits.js
+--- a/admin/pages/deposits.js	2026-10-07 17:44:30.529009105 +0000
++++ b/admin/pages/deposits.js	2026-10-07 17:44:30.541968464 +0000
+@@ -60,13 +60,16 @@
+           <div className="table-wrap">
+             <table>
+               <thead>
+-                <tr><th>Submitted</th><th>User Wallet</th><th>Amount</th><th>Network</th><th>TX Hash</th><th>Action</th></tr>
++                <tr><th>Submitted</th><th>User</th><th>Amount</th><th>Network</th><th>TX Hash</th><th>Action</th></tr>
+               </thead>
+               <tbody>
+                 {deposits.map(d => (
+                   <tr key={d._id}>
+                     <td className="muted" style={{ fontSize:'.75rem' }}>{new Date(d.createdAt).toLocaleString()}</td>
+-                    <td className="mono muted" style={{ fontSize:'.72rem' }}>{d.walletAddress?.slice(0,10)}...{d.walletAddress?.slice(-4)}</td>
++                    <td>
++                      <div style={{ fontSize:'.8rem', fontWeight:600, wordBreak:'break-all' }}>{d.email || <span className="muted">(no email)</span>}</div>
++                      <div className="mono muted" style={{ fontSize:'.68rem' }}>{d.walletAddress?.slice(0,10)}...{d.walletAddress?.slice(-4)}</div>
++                    </td>
+                     <td style={{ fontWeight:700, color:'#00d4ff', fontSize:'1rem' }}>${d.amountUsdt?.toFixed(2)}</td>
+                     <td><span className="badge badge-yellow">{d.network}</span></td>
+                     <td>
+diff -ruN a/admin/pages/kyc.js b/admin/pages/kyc.js
+--- a/admin/pages/kyc.js	2026-10-07 17:44:30.529032525 +0000
++++ b/admin/pages/kyc.js	2026-10-07 17:44:30.547714742 +0000
+@@ -57,7 +57,7 @@
+       <div className="card" style={{ padding:0, overflow:'hidden' }}>
+         <table style={{ width:'100%', borderCollapse:'collapse', fontSize:'.84rem' }}>
+           <thead>
+-            <tr><th>Wallet</th><th>Doc type</th><th>Phone</th><th>Submitted</th><th></th></tr>
++            <tr><th>User</th><th>Doc type</th><th>Phone</th><th>Submitted</th><th></th></tr>
+           </thead>
+           <tbody>
+             {loading ? (
+@@ -66,7 +66,10 @@
+               <tr><td colSpan={5}><div className="empty-state">No pending KYC submissions.</div></td></tr>
+             ) : submissions.map(s => (
+               <tr key={s._id}>
+-                <td style={{ fontFamily:'monospace', fontSize:'.78rem' }}>{s.walletAddress.slice(0,8)}...{s.walletAddress.slice(-6)}</td>
++                <td>
++                  <div style={{ fontSize:'.8rem', fontWeight:600, wordBreak:'break-all' }}>{s.email || <span className="muted">(no email)</span>}</div>
++                  <div className="mono muted" style={{ fontSize:'.68rem' }}>{s.walletAddress.slice(0,8)}...{s.walletAddress.slice(-6)}</div>
++                </td>
+                 <td style={{ textTransform:'capitalize' }}>{s.docType.replace('_',' ')}</td>
+                 <td>{s.phone}</td>
+                 <td style={{ color:'rgba(255,255,255,0.4)', fontSize:'.78rem' }}>{new Date(s.submittedAt).toLocaleString()}</td>
+@@ -86,7 +89,8 @@
+           <div className="modal" style={{ maxWidth: 520 }} onClick={e => e.stopPropagation()}>
+             <div className="modal-hd">
+               <div className="modal-title">KYC document</div>
+-              <div className="modal-sub">{viewing.walletAddress} — {viewing.docType?.replace('_',' ')} — {viewing.phone}</div>
++              <div className="modal-sub">{viewing.email || '(no email)'} — {viewing.docType?.replace('_',' ')} — {viewing.phone}</div>
++              <div className="mono muted" style={{ fontSize:'.7rem' }}>{viewing.walletAddress}</div>
+             </div>
+             <div className="modal-body">
+               <img src={viewing.docImageBase64} alt="KYC document" style={{ width:'100%', borderRadius:8, border:'1px solid rgba(255,255,255,0.1)' }} />
+diff -ruN a/admin/pages/users.js b/admin/pages/users.js
+--- a/admin/pages/users.js	2026-10-07 17:44:30.528988175 +0000
++++ b/admin/pages/users.js	2026-10-07 17:44:30.538554561 +0000
+@@ -97,12 +97,15 @@
+             <div className="table-wrap">
+               <table>
+                 <thead>
+-                  <tr><th>Wallet</th><th>Balance</th><th>Open Trades</th><th>KYC</th><th>Status</th><th>Joined</th><th></th></tr>
++                  <tr><th>User</th><th>Balance</th><th>Open Trades</th><th>KYC</th><th>Status</th><th>Joined</th><th></th></tr>
+                 </thead>
+                 <tbody>
+                   {users.map(u => (
+                     <tr key={u._id} style={{ cursor:'pointer', background: selected?._id === u._id ? 'rgba(0,255,170,0.03)' : '' }} onClick={() => setSelected(u)}>
+-                      <td className="mono" style={{ fontSize:'.75rem' }}>{u.walletAddress?.slice(0,10)}...{u.walletAddress?.slice(-6)}</td>
++                      <td>
++                        <div style={{ fontSize:'.82rem', fontWeight:600, wordBreak:'break-all' }}>{u.email || <span className="muted">(no email)</span>}</div>
++                        <div className="mono muted" style={{ fontSize:'.68rem' }}>{u.walletAddress?.slice(0,10)}...{u.walletAddress?.slice(-6)}</div>
++                      </td>
+                       <td style={{ fontWeight:700, color:'#00ffaa' }}>${(u.balanceUsdt||0).toFixed(2)}</td>
+                       <td><span className="badge badge-blue">{u.openTrades||0}</span></td>
+                       <td><span className={`badge ${u.kycStatus==='approved'?'badge-green':u.kycStatus==='rejected'?'badge-red':u.kycStatus==='pending'?'badge-blue':'badge-gray'}`}>{u.kycStatus||'none'}</span></td>
+diff -ruN a/admin/pages/withdrawals.js b/admin/pages/withdrawals.js
+--- a/admin/pages/withdrawals.js	2026-10-07 17:44:30.529020840 +0000
++++ b/admin/pages/withdrawals.js	2026-10-07 17:44:30.544949490 +0000
+@@ -62,13 +62,16 @@
+           <div className="table-wrap">
+             <table>
+               <thead>
+-                <tr><th>Requested</th><th>User Wallet</th><th>Amount</th><th>Fee</th><th>Send To</th><th>Actions</th></tr>
++                <tr><th>Requested</th><th>User</th><th>Amount</th><th>Fee</th><th>Send To</th><th>Actions</th></tr>
+               </thead>
+               <tbody>
+                 {withdrawals.map(w => (
+                   <tr key={w._id}>
+                     <td className="muted" style={{ fontSize:'.75rem' }}>{new Date(w.createdAt).toLocaleString()}</td>
+-                    <td className="mono muted" style={{ fontSize:'.72rem' }}>{w.walletAddress?.slice(0,10)}...{w.walletAddress?.slice(-4)}</td>
++                    <td>
++                      <div style={{ fontSize:'.8rem', fontWeight:600, wordBreak:'break-all' }}>{w.email || <span className="muted">(no email)</span>}</div>
++                      <div className="mono muted" style={{ fontSize:'.68rem' }}>{w.walletAddress?.slice(0,10)}...{w.walletAddress?.slice(-4)}</div>
++                    </td>
+                     <td style={{ fontWeight:700, color:'#ffaa00', fontSize:'1rem' }}>${w.amountUsdt?.toFixed(2)}</td>
+                     <td className="muted">${w.feeUsdt?.toFixed(2)}</td>
+                     <td>
+diff -ruN a/otc/pages/algobot.js b/otc/pages/algobot.js
+--- a/otc/pages/algobot.js	2026-10-07 17:44:30.529091258 +0000
++++ b/otc/pages/algobot.js	2026-10-07 17:44:30.553059798 +0000
+@@ -10,6 +10,41 @@
+   const [showConfirm, setShowConfirm] = useState(false);
+   const [agreed, setAgreed] = useState(false);
+ 
++  // "I subscribed before" promotion
++  const [showClaim, setShowClaim] = useState(false);
++  const [claim, setClaim] = useState({ solanaAddress: '', txHash: '', note: '' });
++  const [proof, setProof] = useState('');          // data: URL of the screenshot
++  const [proofName, setProofName] = useState('');
++  const [claimBusy, setClaimBusy] = useState(false);
++  const [claimMsg, setClaimMsg] = useState(null);
++
++  const pickProof = (e) => {
++    const file = e.target.files && e.target.files[0];
++    setClaimMsg(null);
++    if (!file) { setProof(''); setProofName(''); return; }
++    if (!/^image\/(png|jpe?g|webp)$/.test(file.type)) { setClaimMsg({ ok: false, text: 'Please choose a PNG, JPG or WebP image.' }); return; }
++    if (file.size > 5 * 1024 * 1024) { setClaimMsg({ ok: false, text: 'That image is larger than 5 MB. Please send a smaller one.' }); return; }
++    const reader = new FileReader();
++    reader.onload = () => { setProof(String(reader.result)); setProofName(file.name); };
++    reader.onerror = () => setClaimMsg({ ok: false, text: 'Could not read that file.' });
++    reader.readAsDataURL(file);
++  };
++
++  const submitClaim = async (e) => {
++    e.preventDefault();
++    setClaimBusy(true); setClaimMsg(null);
++    try {
++      const res = await fetch('/api/bot-claim', {
++        method: 'POST', headers: { 'Content-Type': 'application/json' },
++        body: JSON.stringify({ walletAddress, solanaAddress: claim.solanaAddress.trim(), txHash: claim.txHash.trim(), note: claim.note, screenshotBase64: proof }),
++      });
++      const d = await res.json();
++      if (d.success) { setClaimMsg({ ok: true, text: d.message }); setClaim({ solanaAddress: '', txHash: '', note: '' }); setProof(''); setProofName(''); }
++      else setClaimMsg({ ok: false, text: d.error || 'Could not send your claim.' });
++    } catch (e2) { setClaimMsg({ ok: false, text: 'Network error. Please try again.' }); }
++    setClaimBusy(false);
++  };
++
+   const fetchInfo = async () => {
+     const url = walletConnected ? `/api/algobot-info?wallet=${walletAddress}` : '/api/algobot-info';
+     const res = await fetch(url);
+@@ -137,6 +172,56 @@
+         )}
+       </div>
+ 
++      {/* Previous-subscriber promotion */}
++      <div className="card" style={{ maxWidth: 480, margin: '0 auto 2rem', border: '1px solid var(--border-strong)' }}>
++        <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem', marginBottom: '.4rem' }}>
++          <span style={{ background: 'var(--accent-bg)', color: 'var(--accent)', borderRadius: 20, padding: '.15rem .6rem', fontSize: '.7rem', fontWeight: 700 }}>LIMITED TIME</span>
++          <div style={{ fontWeight: 700, fontSize: '.95rem' }}>Subscribed to AlgoBot before?</div>
++        </div>
++        <p style={{ color: 'var(--text2)', fontSize: '.85rem', lineHeight: 1.55, margin: '0 0 .9rem' }}>
++          If you paid for AlgoBot on SnipeXTrade before it was taken offline, claim your <strong>first month free</strong>. Send the Solana wallet you paid from, the transaction hash, and a screenshot as proof. We check each claim by hand.
++        </p>
++        {!walletConnected ? (
++          <button className="btn btn-secondary btn-full" onClick={onConnect}>Sign in to claim</button>
++        ) : !showClaim ? (
++          <button className="btn btn-secondary btn-full" onClick={() => { setShowClaim(true); setClaimMsg(null); }}>Claim my free month</button>
++        ) : (
++          <form onSubmit={submitClaim}>
++            <div className="input-label">Solana wallet you paid from</div>
++            <input className="input mono" placeholder="Paste the address from Phantom" value={claim.solanaAddress}
++              onChange={e => setClaim({ ...claim, solanaAddress: e.target.value })} required style={{ marginBottom: '.7rem' }} />
++
++            <div className="input-label">Transaction hash of your old payment</div>
++            <input className="input mono" placeholder="Paste the transaction signature" value={claim.txHash}
++              onChange={e => setClaim({ ...claim, txHash: e.target.value })} required style={{ marginBottom: '.7rem' }} />
++
++            <div className="input-label">Screenshot showing the payment</div>
++            <input type="file" accept="image/png,image/jpeg,image/webp" onChange={pickProof} style={{ marginBottom: '.3rem' }} />
++            {proofName && <div style={{ fontSize: '.75rem', color: 'var(--accent)', marginBottom: '.5rem' }}>✓ {proofName}</div>}
++
++            <div className="input-label">Anything else we should know (optional)</div>
++            <textarea className="input" rows={2} maxLength={300} value={claim.note}
++              onChange={e => setClaim({ ...claim, note: e.target.value })} style={{ marginBottom: '.7rem' }} />
++
++            <div style={{ fontSize: '.72rem', color: 'var(--text3)', lineHeight: 1.5, marginBottom: '.8rem' }}>
++              If approved, AlgoBot is free for 30 days on this account. <strong>When the free month ends, the normal ${price} subscription is charged automatically from your SnipeXTrade balance</strong> — it stops instead if your balance is too low, and you can cancel any time before then.
++            </div>
++
++            {claimMsg && (
++              <div style={{ marginBottom: '.7rem', padding: '.6rem .8rem', borderRadius: 8, fontSize: '.8rem',
++                background: claimMsg.ok ? 'var(--accent-bg)' : 'var(--danger-bg)', color: claimMsg.ok ? 'var(--accent)' : 'var(--danger)' }}>
++                {claimMsg.text}
++              </div>
++            )}
++
++            <div style={{ display: 'flex', gap: '.6rem' }}>
++              <button type="button" className="btn btn-secondary btn-full" onClick={() => { setShowClaim(false); setClaimMsg(null); }} disabled={claimBusy}>Cancel</button>
++              <button type="submit" className="btn btn-primary btn-full" disabled={claimBusy || !proof}>{claimBusy ? 'Sending...' : 'Send claim'}</button>
++            </div>
++          </form>
++        )}
++      </div>
++
+       {/* Recent activity — real trades, not a promise */}
+       {info?.recentTrades?.length > 0 && (
+         <div style={{ maxWidth: 560, margin: '0 auto 2rem' }}>

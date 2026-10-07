@@ -60,13 +60,16 @@ export default function Deposits() {
           <div className="table-wrap">
             <table>
               <thead>
-                <tr><th>Submitted</th><th>User Wallet</th><th>Amount</th><th>Network</th><th>TX Hash</th><th>Action</th></tr>
+                <tr><th>Submitted</th><th>User</th><th>Amount</th><th>Network</th><th>TX Hash</th><th>Action</th></tr>
               </thead>
               <tbody>
                 {deposits.map(d => (
                   <tr key={d._id}>
                     <td className="muted" style={{ fontSize:'.75rem' }}>{new Date(d.createdAt).toLocaleString()}</td>
-                    <td className="mono muted" style={{ fontSize:'.72rem' }}>{d.walletAddress?.slice(0,10)}...{d.walletAddress?.slice(-4)}</td>
+                    <td>
+                      <div style={{ fontSize:'.8rem', fontWeight:600, wordBreak:'break-all' }}>{d.email || <span className="muted">(no email)</span>}</div>
+                      <div className="mono muted" style={{ fontSize:'.68rem' }}>{d.walletAddress?.slice(0,10)}...{d.walletAddress?.slice(-4)}</div>
+                    </td>
                     <td style={{ fontWeight:700, color:'#00d4ff', fontSize:'1rem' }}>${d.amountUsdt?.toFixed(2)}</td>
                     <td><span className="badge badge-yellow">{d.network}</span></td>
                     <td>

@@ -10,6 +10,41 @@ export default function AlgoBotPage({ walletAddress, walletConnected, onConnect 
   const [showConfirm, setShowConfirm] = useState(false);
   const [agreed, setAgreed] = useState(false);
 
+  // "I subscribed before" promotion
+  const [showClaim, setShowClaim] = useState(false);
+  const [claim, setClaim] = useState({ solanaAddress: '', txHash: '', note: '' });
+  const [proof, setProof] = useState('');          // data: URL of the screenshot
+  const [proofName, setProofName] = useState('');
+  const [claimBusy, setClaimBusy] = useState(false);
+  const [claimMsg, setClaimMsg] = useState(null);
+
+  const pickProof = (e) => {
+    const file = e.target.files && e.target.files[0];
+    setClaimMsg(null);
+    if (!file) { setProof(''); setProofName(''); return; }
+    if (!/^image\/(png|jpe?g|webp)$/.test(file.type)) { setClaimMsg({ ok: false, text: 'Please choose a PNG, JPG or WebP image.' }); return; }
+    if (file.size > 5 * 1024 * 1024) { setClaimMsg({ ok: false, text: 'That image is larger than 5 MB. Please send a smaller one.' }); return; }
+    const reader = new FileReader();
+    reader.onload = () => { setProof(String(reader.result)); setProofName(file.name); };
+    reader.onerror = () => setClaimMsg({ ok: false, text: 'Could not read that file.' });
+    reader.readAsDataURL(file);
+  };
+
+  const submitClaim = async (e) => {
+    e.preventDefault();
+    setClaimBusy(true); setClaimMsg(null);
+    try {
+      const res = await fetch('/api/bot-claim', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ walletAddress, solanaAddress: claim.solanaAddress.trim(), txHash: claim.txHash.trim(), note: claim.note, screenshotBase64: proof }),
+      });
+      const d = await res.json();
+      if (d.success) { setClaimMsg({ ok: true, text: d.message }); setClaim({ solanaAddress: '', txHash: '', note: '' }); setProof(''); setProofName(''); }
+      else setClaimMsg({ ok: false, text: d.error || 'Could not send your claim.' });
+    } catch (e2) { setClaimMsg({ ok: false, text: 'Network error. Please try again.' }); }
+    setClaimBusy(false);
+  };
+
   const fetchInfo = async () => {
     const url = walletConnected ? `/api/algobot-info?wallet=${walletAddress}` : '/api/algobot-info';
     const res = await fetch(url);
@@ -68,7 +103,7 @@ export default function AlgoBotPage({ walletAddress, walletConnected, onConnect 
         </div>
         <h1 style={{ fontSize: '2.1rem', fontWeight: 800, marginBottom: '.75rem', letterSpacing: '-0.02em' }}>Meet AlgoBot</h1>
         <p style={{ color: 'var(--text2)', fontSize: '1rem', maxWidth: 560, margin: '0 auto' }}>
-          A momentum-based trading algorithm that watches the market for you and executes on your behalf at live market prices. No screens to stare at, no trades to babysit.
+          A momentum-based trading algorithm that watches the market for you and executes on your behalf — on the real exchange, at real prices. No screens to stare at, no trades to babysit.
         </p>
       </div>
 
@@ -76,7 +111,7 @@ export default function AlgoBotPage({ walletAddress, walletConnected, onConnect 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem', marginBottom: '2rem' }}>
         {[
           { title: 'Reads real momentum', desc: '24-hour price movement across BTC, ETH, SOL, BNB and XRP — the same kind of signal any technical trader watches.' },
-          { title: 'Instant execution at live prices', desc: "Trades execute on SnipeXTrade at the live market price plus the standard spread — the same internal book the manual trading page uses. SnipeXTrade is the counterparty; see the Risk Disclaimer." },
+          { title: 'Executes on the real market', desc: "Trades place directly on the exchange, not against SnipeXTrade's own book. We're not the counterparty to your trades." },
           { title: 'Sized to your risk', desc: 'Position size is a configured percentage of your balance per trade — never all-in on a single signal.' },
           { title: 'Transparent, not a black box', desc: 'Every trade AlgoBot makes is logged with the reason behind it. You can see exactly why it acted.' },
         ].map((f, i) => (
@@ -134,6 +169,56 @@ export default function AlgoBotPage({ walletAddress, walletConnected, onConnect 
             color: msg.type === 'error' ? 'var(--danger)' : 'var(--accent)' }}>
             {msg.text}
           </div>
+        )}
+      </div>
+
+      {/* Previous-subscriber promotion */}
+      <div className="card" style={{ maxWidth: 480, margin: '0 auto 2rem', border: '1px solid var(--border-strong)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem', marginBottom: '.4rem' }}>
+          <span style={{ background: 'var(--accent-bg)', color: 'var(--accent)', borderRadius: 20, padding: '.15rem .6rem', fontSize: '.7rem', fontWeight: 700 }}>LIMITED TIME</span>
+          <div style={{ fontWeight: 700, fontSize: '.95rem' }}>Subscribed to AlgoBot before?</div>
+        </div>
+        <p style={{ color: 'var(--text2)', fontSize: '.85rem', lineHeight: 1.55, margin: '0 0 .9rem' }}>
+          If you paid for AlgoBot on SnipeXTrade before it was taken offline, claim your <strong>first month free</strong>. Send the Solana wallet you paid from, the transaction hash, and a screenshot as proof. We check each claim by hand.
+        </p>
+        {!walletConnected ? (
+          <button className="btn btn-secondary btn-full" onClick={onConnect}>Sign in to claim</button>
+        ) : !showClaim ? (
+          <button className="btn btn-secondary btn-full" onClick={() => { setShowClaim(true); setClaimMsg(null); }}>Claim my free month</button>
+        ) : (
+          <form onSubmit={submitClaim}>
+            <div className="input-label">Solana wallet you paid from</div>
+            <input className="input mono" placeholder="Paste the address from Phantom" value={claim.solanaAddress}
+              onChange={e => setClaim({ ...claim, solanaAddress: e.target.value })} required style={{ marginBottom: '.7rem' }} />
+
+            <div className="input-label">Transaction hash of your old payment</div>
+            <input className="input mono" placeholder="Paste the transaction signature" value={claim.txHash}
+              onChange={e => setClaim({ ...claim, txHash: e.target.value })} required style={{ marginBottom: '.7rem' }} />
+
+            <div className="input-label">Screenshot showing the payment</div>
+            <input type="file" accept="image/png,image/jpeg,image/webp" onChange={pickProof} style={{ marginBottom: '.3rem' }} />
+            {proofName && <div style={{ fontSize: '.75rem', color: 'var(--accent)', marginBottom: '.5rem' }}>✓ {proofName}</div>}
+
+            <div className="input-label">Anything else we should know (optional)</div>
+            <textarea className="input" rows={2} maxLength={300} value={claim.note}
+              onChange={e => setClaim({ ...claim, note: e.target.value })} style={{ marginBottom: '.7rem' }} />
+
+            <div style={{ fontSize: '.72rem', color: 'var(--text3)', lineHeight: 1.5, marginBottom: '.8rem' }}>
+              If approved, AlgoBot is free for 30 days on this account. <strong>When the free month ends, the normal ${price} subscription is charged automatically from your SnipeXTrade balance</strong> — it stops instead if your balance is too low, and you can cancel any time before then.
+            </div>
+
+            {claimMsg && (
+              <div style={{ marginBottom: '.7rem', padding: '.6rem .8rem', borderRadius: 8, fontSize: '.8rem',
+                background: claimMsg.ok ? 'var(--accent-bg)' : 'var(--danger-bg)', color: claimMsg.ok ? 'var(--accent)' : 'var(--danger)' }}>
+                {claimMsg.text}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', gap: '.6rem' }}>
+              <button type="button" className="btn btn-secondary btn-full" onClick={() => { setShowClaim(false); setClaimMsg(null); }} disabled={claimBusy}>Cancel</button>
+              <button type="submit" className="btn btn-primary btn-full" disabled={claimBusy || !proof}>{claimBusy ? 'Sending...' : 'Send claim'}</button>
+            </div>
+          </form>
         )}
       </div>
 

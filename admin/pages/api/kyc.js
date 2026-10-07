@@ -39,7 +39,13 @@ export default async function handler(req, res) {
       .project({ docImageEncrypted: 0 })
       .sort({ submittedAt: 1 })
       .toArray();
-    return res.status(200).json({ submissions: pending });
+    // Attach each customer's email so the reviewer sees who it is (one query for the whole page).
+    const wallets = [...new Set(pending.map(s => s.walletAddress))];
+    const emailBy = new Map(
+      (wallets.length ? await db.collection('users').find({ walletAddress: { $in: wallets } }).project({ walletAddress: 1, email: 1 }).toArray() : [])
+        .map(u => [u.walletAddress, u.email || null])
+    );
+    return res.status(200).json({ submissions: pending.map(s => ({ ...s, email: emailBy.get(s.walletAddress) || null })) });
   }
 
   if (req.method === 'POST') {
@@ -65,7 +71,8 @@ export default async function handler(req, res) {
       await db.collection('admin_logs').insertOne({
         adminEmail: session.email, action: 'kyc_view_document', walletAddress: submission.walletAddress, timestamp: new Date(),
       }).catch(() => {});
-      return res.status(200).json({ docImageBase64: image, docType: submission.docType, phone: submission.phone, walletAddress: submission.walletAddress });
+      const owner = await db.collection('users').findOne({ walletAddress: submission.walletAddress }, { projection: { email: 1 } });
+      return res.status(200).json({ docImageBase64: image, docType: submission.docType, phone: submission.phone, walletAddress: submission.walletAddress, email: owner?.email || null });
     }
 
     if (action === 'approve') {
