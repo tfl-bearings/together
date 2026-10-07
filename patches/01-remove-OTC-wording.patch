@@ -1,0 +1,24 @@
+diff -ruN a/otc/pages/risk-disclaimer.js b/otc/pages/risk-disclaimer.js
+--- a/otc/pages/risk-disclaimer.js	2026-10-05 21:01:15.699775088 +0000
++++ b/otc/pages/risk-disclaimer.js	2026-10-05 21:01:15.700844870 +0000
+@@ -24,7 +24,7 @@
+         <p><em>Last updated: [DATE]. This page is a plain-language summary for users. It is not a substitute for the full Terms of Service and does not constitute legal, financial, or tax advice. SnipeXTrade recommends you consult a qualified professional before depositing funds.</em></p>
+ 
+         <h2>1. This is a custodial platform</h2>
+-        <p>Unlike the SnipeXTrade AI Bot product, this OTC trading platform is custodial. When you deposit USDT, it is transferred to a wallet address controlled by SnipeXTrade. You do not retain individual on-chain control of deposited funds. Your account balance shown on the dashboard is an internal ledger entry maintained by SnipeXTrade, not a balance you can move directly on-chain.</p>
++        <p>Unlike the SnipeXTrade AI Bot product, this trading platform is custodial. When you deposit USDT, it is transferred to a wallet address controlled by SnipeXTrade. You do not retain individual on-chain control of deposited funds. Your account balance shown on the dashboard is an internal ledger entry maintained by SnipeXTrade, not a balance you can move directly on-chain.</p>
+ 
+         <h2>2. Trades are executed against SnipeXTrade, not a public market</h2>
+         <p>When you open a position, SnipeXTrade quotes you a price derived from third-party market data plus a spread, and takes the opposite side of your trade internally. You are not being matched with another trader or routed to an external exchange order book. This allows for instant execution without the slippage that can occur on public markets, but it also means:</p>
+diff -ruN a/otc/pages/terms.js b/otc/pages/terms.js
+--- a/otc/pages/terms.js	2026-10-05 21:01:15.699741765 +0000
++++ b/otc/pages/terms.js	2026-10-05 21:01:15.700823113 +0000
+@@ -27,7 +27,7 @@
+         </div>
+ 
+         <h2>1. Nature of the service</h2>
+-        <p>SnipeXTrade OTC ("the Platform") is a custodial trading service. By depositing funds you are transferring custody of those funds to SnipeXTrade, and you are relying on SnipeXTrade to maintain accurate records of your balance and to honor withdrawal requests in accordance with these Terms and the Risk Disclaimer.</p>
++        <p>SnipeXTrade ("the Platform") is a custodial trading service. By depositing funds you are transferring custody of those funds to SnipeXTrade, and you are relying on SnipeXTrade to maintain accurate records of your balance and to honor withdrawal requests in accordance with these Terms and the Risk Disclaimer.</p>
+ 
+         <h2>2. Account balance and ledger</h2>
+         <p>Your account balance is an internal record maintained by SnipeXTrade. It does not represent a specific, segregated, on-chain allocation of funds held on your behalf unless explicitly stated otherwise.</p>

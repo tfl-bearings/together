@@ -1,0 +1,26 @@
+diff -ruN a/otc/pages/index.js b/otc/pages/index.js
+--- a/otc/pages/index.js	2026-10-05 21:01:15.710939949 +0000
++++ b/otc/pages/index.js	2026-10-05 21:01:15.712038161 +0000
+@@ -111,7 +111,7 @@
+           <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill, minmax(240px, 1fr))', gap:'1.25rem' }}>
+             {[
+               { icon:'🔒', title:'Secure & Stable', desc:'All balances in USDT. No exposure to SOL price volatility.' },
+-              { icon:'⚡', title:'Up to 10x Leverage', desc:'Amplify your positions with up to 10x leverage on all assets.' },
++              { icon:'⚡', title:'Stop Loss & Take Profit', desc:'Set your exit levels on any position, at entry or any time after.' },
+               { icon:'🌍', title:'All Markets', desc:'Crypto, gold, silver, and stocks — all in one platform.' },
+               { icon:'📊', title:'Real-time Prices', desc:'Live prices from top data providers, updated every 30 seconds.' },
+               { icon:'🛡️', title:'Custodial Wallet Security', desc:'Deposits are held in a company-controlled wallet and tracked as a USDT balance in your account. Withdrawals are reviewed before release — see our Risk Disclaimer for details.' },
+diff -ruN a/otc/pages/risk-disclaimer.js b/otc/pages/risk-disclaimer.js
+--- a/otc/pages/risk-disclaimer.js	2026-10-05 21:01:15.710930164 +0000
++++ b/otc/pages/risk-disclaimer.js	2026-10-05 21:01:15.712027797 +0000
+@@ -37,8 +37,8 @@
+         <h2>3. Withdrawals are not instant</h2>
+         <p>Withdrawal requests are queued and reviewed by SnipeXTrade before funds are released, typically within 24 hours. This manual step exists to detect fraud and account compromise. It also means SnipeXTrade has discretion over the timing of withdrawal releases, and in cases of suspected fraud, violation of our Terms of Service, or unresolved KYC requirements, a withdrawal may be delayed or declined pending review.</p>
+ 
+-        <h2>4. Leverage risk</h2>
+-        <p>This platform offers leverage of up to 10x. Leveraged trading amplifies both gains and losses and can result in losses exceeding your initial margin. Only trade with funds you can afford to lose.</p>
++        <h2>4. You can lose your whole position</h2>
++        <p>This platform does not offer leverage: a position uses only the amount you commit to it. You can still lose all of that amount, and prices can move quickly. Only trade with funds you can afford to lose.</p>
+ 
+         <h2>5. No guarantee of fund availability</h2>
+         <p>SnipeXTrade maintains a buffer between total user balances and total open exposure, but this buffer is not a guarantee. In extreme market conditions or in the event of platform insolvency, SnipeXTrade may be unable to honor withdrawal requests in full or in a timely manner. This platform is not insured by any government deposit insurance scheme.</p>

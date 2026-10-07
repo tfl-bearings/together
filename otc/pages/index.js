@@ -1,5 +1,6 @@
 import Head from 'next/head';
 import Link from 'next/link';
+import { COPY } from '../lib/siteCopy';
 import { useState, useEffect } from 'react';
 
 export default function Landing() {
@@ -51,14 +52,14 @@ export default function Landing() {
         <div style={{ position:'absolute', top:'20%', left:'50%', transform:'translateX(-50%)', width:600, height:600, background:'radial-gradient(circle, rgba(0,212,255,0.06) 0%, transparent 70%)', pointerEvents:'none' }} />
         <div style={{ maxWidth:750, position:'relative' }}>
           <div style={{ display:'inline-block', background:'rgba(0,255,170,0.08)', border:'1px solid rgba(0,255,170,0.2)', borderRadius:20, padding:'.35rem 1rem', fontSize:'.8rem', fontWeight:600, color:'#00ffaa', marginBottom:'1.5rem', letterSpacing:'.5px' }}>
-            ⚡ INSTANT EXECUTION, NO SLIPPAGE
+            ⚡ {COPY.homeBadge}
           </div>
           <h1 style={{ fontSize:'clamp(2.5rem, 6vw, 4rem)', fontWeight:800, letterSpacing:'-1px', lineHeight:1.1, marginBottom:'1.25rem' }}>
             Trade Crypto, Metals<br />& Stocks with{' '}
             <span style={{ background:'linear-gradient(135deg,#00d4ff,#00ffaa)', WebkitBackgroundClip:'text', WebkitTextFillColor:'transparent' }}>USDT</span>
           </h1>
           <p style={{ fontSize:'1.1rem', color:'rgba(255,255,255,0.55)', lineHeight:1.7, maxWidth:550, margin:'0 auto 2.5rem' }}>
-            Live prices and instant execution. No volatility surprises — trade in stable USDT.
+            {COPY.homeHero}
           </p>
           <div style={{ display:'flex', gap:'1rem', justifyContent:'center', flexWrap:'wrap' }}>
             <Link href="/trade" className="btn btn-primary" style={{ fontSize:'1rem', padding:'.8rem 2rem' }}>Start Trading →</Link>
@@ -110,7 +111,7 @@ export default function Landing() {
           <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill, minmax(240px, 1fr))', gap:'1.25rem' }}>
             {[
               { icon:'🔒', title:'Secure & Stable', desc:'All balances in USDT. No exposure to SOL price volatility.' },
-              { icon:'⚡', title:'Instant Execution', desc:'Open and close positions instantly at live quoted prices — no slippage surprises.' },
+              { icon:'⚡', title:'Stop Loss & Take Profit', desc:'Set your exit levels on any position, at entry or any time after.' },
               { icon:'🌍', title:'All Markets', desc:'Crypto, gold, silver, and stocks — all in one platform.' },
               { icon:'📊', title:'Real-time Prices', desc:'Live prices from top data providers, updated every 30 seconds.' },
               { icon:'🛡️', title:'Custodial Wallet Security', desc:'Deposits are held in a company-controlled wallet and tracked as a USDT balance in your account. Withdrawals are reviewed before release — see our Risk Disclaimer for details.' },
@@ -135,7 +136,7 @@ export default function Landing() {
           </div>
           <div className="card" style={{ lineHeight:1.8, fontSize:'.9rem', color:'rgba(255,255,255,0.75)' }}>
             <p style={{ marginBottom:'1rem' }}><strong>This is a custodial platform.</strong> When you deposit USDT, it is sent to a wallet controlled by SnipeXTrade, not an address you individually control. Your dashboard balance is a ledger entry we maintain, not an on-chain balance you can move without going through us.</p>
-            <p style={{ marginBottom:'1rem' }}><strong>Trades execute against SnipeXTrade, not a public order book.</strong> We quote you a price (market price plus a spread) and take the other side of your trade. This is how we offer instant execution with no slippage — but it also means your gains and losses are settled directly against our pool, not matched with another trader.</p>
+            <p style={{ marginBottom:'1rem' }}><strong>{COPY.homeExecTitle}</strong> {COPY.homeExecBody}</p>
             <p style={{ marginBottom:0 }}><strong>Withdrawals are manually reviewed</strong> before funds are released back to your wallet, typically within 24 hours. This is a fraud-prevention control, and it means withdrawals are not instant or fully automated.</p>
           </div>
         </div>
