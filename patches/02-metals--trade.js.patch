@@ -1,0 +1,67 @@
+--- a/otc/pages/trade.js
++++ b/otc/pages/trade.js
+@@ -2,6 +2,7 @@
+ import Head from 'next/head';
+ import { ChartToolsStyles, DrawingToolbar, DrawingCanvas, useDrawings } from '../components/ChartDrawingTools';
+ import { PALETTE, intervalToSeconds } from '../lib/chartDrawings';
++import { chartStreamUrl, isChartable } from '../lib/chartSources';
+ 
+ const CATEGORIES = ['All', 'Crypto', 'Metals', 'Stocks'];
+ const BRANDFETCH_CLIENT_ID = process.env.NEXT_PUBLIC_BRANDFETCH_CLIENT_ID || '';
+@@ -29,7 +30,7 @@
+   useEffect(() => { setTool('cursor'); }, [symbol, interval]);
+ 
+   useEffect(() => {
+-    if (category !== 'crypto') { setStatus('unavailable'); return; }
++    if (!isChartable(category)) { setStatus('unavailable'); return; }
+     let cancelled = false;
+ 
+     (async () => {
+@@ -72,8 +73,7 @@
+ 
+         // Live tick — direct to Binance's free public WebSocket, updates just
+         // the current forming candle in real time between cron refreshes.
+-        const wsSymbol = symbol.toLowerCase() + 'usdt';
+-        const ws = new WebSocket(`wss://data-stream.binance.vision:443/ws/${wsSymbol}@kline_${interval}`);
++        const ws = new WebSocket(chartStreamUrl(symbol, category, interval));
+         ws.onmessage = (msg) => {
+           try {
+             const payload = JSON.parse(msg.data);
+@@ -154,7 +154,7 @@
+   return (
+     <div>
+       <ChartToolsStyles />
+-      {category === 'crypto' && (
++      {isChartable(category) && (
+         <div className="tf-row">
+           {TIMEFRAMES.map(tf => (
+             <button key={tf} onClick={() => setInterval_(tf)}
+@@ -175,7 +175,7 @@
+             {status === 'error' ? 'Chart temporarily unavailable' : 'Live chart not yet available for this asset'}
+           </div>
+           <div style={{ color: 'var(--text3)', fontSize: '.72rem' }}>
+-            {category === 'crypto' ? 'Data refreshes on a schedule — try again shortly' : 'Historical data for metals and stocks is coming soon'}
++            {isChartable(category) ? 'Data refreshes on a schedule — try again shortly' : 'Historical data for stocks is coming soon'}
+           </div>
+         </div>
+       ) : (
+@@ -329,7 +329,7 @@
+   // Live WebSocket price (same feed the chart uses) takes priority over the
+   // 30s-polled price — this is what was actually causing the confusing gap
+   // between what you saw and what you got when clicking Buy/Sell.
+-  const price = (asset?.category === 'crypto' && livePrice) || asset?.price || 0;
++  const price = (isChartable(asset?.category) && livePrice) || asset?.price || 0;
+   const spread = price * 0.003;
+   const displayPrice = direction === 'buy' ? price + spread : price - spread;
+   const exposure = parseFloat(amount || 0); // leverage removed — always 1x
+@@ -606,8 +606,9 @@
+             )}
+ 
+             <button className={`btn ${direction==='buy' ? 'btn-buy' : 'btn-sell'} btn-full`}
+-              onClick={openTrade} disabled={loading}>
++              onClick={openTrade} disabled={loading || (walletConnected && !(price > 0))}>
+               {loading ? <><span className="spinner" style={{width:14,height:14}} /> Opening...</>
++                : walletConnected && !(price > 0) ? 'Price unavailable'
+                 : walletConnected ? `${direction === 'buy' ? '\u25B2 BUY' : '\u25BC SELL'} ${selected}${demoMode ? ' (Demo)' : ''}`
+                 : 'Sign Up to Trade'}
+             </button>

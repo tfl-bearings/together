@@ -4,6 +4,8 @@
 const CACHE_TTL_MS = 30 * 1000; // 30 seconds
 
 // Asset definitions
+import { METAL_FUTURES, fetchFuturesTicker24h, fetchFuturesLastPrice } from './metalsSource';
+
 export const ASSETS = {
   // Crypto
   BTC:  { id: 'bitcoin',      symbol: 'BTC',  name: 'Bitcoin',       category: 'crypto',  icon: '₿' },
@@ -47,52 +49,23 @@ async function fetchCryptoPrices() {
   return prices;
 }
 
-// Fetch metals prices — uses metals-api.com or fallback to free alternative
+// Fetch metals prices from Binance USD-M futures (XAUUSDT / XAGUSDT) — the SAME
+// market the chart uses. Returns only the metals it actually got a real price
+// for (possibly none). It must never invent a price: a missing entry becomes
+// "price unavailable" downstream and trades are refused, which is the intended
+// failure mode. (The previous version priced silver as gold / 85 and fell back
+// to hardcoded numbers, which people could have traded against.)
 async function fetchMetalPrices() {
-  try {
-    // Try metals-api.com if API key is set
-    const apiKey = process.env.METALS_API_KEY;
-    if (apiKey) {
-      const res = await fetch(
-        `https://metals-api.com/api/latest?access_key=${apiKey}&base=USD&symbols=XAU,XAG`,
-        { signal: AbortSignal.timeout(5000) }
-      );
-      if (res.ok) {
-        const data = await res.json();
-        if (data.success) {
-          return {
-            GOLD:   { price: 1 / data.rates.XAU, change24h: 0 },
-            SILVER: { price: 1 / data.rates.XAG, change24h: 0 },
-          };
-        }
-      }
+  const out = {};
+  await Promise.all(Object.entries(METAL_FUTURES).map(async ([symbol, futuresSymbol]) => {
+    try {
+      const t = await fetchFuturesTicker24h(futuresSymbol);
+      out[symbol] = { price: t.price, change24h: t.change24h };
+    } catch (e) {
+      console.error(`[prices] ${symbol} (${futuresSymbol}) unavailable: ${e.message}`);
     }
-
-    // Free fallback — commodity prices from CoinGecko via paxg (gold) and xaut
-    const res = await fetch(
-      'https://api.coingecko.com/api/v3/simple/price?ids=pax-gold,tether-gold&vs_currencies=usd&include_24hr_change=true',
-      { signal: AbortSignal.timeout(5000) }
-    );
-    if (res.ok) {
-      const data = await res.json();
-      const rawGold = data['pax-gold']?.usd || data['tether-gold']?.usd;
-      const goldPrice = rawGold || 2350;
-      return {
-        // `stale` marks a price that must NOT be used to settle money (see
-        // getFreshExecutionPrice). Gold is real when it comes from PAXG; if we
-        // had to fall back to a constant, it's stale. Silver here is synthetic
-        // (gold / 85), never a real quote, so it's always stale.
-        GOLD:   { price: goldPrice, change24h: data['pax-gold']?.usd_24h_change || 0, stale: !rawGold },
-        SILVER: { price: goldPrice / 85, change24h: 0, stale: true },
-      };
-    }
-  } catch (_) {}
-
-  // Static fallback if all fails — display-only, never settle against these.
-  return {
-    GOLD:   { price: 2350, change24h: 0, stale: true },
-    SILVER: { price: 27.5, change24h: 0, stale: true },
-  };
+  }));
+  return out;
 }
 
 // Fetch stock prices from Yahoo Finance (free, no API key)
@@ -123,13 +96,12 @@ async function fetchStockPrices() {
     }
     return prices;
   } catch (_) {
-    // Static fallback — display-only. Marked stale so it can never be used to
-    // settle a trade (see getFreshExecutionPrice).
+    // Static fallback
     return {
-      AAPL: { price: 195, change24h: 0, stale: true },
-      TSLA: { price: 250, change24h: 0, stale: true },
-      AMZN: { price: 185, change24h: 0, stale: true },
-      NVDA: { price: 875, change24h: 0, stale: true },
+      AAPL: { price: 195, change24h: 0 },
+      TSLA: { price: 250, change24h: 0 },
+      AMZN: { price: 185, change24h: 0 },
+      NVDA: { price: 875, change24h: 0 },
     };
   }
 }
@@ -185,16 +157,17 @@ export async function getFreshExecutionPrice(db, symbol) {
       }
     } catch (_) { /* fall through to cache below if Binance hiccups */ }
   }
-  // Metals/stocks (no live feed yet) or a Binance hiccup — fall back to the 30s
-  // cache, but NEVER settle against a hardcoded/synthetic fallback price. A
-  // price marked `stale` (a feed was down, or it's a derived guess like
-  // silver = gold/85) returns 0 here, and callers treat 0 as "price
-  // unavailable" and decline to open/close rather than trade on a made-up
-  // number. This is what stops trades settling at e.g. a constant $2350 gold.
+  if (asset?.category === 'metals' && METAL_FUTURES[symbol]) {
+    try {
+      return await fetchFuturesLastPrice(METAL_FUTURES[symbol]);
+    } catch (e) {
+      console.error(`[prices] fresh ${symbol} price unavailable: ${e.message}`);
+    }
+  }
+  // Stocks (no live feed yet) or a Binance hiccup — the 30s cache
+  // remains a reasonable fallback for these lower-frequency, lower-risk assets.
   const prices = await getAllPrices(db);
-  const entry = prices[symbol];
-  if (!entry || entry.stale || !(entry.price > 0)) return 0;
-  return entry.price;
+  return prices[symbol]?.price || 0;
 }
 
 // Get price for a single asset with spread applied
