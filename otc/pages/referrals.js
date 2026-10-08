@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import Head from 'next/head';
+import Icon from '../components/Icon';
 
 export default function ReferralsPage({ walletAddress, walletConnected }) {
   const [info, setInfo] = useState(null);
@@ -56,7 +57,7 @@ export default function ReferralsPage({ walletAddress, walletConnected }) {
       <>
         <Head><title>Referrals | SnipeXTrade</title></Head>
         <div style={{ textAlign:'center', marginBottom:'2rem' }}>
-          <h1 style={{ fontSize:'1.9rem', fontWeight:800, marginBottom:'.5rem' }}>Become a SnipeXTrade Referral Partner</h1>
+          <h1 style={{ fontSize:'1.9rem', fontWeight:600, letterSpacing:'-.03em', marginBottom:'.5rem' }}>Become a SnipeXTrade Referral Partner</h1>
           <p style={{ color:'var(--text2)', maxWidth:520, margin:'0 auto' }}>
             Referral access is by application. Tell us a bit about your audience and we'll review it personally.
           </p>
@@ -64,7 +65,7 @@ export default function ReferralsPage({ walletAddress, walletConnected }) {
 
         <div className="card" style={{ maxWidth:480, margin:'0 auto' }}>
           {info?.referralStatus === 'rejected' && (
-            <div style={{ background:'rgba(255,80,80,0.06)', border:'1px solid rgba(255,80,80,0.2)', borderRadius:8, padding:'.75rem 1rem', marginBottom:'1rem', fontSize:'.8rem', color:'#ff5050' }}>
+            <div className="alert alert-danger">
               Your previous application wasn't approved. You're welcome to apply again with more detail.
             </div>
           )}
@@ -101,8 +102,8 @@ export default function ReferralsPage({ walletAddress, walletConnected }) {
       <>
         <Head><title>Referrals | SnipeXTrade</title></Head>
         <div style={{ textAlign:'center', padding:'4rem 1rem' }}>
-          <div style={{ fontSize:'2.5rem', marginBottom:'1rem' }}>⏳</div>
-          <h1 style={{ fontSize:'1.5rem', fontWeight:800, marginBottom:'.5rem' }}>Application under review</h1>
+          <div className="empty-icon"><Icon name="hourglass" size={22} /></div>
+          <h1 style={{ fontSize:'1.5rem', fontWeight:600, letterSpacing:'-.03em', marginBottom:'.5rem' }}>Application under review</h1>
           <p style={{ color:'var(--text2)', maxWidth:420, margin:'0 auto' }}>
             We're reviewing your submission. You'll get access here the moment it's approved.
           </p>
@@ -117,7 +118,7 @@ export default function ReferralsPage({ walletAddress, walletConnected }) {
       <Head><title>Referrals | SnipeXTrade</title></Head>
 
       <div style={{ textAlign:'center', marginBottom:'1.5rem' }}>
-        <h1 style={{ fontSize:'1.9rem', fontWeight:800, marginBottom:'.5rem' }}>Your Referral Dashboard</h1>
+        <h1 style={{ fontSize:'1.9rem', fontWeight:600, letterSpacing:'-.03em', marginBottom:'.5rem' }}>Your Referral Dashboard</h1>
         <p style={{ color:'var(--text2)', maxWidth:520, margin:'0 auto' }}>
           You earn <strong style={{ color:'var(--accent)' }}>{pct}%</strong> of what SnipeXTrade actually earns from people you refer — real revenue share, calculated daily.
         </p>

@@ -68,9 +68,11 @@ export default function KycPage({ walletAddress, walletConnected, onConnect }) {
   return (
     <>
       <Head><title>Identity Verification | SnipeXTrade</title></Head>
-      <div className="page-title">Identity Verification</div>
-      <div style={{ color:'var(--text2)', fontSize:'.82rem', marginTop:'.2rem', marginBottom:'1.5rem' }}>
-        Required once, before your first withdrawal. After approval you won't need to do this again.
+      <div className="page-head">
+        <div>
+          <h1 className="page-title">Identity Verification</h1>
+          <div className="page-sub">Required once, before your first withdrawal. After approval you won't need to do this again.</div>
+        </div>
       </div>
 
       <div className="card" style={{ maxWidth: 480 }}>

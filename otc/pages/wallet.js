@@ -1,6 +1,13 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/router';
 import Head from 'next/head';
+import Icon from '../components/Icon';
+
+const MSG_STYLE = {
+  error: { cls: 'alert-danger', icon: 'alert' },
+  warning: { cls: 'alert-warning', icon: 'hourglass' },
+  success: { cls: 'alert-success', icon: 'check' },
+};
 
 export default function WalletPage({ walletAddress, walletConnected, onConnect }) {
   const router = useRouter();
@@ -97,108 +104,108 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
 
   if (!walletConnected) {
     return (
-      <div style={{ display:'flex', alignItems:'center', justifyContent:'center', minHeight:'60vh' }}>
-        <div style={{ textAlign:'center' }}>
-          <div style={{ fontSize:'3rem', marginBottom:'1rem' }}>💳</div>
-          <div style={{ fontWeight:600, marginBottom:'1rem' }}>Sign up to manage funds</div>
-          <button className="btn btn-primary" onClick={onConnect}>Sign Up</button>
+      <div className="gate">
+        <div className="empty-state">
+          <div className="empty-icon"><Icon name="wallet" size={22} /></div>
+          <div className="empty-title">Sign up to manage funds</div>
+          Deposit and withdraw USDT on BNB Smart Chain
+          <div><button className="btn btn-primary" onClick={onConnect}>Sign Up</button></div>
         </div>
       </div>
     );
   }
 
+  const tone = MSG_STYLE[msg.type] || MSG_STYLE.success;
+  const receive = Math.max(0, parseFloat(withdrawAmt || 0) - 1);
+
   return (
     <>
       <Head><title>Wallet | SnipeXTrade</title></Head>
 
-      <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:'1.5rem' }}>
-        <div className="page-title">Wallet</div>
-        <div style={{ background:'rgba(0,255,170,0.06)', border:'1px solid rgba(0,255,170,0.15)', borderRadius:8, padding:'.5rem 1rem', fontSize:'.85rem' }}>
-          Balance: <strong style={{ color:'#00ffaa' }}>${balance.toFixed(2)} USDT</strong>
+      <div className="page-head">
+        <div>
+          <h1 className="page-title">Wallet</h1>
+          <div className="page-sub">Deposit and withdraw USDT (BEP-20)</div>
         </div>
+        <div className="pill">Balance <strong>${balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong> USDT</div>
       </div>
 
       {/* Tab switcher */}
-      <div style={{ display:'flex', gap:'.5rem', marginBottom:'1.5rem' }}>
+      <div className="seg" role="tablist" aria-label="Wallet" style={{ marginBottom:'1.25rem' }}>
         {['deposit', 'withdraw', 'history'].map(t => (
-          <button key={t} onClick={() => { setTab(t); setMsg({ type:'', text:'' }); }}
-            style={{ padding:'.5rem 1.25rem', borderRadius:8, border:'1px solid', cursor:'pointer', fontFamily:'inherit', fontWeight:600, fontSize:'.85rem', textTransform:'capitalize',
-              background: tab===t ? 'rgba(0,255,170,0.1)' : 'transparent',
-              borderColor: tab===t ? 'rgba(0,255,170,0.3)' : 'rgba(255,255,255,0.08)',
-              color: tab===t ? '#00ffaa' : 'rgba(255,255,255,0.5)' }}>
+          <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? 'active' : ''}
+            onClick={() => { setTab(t); setMsg({ type:'', text:'' }); }} style={{ textTransform:'capitalize' }}>
             {t}
           </button>
         ))}
       </div>
 
       {msg.text && (
-        <div style={{
-          background: msg.type==='error' ? 'rgba(255,80,80,0.06)' : msg.type==='warning' ? 'rgba(255,170,0,0.06)' : 'rgba(0,255,170,0.06)',
-          border: `1px solid ${msg.type==='error' ? 'rgba(255,80,80,0.2)' : msg.type==='warning' ? 'rgba(255,170,0,0.2)' : 'rgba(0,255,170,0.2)'}`,
-          borderRadius:8, padding:'.7rem 1rem', marginBottom:'1rem', fontSize:'.82rem',
-          color: msg.type==='error' ? '#ff5050' : msg.type==='warning' ? '#ffaa00' : '#00ffaa'
-        }}>
-          {msg.type==='error' ? '⚠ ' : msg.type==='warning' ? '⏳ ' : '✓ '}{msg.text}
+        <div className={`alert ${tone.cls}`} role="status" style={{ maxWidth:560 }}>
+          <Icon name={tone.icon} size={17} />
+          <div className="alert-body">{msg.text}</div>
         </div>
       )}
 
       {/* Deposit tab */}
       {tab === 'deposit' && (
-        <div style={{ maxWidth:520 }}>
-          <div className="card" style={{ marginBottom:'1rem' }}>
-            <div style={{ fontWeight:700, fontSize:'1rem', marginBottom:'1rem' }}>Deposit USDT</div>
+        <div style={{ maxWidth:560 }}>
+          <div className="card">
+            <div className="section-title" style={{ marginBottom:'1rem' }}>Deposit USDT</div>
 
-            <div style={{ background:'rgba(0,212,255,0.04)', border:'1px solid rgba(0,212,255,0.12)', borderRadius:10, padding:'1rem', marginBottom:'1.25rem' }}>
-              <div style={{ fontSize:'.82rem', color:'rgba(255,255,255,0.6)', marginBottom:'.75rem', lineHeight:'1.6' }}>
-                Send <strong style={{ color:'#fff' }}>USDT (BEP-20)</strong> to the address below on the <strong style={{ color:'#fff' }}>BNB Smart Chain</strong> network. After sending, paste your transaction hash below.
+            <div style={{ background:'var(--surface)', border:'1px solid var(--border)', borderRadius:14, padding:'1rem', marginBottom:'1.25rem' }}>
+              <div style={{ display:'flex', alignItems:'center', gap:'.4rem', marginBottom:'.75rem', flexWrap:'wrap' }}>
+                <span className="badge badge-yellow">BNB Smart Chain</span>
+                <span className="badge badge-blue">BEP-20</span>
+                <span className="badge badge-green">USDT</span>
               </div>
-              <div style={{ display:'flex', alignItems:'center', gap:'.5rem', marginBottom:'.5rem', flexWrap:'wrap' }}>
-                <span style={{ background:'rgba(243,186,47,0.12)', border:'1px solid rgba(243,186,47,0.25)', borderRadius:6, padding:'.15rem .5rem', fontSize:'.72rem', fontWeight:700, color:'#f3ba2f' }}>BNB Smart Chain</span>
-                <span style={{ background:'rgba(0,212,255,0.08)', border:'1px solid rgba(0,212,255,0.2)', borderRadius:6, padding:'.15rem .5rem', fontSize:'.72rem', fontWeight:700, color:'#00d4ff' }}>BEP-20</span>
-                <span style={{ background:'rgba(0,255,170,0.08)', border:'1px solid rgba(0,255,170,0.2)', borderRadius:6, padding:'.15rem .5rem', fontSize:'.72rem', fontWeight:700, color:'#00ffaa' }}>USDT</span>
+              <div style={{ fontSize:'.8125rem', color:'var(--text2)', marginBottom:'1rem', lineHeight:1.6 }}>
+                Send <strong style={{ color:'var(--text)' }}>USDT (BEP-20)</strong> to the address below on the <strong style={{ color:'var(--text)' }}>BNB Smart Chain</strong> network. After sending, paste your transaction hash below.
               </div>
-              <div style={{ display:'flex', gap:'1rem', alignItems:'flex-start', flexWrap:'wrap', marginBottom:'.6rem' }}>
+              <div style={{ display:'flex', gap:'1rem', alignItems:'flex-start', flexWrap:'wrap' }}>
                 {qrDataUrl && (
                   <div style={{ flexShrink:0, textAlign:'center' }}>
                     <img src={qrDataUrl} alt="Deposit address QR code" width={112} height={112}
-                      style={{ borderRadius:8, background:'#fff', padding:6 }} />
-                    <div style={{ fontSize:'.66rem', color:'rgba(255,255,255,0.35)', marginTop:'.35rem', maxWidth:112 }}>
+                      style={{ display:'block', borderRadius:12, background:'#fff', padding:6, border:'1px solid var(--border)' }} />
+                    <div style={{ fontSize:'.68rem', color:'var(--text3)', marginTop:'.4rem', maxWidth:112, lineHeight:1.4 }}>
                       Or scan from Binance or your wallet app
                     </div>
                   </div>
                 )}
-                <div style={{ flex:1, minWidth:180 }}>
-                  <div style={{ fontFamily:'monospace', fontSize:'.78rem', background:'rgba(255,255,255,0.04)', borderRadius:8, padding:'.65rem .85rem', wordBreak:'break-all', color:'rgba(255,255,255,0.8)', marginBottom:'.6rem' }}>
+                <div style={{ flex:1, minWidth:200 }}>
+                  <div className="input-label">Deposit address</div>
+                  <div className="code-box" style={{ marginBottom:'.6rem', background:'var(--surface2)' }}>
                     {masterWallet || 'Loading deposit address...'}
                   </div>
-                  <button className="btn btn-secondary" style={{ fontSize:'.78rem', padding:'.3rem .75rem' }} onClick={() => copy(masterWallet)}>
-                    {copied ? '✓ Copied!' : 'Copy Address'}
+                  <button className="btn btn-secondary btn-sm" onClick={() => copy(masterWallet)} disabled={!masterWallet}>
+                    <Icon name={copied ? 'check' : 'copy'} size={15} /> {copied ? 'Copied' : 'Copy address'}
                   </button>
                 </div>
               </div>
             </div>
 
             <div style={{ marginBottom:'1rem' }}>
-              <div className="input-label">Transaction Hash (proof of payment)</div>
-              <input className="input" placeholder="Paste your BSC tx hash here (0x...)" value={txHash} onChange={e => setTxHash(e.target.value)} />
+              <label className="input-label" htmlFor="dep-hash" style={{ display:'block' }}>Transaction hash (proof of payment)</label>
+              <input id="dep-hash" className="input mono" placeholder="Paste your BSC tx hash here (0x...)" value={txHash} onChange={e => setTxHash(e.target.value)} />
               {txHash && txHash.startsWith('0x') && (
                 <a href={`https://bscscan.com/tx/${txHash}`} target="_blank" rel="noreferrer"
-                  style={{ fontSize:'.73rem', color:'#00d4ff', marginTop:'.3rem', display:'inline-block' }}>
-                  🔍 Verify on BscScan →
+                  style={{ fontSize:'.75rem', color:'var(--info)', marginTop:'.4rem', display:'inline-flex', alignItems:'center', gap:'.3rem', fontWeight:500 }}>
+                  Verify on BscScan <Icon name="external" size={13} />
                 </a>
               )}
             </div>
             <div style={{ marginBottom:'1.25rem' }}>
-              <div className="input-label">Amount Sent (USDT)</div>
-              <input className="input" type="number" placeholder="e.g. 500" value={depositAmt} onChange={e => setDepositAmt(e.target.value)} />
+              <label className="input-label" htmlFor="dep-amt" style={{ display:'block' }}>Amount sent (USDT)</label>
+              <input id="dep-amt" className="input mono" type="number" placeholder="e.g. 500" value={depositAmt} onChange={e => setDepositAmt(e.target.value)} />
             </div>
 
             <button className="btn btn-primary btn-full" onClick={submitDeposit} disabled={loading}>
               {loading ? <><span className="spinner" style={{width:14,height:14}} /> Submitting...</> : 'Submit Deposit'}
             </button>
 
-            <div style={{ marginTop:'.75rem', fontSize:'.75rem', color:'rgba(255,255,255,0.25)', lineHeight:'1.5' }}>
-              ⚠ Only send USDT on BNB Smart Chain (BEP-20). Sending on wrong network will result in loss of funds. Deposits credited within 30 minutes.
+            <div className="alert alert-warning" style={{ marginTop:'1rem', marginBottom:0, fontSize:'.75rem' }}>
+              <Icon name="alert" size={15} />
+              <div className="alert-body">Only send USDT on BNB Smart Chain (BEP-20). Sending on the wrong network will result in loss of funds. Deposits are credited within 30 minutes.</div>
             </div>
           </div>
         </div>
@@ -206,36 +213,35 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
 
       {/* Withdraw tab */}
       {tab === 'withdraw' && (
-        <div style={{ maxWidth:520 }}>
+        <div style={{ maxWidth:560 }}>
           <div className="card">
-            <div style={{ fontWeight:700, fontSize:'1rem', marginBottom:'1rem' }}>Withdraw USDT</div>
+            <div className="section-title" style={{ marginBottom:'1rem' }}>Withdraw USDT</div>
 
             <div style={{ marginBottom:'1rem' }}>
-              <div className="input-label">Amount (USDT)</div>
-              <input className="input" type="number" placeholder="Min $10" value={withdrawAmt} onChange={e => setWithdrawAmt(e.target.value)} />
-              <div style={{ display:'flex', gap:'.4rem', marginTop:'.4rem' }}>
+              <label className="input-label" htmlFor="wd-amt" style={{ display:'block' }}>Amount (USDT)</label>
+              <input id="wd-amt" className="input mono" type="number" placeholder="Min $10" value={withdrawAmt} onChange={e => setWithdrawAmt(e.target.value)} />
+              <div style={{ display:'flex', gap:'.4rem', marginTop:'.5rem' }}>
                 {[25,50,75,100].map(pct => (
-                  <button key={pct} onClick={() => setWithdrawAmt(((balance * pct) / 100).toFixed(2))}
-                    style={{ flex:1, padding:'.2rem', background:'rgba(255,255,255,0.04)', border:'1px solid rgba(255,255,255,0.08)', borderRadius:6, color:'rgba(255,255,255,0.5)', fontSize:'.7rem', cursor:'pointer', fontFamily:'inherit' }}>
-                    {pct}%
+                  <button key={pct} type="button" className="chip" onClick={() => setWithdrawAmt(((balance * pct) / 100).toFixed(2))}>
+                    {pct === 100 ? 'Max' : `${pct}%`}
                   </button>
                 ))}
               </div>
             </div>
             <div style={{ marginBottom:'1.25rem' }}>
-              <div className="input-label">Destination USDT Address</div>
-              <input className="input" placeholder="Your USDT wallet address" value={destAddr} onChange={e => setDestAddr(e.target.value)} />
+              <label className="input-label" htmlFor="wd-dest" style={{ display:'block' }}>Destination USDT address</label>
+              <input id="wd-dest" className="input mono" placeholder="Your USDT wallet address" value={destAddr} onChange={e => setDestAddr(e.target.value)} />
             </div>
 
-            <div style={{ background:'rgba(255,255,255,0.02)', borderRadius:8, padding:'.75rem', marginBottom:'1rem', fontSize:'.8rem' }}>
-              <div style={{ display:'flex', justifyContent:'space-between', marginBottom:'.35rem' }}>
+            <div className="num" style={{ background:'var(--surface)', border:'1px solid var(--border)', borderRadius:12, padding:'.85rem .95rem', marginBottom:'1rem', fontSize:'.8125rem' }}>
+              <div style={{ display:'flex', justifyContent:'space-between', marginBottom:'.4rem' }}>
                 <span className="muted">Amount</span><span>${parseFloat(withdrawAmt||0).toFixed(2)}</span>
               </div>
-              <div style={{ display:'flex', justifyContent:'space-between', marginBottom:'.35rem' }}>
+              <div style={{ display:'flex', justifyContent:'space-between', marginBottom:'.4rem' }}>
                 <span className="muted">Fee</span><span>$1.00 USDT</span>
               </div>
-              <div style={{ display:'flex', justifyContent:'space-between', paddingTop:'.35rem', borderTop:'1px solid rgba(255,255,255,0.06)', fontWeight:600 }}>
-                <span>You receive</span><span style={{ color:'#00ffaa' }}>${Math.max(0, parseFloat(withdrawAmt||0)-1).toFixed(2)}</span>
+              <div style={{ display:'flex', justifyContent:'space-between', paddingTop:'.5rem', borderTop:'1px solid var(--border)', fontWeight:600 }}>
+                <span>You receive</span><span style={{ color:'var(--accent)' }}>${receive.toFixed(2)}</span>
               </div>
             </div>
 
@@ -243,7 +249,7 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
               {loading ? <><span className="spinner" style={{width:14,height:14}} /> Processing...</> : 'Request Withdrawal'}
             </button>
 
-            <div style={{ marginTop:'.75rem', fontSize:'.75rem', color:'rgba(255,255,255,0.25)', lineHeight:'1.5' }}>
+            <div style={{ marginTop:'.85rem', fontSize:'.75rem', color:'var(--text3)', lineHeight:1.55 }}>
               Withdrawals are processed within 24 hours. KYC required for amounts above $10,000.
             </div>
           </div>
@@ -252,9 +258,12 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
 
       {/* History tab */}
       {tab === 'history' && (
-        <div className="card" style={{ padding:0 }}>
+        <div className="card" style={{ padding:0, overflow:'hidden' }}>
           {deposits.length === 0 ? (
-            <div className="empty-state">No deposit history yet</div>
+            <div className="empty-state">
+              <div className="empty-icon"><Icon name="inbox" size={20} /></div>
+              No deposit history yet
+            </div>
           ) : (
             <div className="table-wrap">
               <table className="rt">
@@ -265,10 +274,10 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
                   {deposits.map(d => (
                     <tr key={d._id}>
                       <td data-label="Date" className="muted" style={{ fontSize:'.78rem' }}>{new Date(d.createdAt).toLocaleString()}</td>
-                      <td data-label="Amount" style={{ fontWeight:600, color:'#00ffaa' }}>${d.amountUsdt?.toFixed(2)}</td>
+                      <td data-label="Amount" className="mono" style={{ fontWeight:600 }}>${d.amountUsdt?.toFixed(2)}</td>
                       <td data-label="Network" className="muted">{d.network}</td>
-                      <td data-label="TX Hash" className="mono" style={{ fontSize:'.72rem', color:'rgba(255,255,255,0.4)' }}>{d.txHash?.slice(0,16)}...</td>
-                      <td data-label="Status"><span className={`badge ${d.status==='approved' ? 'badge-green' : d.status==='rejected' ? 'badge-red' : 'badge-yellow'}`}>{d.status}</span></td>
+                      <td data-label="TX Hash" className="mono" style={{ fontSize:'.75rem', color:'var(--text3)' }}>{d.txHash?.slice(0,16)}...</td>
+                      <td data-label="Status"><span className={`badge ${d.status==='approved' ? 'badge-green' : d.status==='rejected' ? 'badge-red' : 'badge-yellow'}`} style={{ textTransform:'capitalize' }}>{d.status}</span></td>
                     </tr>
                   ))}
                 </tbody>

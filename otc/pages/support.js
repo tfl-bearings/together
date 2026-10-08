@@ -1,8 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
 import Head from 'next/head';
+import Icon from '../components/Icon';
 
 const STATUS_LABEL = { open: 'Waiting for reply', in_progress: 'We are on it', resolved: 'Resolved', closed: 'Closed' };
-const STATUS_COLOR = { open: '#ffaa00', in_progress: '#00d4ff', resolved: '#00ffaa', closed: 'rgba(255,255,255,0.4)' };
+const STATUS_COLOR = { open: 'var(--warning)', in_progress: 'var(--info)', resolved: 'var(--accent)', closed: 'var(--text3)' };
 
 function when(d) {
   const t = new Date(d); if (isNaN(t)) return '';
@@ -95,9 +96,11 @@ export default function Support({ walletAddress, walletConnected, onConnect, use
   return (
     <>
       <Head><title>Support | SnipeXTrade</title></Head>
-      <div className="page-title" style={{ marginBottom: '.25rem' }}>Support</div>
-      <div style={{ color: 'var(--text2)', fontSize: '.85rem', marginBottom: '1.5rem' }}>
-        Send us a message and we will reply here, usually within 24 hours.
+      <div className="page-head">
+        <div>
+          <h1 className="page-title">Support</h1>
+          <div className="page-sub">Send us a message and we will reply here, usually within 24 hours.</div>
+        </div>
       </div>
 
       <div style={{ maxWidth: 680 }}>
@@ -110,8 +113,8 @@ export default function Support({ walletAddress, walletConnected, onConnect, use
 
         {!walletConnected ? (
           <div className="card" style={{ textAlign: 'center', padding: '2rem' }}>
-            <div style={{ fontSize: '2.5rem', marginBottom: '.75rem' }}>💬</div>
-            <div style={{ fontWeight: 600, marginBottom: '.4rem' }}>Sign in to message support</div>
+            <div className="empty-icon"><Icon name="chat" size={22} /></div>
+            <div className="empty-title">Sign in to message support</div>
             <div style={{ color: 'var(--text2)', fontSize: '.85rem', marginBottom: '1.25rem' }}>
               Signing in means your conversation stays on your account, so you can read our reply right here.
             </div>
@@ -181,14 +184,14 @@ export default function Support({ walletAddress, walletConnected, onConnect, use
         ) : (
           <>
             <button className="btn btn-primary" style={{ marginBottom: '1rem' }} onClick={() => { setShowNew(true); setMsg(null); }}>
-              + New message
+              <Icon name="plus" size={16} /> New message
             </button>
             {tickets === null ? (
               <div className="card" style={{ textAlign: 'center', color: 'var(--text3)', fontSize: '.85rem' }}>Loading...</div>
             ) : tickets.length === 0 ? (
               <div className="card" style={{ textAlign: 'center', padding: '2rem' }}>
-                <div style={{ fontSize: '2.5rem', marginBottom: '.75rem' }}>💬</div>
-                <div style={{ fontWeight: 600, marginBottom: '.3rem' }}>No messages yet</div>
+                <div className="empty-icon"><Icon name="chat" size={22} /></div>
+                <div className="empty-title">No messages yet</div>
                 <div style={{ color: 'var(--text2)', fontSize: '.85rem' }}>Send us a message and our reply will appear here.</div>
               </div>
             ) : (

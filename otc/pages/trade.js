@@ -1,12 +1,44 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import Head from 'next/head';
 import { ChartToolsStyles, DrawingToolbar, DrawingCanvas, useDrawings } from '../components/ChartDrawingTools';
+import Icon from '../components/Icon';
 import { PALETTE, intervalToSeconds } from '../lib/chartDrawings';
 import { chartStreamUrl, isChartable } from '../lib/chartSources';
 
 const CATEGORIES = ['All', 'Crypto', 'Metals', 'Stocks'];
 const BRANDFETCH_CLIENT_ID = process.env.NEXT_PUBLIC_BRANDFETCH_CLIENT_ID || '';
 const TIMEFRAMES = ['1m', '5m', '15m', '30m', '1h', '4h', '1d']; // real Binance intervals
+
+function readChartTheme() {
+  const s = getComputedStyle(document.documentElement);
+  const v = (name, fallback) => s.getPropertyValue(name).trim() || fallback;
+  return {
+    text: v('--text3', '#7C8597'), grid: v('--chart-grid', 'rgba(255,255,255,0.045)'), border: v('--border', '#1D232D'),
+    up: v('--accent', '#22D3A6'), down: v('--danger', '#F7546E'), label: v('--raised', '#1F2530'), font: v('--font-mono', 'monospace'),
+  };
+}
+
+function chartOptions(c, LineStyle) {
+  const cross = { color: c.text, width: 1, style: LineStyle.Dashed, labelBackgroundColor: c.label };
+  return {
+    layout: { background: { type: 'solid', color: 'transparent' }, textColor: c.text, fontFamily: c.font, fontSize: 11 },
+    grid: { vertLines: { color: c.grid }, horzLines: { color: c.grid } },
+    crosshair: { vertLine: cross, horzLine: cross },
+    timeScale: { borderColor: c.border, timeVisible: true, secondsVisible: false },
+    rightPriceScale: { borderColor: c.border },
+  };
+}
+
+// Bumps whenever <html data-theme> flips, so canvas-drawn chart colours can follow it.
+function useThemeVersion() {
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    const mo = new MutationObserver(() => setVersion(v => v + 1));
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    return () => mo.disconnect();
+  }, []);
+  return version;
+}
 
 // Real candlestick chart. Historical candles come from our own cached mirror
 // of Binance's real data (see fetch-candles.js). The CURRENT candle updates
@@ -28,6 +60,7 @@ function PriceChart({ symbol, category, trades = [], onLivePrice }) {
   const [tool, setTool] = useState('cursor');
   const [drawColor, setDrawColor] = useState(PALETTE[0]);
   useEffect(() => { setTool('cursor'); }, [symbol, interval]);
+  const themeVersion = useThemeVersion();
 
   useEffect(() => {
     if (!isChartable(category)) { setStatus('unavailable'); return; }
@@ -36,7 +69,7 @@ function PriceChart({ symbol, category, trades = [], onLivePrice }) {
     (async () => {
       setStatus('loading');
       try {
-        const { createChart, ColorType, LineStyle } = await import('lightweight-charts');
+        const { createChart, LineStyle } = await import('lightweight-charts');
         const res = await fetch(`/api/candles?symbol=${symbol}&interval=${interval}`);
         const data = await res.json();
         if (cancelled) return;
@@ -46,23 +79,15 @@ function PriceChart({ symbol, category, trades = [], onLivePrice }) {
         if (chartRef.current) { chartRef.current.remove(); chartRef.current = null; }
         if (!containerRef.current) return;
 
-        const styles = getComputedStyle(document.documentElement);
-        const textColor = styles.getPropertyValue('--text2').trim() || '#8A93A6';
-        const gridColor = styles.getPropertyValue('--border').trim() || '#242C3B';
-        const accent = styles.getPropertyValue('--accent').trim() || '#00C2A8';
-        const danger = styles.getPropertyValue('--danger').trim() || '#FF5470';
-
+        const c = readChartTheme();
         const chart = createChart(containerRef.current, {
-          layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor },
-          grid: { vertLines: { color: gridColor }, horzLines: { color: gridColor } },
+          ...chartOptions(c, LineStyle),
           autoSize: true, // follows its container (rotation, sidebar, keyboard); height comes from .chart-box
           handleScroll: { vertTouchDrag: false }, // vertical swipes scroll the page instead of getting trapped by the chart
-          timeScale: { borderColor: gridColor },
-          rightPriceScale: { borderColor: gridColor },
         });
         const series = chart.addCandlestickSeries({
-          upColor: accent, downColor: danger, borderVisible: false,
-          wickUpColor: accent, wickDownColor: danger,
+          upColor: c.up, downColor: c.down, borderVisible: false,
+          wickUpColor: c.up, wickDownColor: c.down,
         });
         series.setData(data.candles);
         timesRef.current = data.candles.map(c => c.time);
@@ -109,6 +134,18 @@ function PriceChart({ symbol, category, trades = [], onLivePrice }) {
     };
   }, [symbol, category, interval]);
 
+  useEffect(() => {
+    if (!themeVersion || status !== 'ok' || !chartRef.current || !seriesRef.current) return;
+    let cancelled = false;
+    import('lightweight-charts').then(({ LineStyle }) => {
+      if (cancelled || !chartRef.current || !seriesRef.current) return;
+      const c = readChartTheme();
+      chartRef.current.applyOptions(chartOptions(c, LineStyle));
+      seriesRef.current.applyOptions({ upColor: c.up, downColor: c.down, wickUpColor: c.up, wickDownColor: c.down });
+    });
+    return () => { cancelled = true; };
+  }, [themeVersion, status]);
+
   // Draws a horizontal dashed line at entry price for every OPEN trade only —
   // closed trades draw nothing at all, so nothing lingers on the chart after
   // you close a position. Green for buy, red for sell, label is just
@@ -127,13 +164,11 @@ function PriceChart({ symbol, category, trades = [], onLivePrice }) {
       priceLinesRef.current.forEach(pl => { try { seriesRef.current.removePriceLine(pl); } catch (_) {} });
       priceLinesRef.current = [];
 
-      const styles = getComputedStyle(document.documentElement);
-      const accent = styles.getPropertyValue('--accent').trim() || '#00C2A8';
-      const danger = styles.getPropertyValue('--danger').trim() || '#FF5470';
+      const { up, down } = readChartTheme();
 
       trades.forEach(t => {
         if (t.status !== 'open') return; // closed trades draw nothing — no lingering markers
-        const color = t.direction === 'buy' ? accent : danger;
+        const color = t.direction === 'buy' ? up : down;
         const pnl = typeof t.pnl === 'number' ? t.pnl : 0;
         const pnlText = `${pnl >= 0 ? '+' : '-'}$${Math.abs(pnl).toFixed(2)}`;
         // Exact entry time, to the second — makes the kind of comparison you
@@ -149,29 +184,31 @@ function PriceChart({ symbol, category, trades = [], onLivePrice }) {
     })();
 
     return () => { cancelled = true; };
-  }, [trades, status]);
+  }, [trades, status, themeVersion]);
 
   return (
     <div>
       <ChartToolsStyles />
       {isChartable(category) && (
-        <div className="tf-row">
+        <div className="tf-row" role="group" aria-label="Chart timeframe">
           {TIMEFRAMES.map(tf => (
-            <button key={tf} onClick={() => setInterval_(tf)}
-              style={{ padding: '.3rem .6rem', borderRadius: 6, border: '1px solid', cursor: 'pointer', fontFamily: 'var(--font-mono)', fontSize: '.72rem', fontWeight: 600,
-                background: interval === tf ? 'var(--accent-bg)' : 'transparent',
-                borderColor: interval === tf ? 'var(--border-strong)' : 'transparent',
-                color: interval === tf ? 'var(--accent)' : 'var(--text2)' }}>
+            <button key={tf} type="button" onClick={() => setInterval_(tf)} className={`tf-btn${interval === tf ? ' active' : ''}`} aria-pressed={interval === tf}>
               {tf}
             </button>
           ))}
+          {status === 'ok' && (
+            <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '.45rem', fontSize: '.72rem', color: 'var(--text3)', paddingLeft: '.75rem', flexShrink: 0 }}>
+              <span className="live-dot" /> Live
+            </span>
+          )}
         </div>
       )}
 
       {status === 'unavailable' || status === 'error' ? (
         <div className="chart-box" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: '.5rem',
-          background: 'radial-gradient(ellipse 500px 260px at 50% 0%, var(--accent-bg) 0%, transparent 72%), var(--bg)' }}>
-          <div style={{ color: 'var(--text3)', fontSize: '.85rem' }}>
+          background: 'radial-gradient(ellipse 500px 260px at 50% 0%, var(--accent-bg) 0%, transparent 72%), var(--surface)' }}>
+          <div className="empty-icon" style={{ marginBottom: '.5rem' }}><Icon name="chart" size={20} /></div>
+          <div style={{ color: 'var(--text2)', fontSize: '.875rem', fontWeight: 500 }}>
             {status === 'error' ? 'Chart temporarily unavailable' : 'Live chart not yet available for this asset'}
           </div>
           <div style={{ color: 'var(--text3)', fontSize: '.72rem' }}>
@@ -229,7 +266,7 @@ function AssetLogo({ symbol, category, fallbackText, size = 32 }) {
     <span style={{
       fontSize: fallbackText?.length > 2 ? size * 0.26 + 'px' : fallbackText?.length > 1 ? size * 0.36 + 'px' : size * 0.5 + 'px',
       fontWeight: 700, width: size, height: size, display: 'flex', alignItems: 'center', justifyContent: 'center',
-      background: 'var(--accent-bg)', borderRadius: '50%', letterSpacing: '-0.03em', flexShrink: 0 }}>
+      background: 'var(--accent-bg)', color: 'var(--accent)', borderRadius: '50%', letterSpacing: '-0.03em', flexShrink: 0 }}>
       {fallbackText || '•'}
     </span>
   );
@@ -439,30 +476,24 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
   return (
     <>
       <Head><title>Trade | SnipeXTrade</title></Head>
-      <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:'1.5rem', flexWrap:'wrap', gap:'1rem' }}>
+      <div className="page-head">
         <div>
-          <div className="page-title">Trade</div>
-          <div style={{ color:'var(--text2)', fontSize:'.82rem', marginTop:'.2rem' }}>Trade crypto, metals & stocks with USDT</div>
+          <h1 className="page-title">Trade</h1>
+          <div className="page-sub">Trade crypto, metals & stocks with USDT</div>
         </div>
-        <div style={{ display:'flex', alignItems:'center', gap:'.6rem', flexWrap:'wrap' }}>
-          <button onClick={() => setDemoMode(m => !m)}
-            style={{ display:'flex', alignItems:'center', gap:'.5rem', padding:'.4rem .85rem', borderRadius:8, border:'1px solid', cursor:'pointer', fontFamily:'inherit', fontSize:'.8rem', fontWeight:600,
-              background: demoMode ? 'rgba(255,170,0,0.1)' : 'var(--surface)', borderColor: demoMode ? 'rgba(255,170,0,0.4)' : 'var(--border)', color: demoMode ? '#ffaa00' : 'var(--text2)' }}>
-            <span style={{ width:7, height:7, borderRadius:'50%', background: demoMode ? '#ffaa00' : 'var(--text3)' }} />
-            {demoMode ? 'DEMO MODE — no real funds' : 'Switch to Demo'}
+        <div style={{ display:'flex', alignItems:'center', gap:'.5rem', flexWrap:'wrap' }}>
+          <button type="button" className={`pill${demoMode ? ' warn' : ''}`} onClick={() => setDemoMode(m => !m)} aria-pressed={demoMode}>
+            <span style={{ width:7, height:7, borderRadius:'50%', background: demoMode ? 'var(--warning)' : 'var(--text3)' }} />
+            {demoMode ? 'Demo mode — no real funds' : 'Switch to demo'}
           </button>
           {walletConnected && !demoMode && (
-            <div style={{ background:'var(--accent-bg)', border:'1px solid var(--border)', borderRadius:8, padding:'.4rem .85rem', fontSize:'.82rem' }}>
-              Balance: <strong className="mono" style={{ color:'var(--accent)' }}>${balance.toFixed(2)} USDT</strong>
-            </div>
+            <div className="pill">Balance <strong>${balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong><span className="hide-m">USDT</span></div>
           )}
           {walletConnected && demoMode && demoData?.demoModeEnabled && (
-            <div style={{ background:'rgba(255,170,0,0.08)', border:'1px solid rgba(255,170,0,0.3)', borderRadius:8, padding:'.4rem .85rem', fontSize:'.82rem' }}>
-              Demo Balance: <strong className="mono" style={{ color:'#ffaa00' }}>${(demoData.demoBalance || 0).toFixed(2)} USDT</strong>
-            </div>
+            <div className="pill warn">Demo balance <strong>${(demoData.demoBalance || 0).toFixed(2)}</strong> USDT</div>
           )}
-          <button className="btn btn-secondary" onClick={fetchPrices} style={{ fontSize:'.78rem', padding:'.4rem .8rem' }}>
-            {refreshing ? '\u27F3' : '\u21BB'} Refresh
+          <button type="button" className="theme-toggle" onClick={fetchPrices} aria-label="Refresh prices" title="Refresh prices">
+            <Icon name="refresh" size={16} className={refreshing ? 'spin' : undefined} />
           </button>
         </div>
       </div>
@@ -474,28 +505,24 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
           <div className="card" style={{ padding:0, overflow:'hidden' }}>
 
             {/* Asset selector trigger (opens modal) */}
-            <div style={{ padding:'1rem 1.25rem', borderBottom:'1px solid var(--border)', display:'flex', alignItems:'center', justifyContent:'space-between', flexWrap:'wrap', gap:'.75rem' }}>
-              <button onClick={() => setAssetModalOpen(true)} style={{
-                display:'flex', alignItems:'center', gap:'.65rem', background:'var(--surface)', border:'1px solid var(--border-strong)',
-                borderRadius:10, padding:'.5rem .9rem .5rem .5rem', cursor:'pointer', fontFamily:'inherit' }}>
-                <AssetLogo symbol={selected} category={asset?.category} fallbackText={asset?.icon} size={32} />
+            <div className="card-head">
+              <button type="button" onClick={() => setAssetModalOpen(true)} aria-haspopup="dialog" style={{
+                display:'flex', alignItems:'center', gap:'.7rem', background:'var(--surface)', border:'1px solid var(--border)',
+                borderRadius:12, padding:'.4rem .75rem .4rem .4rem', cursor:'pointer', fontFamily:'inherit', color:'var(--text)' }}>
+                <AssetLogo symbol={selected} category={asset?.category} fallbackText={asset?.icon} size={34} />
                 <span style={{ textAlign:'left' }}>
-                  <div style={{ fontWeight:700, fontSize:'.9rem', color:'var(--text)' }}>{asset?.name || selected}</div>
-                  <div style={{ fontSize:'.7rem', color:'var(--text2)' }}>{selected} / USDT</div>
+                  <div style={{ fontWeight:600, fontSize:'.9375rem', letterSpacing:'-.01em' }}>{asset?.name || selected}</div>
+                  <div style={{ fontSize:'.72rem', color:'var(--text3)' }}>{selected} / USDT</div>
                 </span>
-                <span style={{ color:'var(--text2)', marginLeft:'.2rem', display:'flex', alignItems:'center' }}>
-                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg>
-                </span>
+                <span style={{ color:'var(--text3)', marginLeft:'.15rem', display:'flex' }}><Icon name="chevron" size={16} /></span>
               </button>
-              <div style={{ display:'flex', alignItems:'baseline', gap:'.6rem' }}>
-                <div className="mono" style={{ fontSize:'1.35rem', fontWeight:700, color:'var(--text)' }}>
+              <div style={{ display:'flex', alignItems:'center', gap:'.65rem' }}>
+                <div className="num" style={{ fontSize:'1.5rem', fontWeight:600, letterSpacing:'-.025em', color:'var(--text)' }}>
                   ${price < 1 ? price.toFixed(4) : price.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})}
                 </div>
-                <div className="mono" style={{ fontSize:'.85rem', fontWeight:600, padding:'.2rem .5rem', borderRadius:6,
-                  color: (asset?.change24h||0) >= 0 ? 'var(--accent)' : 'var(--danger)',
-                  background: (asset?.change24h||0) >= 0 ? 'var(--accent-bg)' : 'var(--danger-bg)' }}>
+                <span className={`badge ${(asset?.change24h||0) >= 0 ? 'badge-green' : 'badge-red'}`} style={{ fontSize:'.78rem', height:26 }}>
                   {(asset?.change24h||0) >= 0 ? '+' : ''}{(asset?.change24h||0).toFixed(2)}%
-                </div>
+                </span>
               </div>
             </div>
 
@@ -508,8 +535,8 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
         <div className="trade-ticket">
           {demoMode && !demoData?.demoModeEnabled ? (
             <div className="card">
-              <div style={{ fontWeight:700, marginBottom:'.5rem' }}>Start Demo Trading</div>
-              <div style={{ color:'var(--text2)', fontSize:'.82rem', marginBottom:'1rem' }}>Pick a virtual starting balance — no real funds involved. Reset anytime.</div>
+              <div className="section-title" style={{ marginBottom:'.35rem' }}>Start demo trading</div>
+              <div style={{ color:'var(--text2)', fontSize:'.8125rem', marginBottom:'1rem', lineHeight:1.55 }}>Pick a virtual starting balance — no real funds involved. Reset anytime.</div>
               <div className="input-label">Starting balance ($10 – $10,000)</div>
               <input className="input mono" type="number" min="10" max="10000" value={demoStartAmount} onChange={e => setDemoStartAmount(e.target.value)} style={{ marginBottom:'1rem' }} />
               <button className="btn btn-primary btn-full" onClick={startDemo} disabled={demoStarting || !walletConnected}>
@@ -519,23 +546,21 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
           ) : (
           <div className="card">
             {demoMode && demoData?.demoModeEnabled && (
-              <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', padding:'.6rem .75rem', background:'rgba(255,170,0,0.06)', border:'1px solid rgba(255,170,0,0.25)', borderRadius:8, marginBottom:'1.1rem' }}>
+              <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', gap:'.75rem', padding:'.7rem .85rem', background:'var(--warning-bg)', border:'1px solid color-mix(in srgb, var(--warning) 28%, transparent)', borderRadius:12, marginBottom:'1.1rem' }}>
                 <div>
-                  <div style={{ fontSize:'.8rem', fontWeight:600, color:'#ffaa00' }}>AlgoBot (Demo)</div>
-                  <div style={{ fontSize:'.7rem', color:'var(--text3)' }}>Real signals, simulated on your demo balance</div>
+                  <div style={{ fontSize:'.8125rem', fontWeight:600, color:'var(--warning)' }}>AlgoBot (Demo)</div>
+                  <div style={{ fontSize:'.72rem', color:'var(--text2)' }}>Real signals, simulated on your demo balance</div>
                 </div>
-                <button onClick={() => toggleDemoBot(!demoData.demoBotEnabled)}
-                  style={{ width:40, height:22, borderRadius:11, border:'none', cursor:'pointer', position:'relative', background: demoData.demoBotEnabled ? '#ffaa00' : 'var(--border-strong)' }}>
-                  <span style={{ position:'absolute', top:2, left: demoData.demoBotEnabled ? 20 : 2, width:18, height:18, borderRadius:'50%', background:'#fff', transition:'left .15s' }} />
-                </button>
+                <button type="button" role="switch" aria-checked={!!demoData.demoBotEnabled} aria-label="Demo AlgoBot"
+                  className={`switch${demoData.demoBotEnabled ? ' on' : ''}`} onClick={() => toggleDemoBot(!demoData.demoBotEnabled)} />
               </div>
             )}
             {/* Buy / Sell toggle */}
-            <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:'.5rem', marginBottom:'1.25rem' }}>
-              <button className={`btn ${direction==='buy' ? 'btn-buy' : 'btn-secondary'} btn-full`} onClick={() => setDirection('buy')}>
+            <div className="side-toggle" role="group" aria-label="Trade direction">
+              <button type="button" className={direction === 'buy' ? 'on-buy' : ''} aria-pressed={direction === 'buy'} onClick={() => setDirection('buy')}>
                 ▲ BUY
               </button>
-              <button className={`btn ${direction==='sell' ? 'btn-sell' : 'btn-secondary'} btn-full`} onClick={() => setDirection('sell')}>
+              <button type="button" className={direction === 'sell' ? 'on-sell' : ''} aria-pressed={direction === 'sell'} onClick={() => setDirection('sell')}>
                 ▼ SELL
               </button>
             </div>
@@ -545,15 +570,14 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
               <div className="input-label">Amount (USDT)</div>
               <input className="input mono" type="number" placeholder="Min $10" value={amount} onChange={e => setAmount(e.target.value)} min="10" />
               {walletConnected && (
-                <div style={{ display:'flex', gap:'.4rem', marginTop:'.4rem' }}>
+                <div style={{ display:'flex', gap:'.4rem', marginTop:'.5rem' }}>
                   {[25, 50, 75, 100].map(pct => (
-                    <button key={pct} onClick={() => {
+                    <button key={pct} type="button" onClick={() => {
                       const availableBalance = demoMode ? (demoData?.demoBalance || 0) : balance;
                       setAmount(((availableBalance * pct) / 100).toFixed(2));
                     }}
-                      className="mono pct-btn"
-                      style={{ flex:1, padding:'.2rem', background:'var(--surface)', border:'1px solid var(--border)', borderRadius:6, color:'var(--text2)', fontSize:'.7rem', cursor:'pointer', fontFamily:'inherit' }}>
-                      {pct}%
+                      className="chip pct-btn">
+                      {pct === 100 ? 'Max' : `${pct}%`}
                     </button>
                   ))}
                 </div>
@@ -574,7 +598,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
 
             {/* Trade summary */}
             {amount && parseFloat(amount) > 0 && (
-              <div style={{ background:'var(--surface)', border:'1px solid var(--border)', borderRadius:8, padding:'.85rem', marginBottom:'1rem', fontSize:'.8rem' }}>
+              <div className="num" style={{ background:'var(--surface)', border:'1px solid var(--border)', borderRadius:12, padding:'.85rem .95rem', marginBottom:'1rem', fontSize:'.8125rem' }}>
                 <div style={{ display:'flex', justifyContent:'space-between', marginBottom:'.4rem' }}>
                   <span className="muted">Entry price</span>
                   <span className="mono">${displayPrice < 1 ? displayPrice.toFixed(4) : displayPrice.toFixed(2)}</span>
@@ -595,14 +619,10 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
             )}
 
             {error && (
-              <div style={{ background:'var(--danger-bg)', border:'1px solid var(--border-strong)', borderRadius:8, padding:'.65rem .9rem', marginBottom:'.85rem', fontSize:'.8rem', color:'var(--danger)' }}>
-                ⚠ {error}
-              </div>
+              <div className="alert alert-danger" role="alert"><Icon name="alert" size={16} /><div className="alert-body">{error}</div></div>
             )}
             {success && (
-              <div style={{ background:'var(--accent-bg)', border:'1px solid var(--border-strong)', borderRadius:8, padding:'.65rem .9rem', marginBottom:'.85rem', fontSize:'.8rem', color:'var(--accent)' }}>
-                ✓ {success}
-              </div>
+              <div className="alert alert-success" role="status"><Icon name="check" size={16} /><div className="alert-body">{success}</div></div>
             )}
 
             <button className={`btn ${direction==='buy' ? 'btn-buy' : 'btn-sell'} btn-full`}
@@ -614,7 +634,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
             </button>
 
             <div style={{ marginTop:'.75rem', fontSize:'.72rem', color:'var(--text3)', textAlign:'center', lineHeight:'1.5' }}>
-              Spread: 0.3% | Prices sourced from live feeds
+              Spread 0.3% · Prices sourced from live feeds
             </div>
           </div>
           )}
@@ -625,18 +645,24 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
       {walletConnected && (() => {
         const openPositions = demoMode ? (demoData?.openTrades || []) : (userTrades.filter(t => t.status === 'open'));
         return (
-          <div className="card" style={{ padding:0, marginTop:'1.5rem', overflow:'hidden' }}>
-            <div style={{ padding:'1rem 1.25rem', fontWeight:700, fontSize:'.9rem', borderBottom:'1px solid var(--border)', display:'flex', alignItems:'center', justifyContent:'space-between', flexWrap:'wrap', gap:'.6rem' }}>
-              <span>Open Positions {demoMode && <span style={{ color:'#ffaa00', fontWeight:600, fontSize:'.75rem' }}>(Demo)</span>}</span>
+          <div className="card" style={{ padding:0, marginTop:'1.25rem', overflow:'hidden' }}>
+            <div className="card-head">
+              <span className="section-title">
+                Open positions
+                <span className="badge badge-neutral">{openPositions.length}</span>
+                {demoMode && <span className="badge badge-yellow">Demo</span>}
+              </span>
               {openPositions.length > 0 && (
-                <button className="btn btn-danger" style={{ fontSize:'.78rem', padding:'.4rem .9rem' }}
-                  disabled={closingAll} onClick={closeAllPositions}>
-                  {closingAll ? 'Closing all...' : `Close All (${openPositions.length})`}
+                <button className="btn btn-danger btn-sm" disabled={closingAll} onClick={closeAllPositions}>
+                  {closingAll ? 'Closing all...' : `Close all (${openPositions.length})`}
                 </button>
               )}
             </div>
             {openPositions.length === 0 ? (
-              <div className="empty-state">No open positions{demoMode ? ' in demo' : ''}.</div>
+              <div className="empty-state">
+                <div className="empty-icon"><Icon name="inbox" size={20} /></div>
+                No open positions{demoMode ? ' in demo' : ''}.
+              </div>
             ) : (
               <div className="table-wrap">
                 <table className="rt">
@@ -645,7 +671,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
                     {openPositions.map(t => (
                       <tr key={t._id}>
                         <td data-label="Asset" style={{ fontWeight:600 }}>{t.symbol}</td>
-                        <td data-label="Direction" className={t.direction === 'buy' ? 'green' : 'red'} style={{ textTransform:'uppercase', fontSize:'.75rem', fontWeight:700 }}>{t.direction}</td>
+                        <td data-label="Direction"><span className={`badge ${t.direction === 'buy' ? 'badge-green' : 'badge-red'}`}>{t.direction?.toUpperCase()}</span></td>
                         <td data-label="Entry" className="mono"><div className="rt-cell">
                           ${t.entryPrice?.toFixed(4)}
                           {t.marketPriceAtEntry && (
@@ -658,24 +684,25 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
                         <td data-label="Size" className="mono">${t.amount?.toFixed(2)}</td>
                         <td data-label="SL / TP" className="mono" style={{ fontSize:'.75rem', color:'var(--text3)' }}>
                           {editingSltpId === t._id ? (
-                            <div className="rt-edit" style={{ display:'flex', gap:'.3rem', alignItems:'center' }}>
-                              <input className="input mono" value={editSl} onChange={e => setEditSl(e.target.value)} placeholder="SL" style={{ width:70, padding:'.25rem .4rem', fontSize:'.72rem' }} />
-                              <input className="input mono" value={editTp} onChange={e => setEditTp(e.target.value)} placeholder="TP" style={{ width:70, padding:'.25rem .4rem', fontSize:'.72rem' }} />
-                              <button className="btn btn-primary" style={{ fontSize:'.68rem', padding:'.25rem .5rem' }} disabled={savingSltp} onClick={() => saveSltp(t._id)}>{savingSltp ? '...' : 'Save'}</button>
-                              <button className="btn btn-secondary" style={{ fontSize:'.68rem', padding:'.25rem .5rem' }} onClick={() => setEditingSltpId('')}>✕</button>
+                            <div className="rt-edit" style={{ display:'flex', gap:'.35rem', alignItems:'center' }}>
+                              <input className="input mono" value={editSl} onChange={e => setEditSl(e.target.value)} placeholder="SL" aria-label="Stop loss" style={{ width:84, minHeight:30, padding:'.3rem .5rem', fontSize:'.75rem' }} />
+                              <input className="input mono" value={editTp} onChange={e => setEditTp(e.target.value)} placeholder="TP" aria-label="Take profit" style={{ width:84, minHeight:30, padding:'.3rem .5rem', fontSize:'.75rem' }} />
+                              <button className="btn btn-primary btn-sm" disabled={savingSltp} onClick={() => saveSltp(t._id)}>{savingSltp ? '...' : 'Save'}</button>
+                              <button className="icon-btn" aria-label="Cancel editing" onClick={() => setEditingSltpId('')}><Icon name="close" size={16} /></button>
                             </div>
                           ) : (
-                            <span style={{ cursor:'pointer' }} onClick={() => startEditSltp(t)}>
-                              {t.stopLoss ? `SL $${t.stopLoss}` : '— SL'} / {t.takeProfit ? `TP $${t.takeProfit}` : '— TP'} <span style={{ color:'var(--accent)' }}>Edit</span>
+                            <span>
+                              {t.stopLoss ? `SL $${t.stopLoss}` : '— SL'} / {t.takeProfit ? `TP $${t.takeProfit}` : '— TP'}{' '}
+                              <button type="button" className="link-btn" style={{ fontSize:'.75rem', marginLeft:'.25rem' }} onClick={() => startEditSltp(t)}>Edit</button>
                             </span>
                           )}
                         </td>
-                        <td data-label="P&L" className={`mono ${(t.pnl||0) >= 0 ? 'green' : 'red'}`}>{(t.pnl||0) >= 0 ? '+' : ''}${(t.pnl||0).toFixed(2)}</td>
+                        <td data-label="P&L" className={`mono ${(t.pnl||0) >= 0 ? 'green' : 'red'}`}>{(t.pnl||0) >= 0 ? '+' : '-'}${Math.abs(t.pnl||0).toFixed(2)}</td>
                         <td data-label="Opened" className="mono" style={{ fontSize:'.72rem', color:'var(--text3)' }}>
                           {t.openedAt ? new Date(t.openedAt).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit', second:'2-digit' }) : '—'}
                         </td>
                         <td data-label="" className="rt-action">
-                          <button className="btn btn-secondary" style={{ fontSize:'.75rem', padding:'.35rem .75rem' }}
+                          <button className="btn btn-secondary btn-sm"
                             onClick={() => closePosition(t._id)} disabled={closingId === t._id}>
                             {closingId === t._id ? '...' : 'Close'}
                           </button>
@@ -693,45 +720,42 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
       {/* Asset selector modal */}
       {assetModalOpen && (
         <div className="modal-overlay" onClick={() => setAssetModalOpen(false)}>
-          <div className="modal" style={{ maxWidth: 560 }} onClick={e => e.stopPropagation()}>
-            <div className="modal-hd" style={{ display:'flex', alignItems:'center', justifyContent:'space-between' }}>
+          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="asset-title" style={{ maxWidth: 560 }} onClick={e => e.stopPropagation()}>
+            <div className="modal-hd" style={{ display:'flex', alignItems:'flex-start', justifyContent:'space-between', gap:'1rem' }}>
               <div>
-                <div className="modal-title">Select asset</div>
+                <div className="modal-title" id="asset-title">Select asset</div>
                 <div className="modal-sub">Crypto, metals and stocks — settled in USDT</div>
               </div>
-              <button onClick={() => setAssetModalOpen(false)} style={{ background:'transparent', border:'none', color:'var(--text2)', fontSize:'1.2rem', cursor:'pointer', padding:'.25rem .5rem' }}>✕</button>
+              <button className="icon-btn" onClick={() => setAssetModalOpen(false)} aria-label="Close"><Icon name="close" size={18} /></button>
             </div>
 
-            <div style={{ padding:'.85rem 1.5rem 0', display:'flex', gap:'.4rem', flexWrap:'wrap' }}>
-              {CATEGORIES.map(c => (
-                <button key={c} onClick={() => setCategory(c)}
-                  style={{ padding:'.35rem .85rem', borderRadius:20, border:'1px solid', fontSize:'.78rem', fontWeight:600, cursor:'pointer', fontFamily:'inherit',
-                    background: category===c ? 'var(--accent-bg)' : 'var(--surface)',
-                    borderColor: category===c ? 'var(--border-strong)' : 'var(--border)',
-                    color: category===c ? 'var(--accent)' : 'var(--text2)' }}>
-                  {c}
-                </button>
-              ))}
+            <div style={{ padding:'.9rem 1.5rem 0' }}>
+              <div className="seg" role="group" aria-label="Asset category">
+                {CATEGORIES.map(c => (
+                  <button key={c} type="button" className={category === c ? 'active' : ''} aria-pressed={category === c} onClick={() => setCategory(c)}>
+                    {c}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <div className="modal-body asset-list" style={{ paddingTop:'1rem' }}>
+            <div className="modal-body asset-list" style={{ paddingTop:'.75rem' }}>
               {filtered.length === 0 ? (
                 <div className="empty-state">Loading prices...</div>
               ) : filtered.map(([symbol, a]) => (
-                <div key={symbol} onClick={() => { setSelected(symbol); setAssetModalOpen(false); }}
-                  style={{ display:'flex', alignItems:'center', padding:'.6rem .5rem', borderRadius:8, cursor:'pointer',
-                    background: selected===symbol ? 'var(--accent-bg)' : 'transparent' }}>
-                  <AssetLogo symbol={symbol} category={a.category} fallbackText={a.icon} size={32} />
-                  <div style={{ flex:1, marginLeft:'.5rem' }}>
-                    <div style={{ fontWeight:600, fontSize:'.85rem' }}>{a.symbol}</div>
-                    <div style={{ fontSize:'.72rem', color:'var(--text3)' }}>{a.name}</div>
+                <button key={symbol} type="button" className={`asset-row${selected === symbol ? ' selected' : ''}`}
+                  onClick={() => { setSelected(symbol); setAssetModalOpen(false); }}>
+                  <AssetLogo symbol={symbol} category={a.category} fallbackText={a.icon} size={34} />
+                  <div style={{ flex:1, minWidth:0 }}>
+                    <div style={{ fontWeight:600, fontSize:'.875rem' }}>{a.symbol}</div>
+                    <div style={{ fontSize:'.75rem', color:'var(--text3)' }}>{a.name}</div>
                   </div>
-                  <div className="mono asset-price" style={{ fontSize:'.82rem', fontWeight:600 }}>${fmtPrice(a.price)}</div>
-                  <div className="mono asset-change" style={{ fontSize:'.78rem', fontWeight:600, color: (a.change24h||0) >= 0 ? 'var(--accent)' : 'var(--danger)' }}>
+                  <div className="num asset-price" style={{ fontSize:'.85rem', fontWeight:600 }}>${fmtPrice(a.price)}</div>
+                  <div className="num asset-change" style={{ fontSize:'.8rem', fontWeight:600, color: (a.change24h||0) >= 0 ? 'var(--accent)' : 'var(--danger)' }}>
                     {(a.change24h||0) >= 0 ? '+' : ''}{(a.change24h||0).toFixed(2)}%
                   </div>
-                  <div className="mono asset-spread" style={{ fontSize:'.72rem', color:'var(--text3)' }}>0.3%</div>
-                </div>
+                  <div className="num asset-spread" style={{ fontSize:'.75rem', color:'var(--text3)' }}>0.3%</div>
+                </button>
               ))}
             </div>
           </div>

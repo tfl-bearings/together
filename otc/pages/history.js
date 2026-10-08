@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import Head from 'next/head';
+import Icon from '../components/Icon';
 
 export default function History({ walletAddress, walletConnected, onConnect }) {
   const [trades, setTrades] = useState([]);
@@ -17,11 +18,12 @@ export default function History({ walletAddress, walletConnected, onConnect }) {
 
   if (!walletConnected) {
     return (
-      <div style={{ display:'flex', alignItems:'center', justifyContent:'center', minHeight:'60vh' }}>
-        <div style={{ textAlign:'center' }}>
-          <div style={{ fontSize:'3rem', marginBottom:'1rem' }}>📋</div>
-          <div style={{ fontWeight:600, marginBottom:'1rem' }}>Sign up to view history</div>
-          <button className="btn btn-primary" onClick={onConnect}>Sign Up</button>
+      <div className="gate">
+        <div className="empty-state">
+          <div className="empty-icon"><Icon name="list" size={22} /></div>
+          <div className="empty-title">Sign up to view history</div>
+          Every closed trade, with entry, exit and P&L
+          <div><button className="btn btn-primary" onClick={onConnect}>Sign Up</button></div>
         </div>
       </div>
     );
@@ -31,30 +33,33 @@ export default function History({ walletAddress, walletConnected, onConnect }) {
     <>
       <Head><title>History | SnipeXTrade</title></Head>
 
-      <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:'1.5rem' }}>
-        <div className="page-title">Trade History</div>
+      <div className="page-head">
+        <div>
+          <h1 className="page-title">Trade History</h1>
+          <div className="page-sub">All closed positions on your account</div>
+        </div>
       </div>
 
-      <div className="grid-4" style={{ marginBottom:'1.5rem' }}>
+      <div className="grid-4" style={{ marginBottom:'1.25rem' }}>
         {[
-          { label:'Total Trades', value: stats.totalTrades || 0 },
-          { label:'Win Rate', value: `${stats.winRate || 0}%` },
+          { label:'Total trades', value: stats.totalTrades || 0 },
+          { label:'Win rate', value: `${stats.winRate || 0}%` },
           { label:'Wins / Losses', value: `${stats.wins||0} / ${stats.losses||0}` },
-          { label:'Total P&L', value: `${(stats.totalPnl||0) >= 0 ? '+' : ''}$${(stats.totalPnl||0).toFixed(2)}`, color: (stats.totalPnl||0) >= 0 ? '#00ffaa' : '#ff5050' },
+          { label:'Total P&L', value: `${(stats.totalPnl||0) >= 0 ? '+' : '-'}$${Math.abs(stats.totalPnl||0).toFixed(2)}`, color: (stats.totalPnl||0) >= 0 ? 'var(--accent)' : 'var(--danger)' },
         ].map((s,i) => (
           <div className="card" key={i}>
             <div className="card-title">{s.label}</div>
-            <div style={{ fontSize:'1.4rem', fontWeight:700, color: s.color || '#fff' }}>{s.value}</div>
+            <div className="card-value" style={{ color: s.color }}>{s.value}</div>
           </div>
         ))}
       </div>
 
-      <div className="card" style={{ padding:0 }}>
+      <div className="card" style={{ padding:0, overflow:'hidden' }}>
         {loading ? (
           <div className="empty-state"><div className="spinner" style={{ margin:'0 auto .75rem' }} />Loading...</div>
         ) : trades.length === 0 ? (
           <div className="empty-state">
-            <div style={{ fontSize:'2rem', marginBottom:'.5rem' }}>📭</div>
+            <div className="empty-icon"><Icon name="inbox" size={20} /></div>
             No closed trades yet. Start trading to see your history here.
           </div>
         ) : (
@@ -70,13 +75,13 @@ export default function History({ walletAddress, walletConnected, onConnect }) {
                     <td data-label="Asset"><strong>{t.symbol}</strong></td>
                     <td data-label="Direction"><span className={`badge ${t.direction==='buy' ? 'badge-green' : 'badge-red'}`}>{t.direction?.toUpperCase()}</span></td>
                     <td data-label="Margin" className="mono">${(t.amount||0).toFixed(2)}</td>
-                    <td data-label="Leverage"><span className="badge badge-blue">{t.leverage}x</span></td>
+                    <td data-label="Leverage"><span className="badge badge-neutral">{t.leverage}x</span></td>
                     <td data-label="Entry" className="mono" style={{ fontSize:'.78rem' }}>${(t.entryPrice||0).toFixed(4)}</td>
                     <td data-label="Exit" className="mono" style={{ fontSize:'.78rem' }}>${(t.exitPrice||0).toFixed(4)}</td>
-                    <td data-label="P&L" className="mono" style={{ fontWeight:600, color: (t.pnl||0) >= 0 ? '#00ffaa' : '#ff5050' }}>
-                      {(t.pnl||0) >= 0 ? '+' : ''}${(t.pnl||0).toFixed(2)}
+                    <td data-label="P&L" className="mono" style={{ fontWeight:600, color: (t.pnl||0) >= 0 ? 'var(--accent)' : 'var(--danger)' }}>
+                      {(t.pnl||0) >= 0 ? '+' : '-'}${Math.abs(t.pnl||0).toFixed(2)}
                     </td>
-                    <td data-label="Reason" className="muted" style={{ fontSize:'.75rem' }}>{t.closeReason === 'admin_force_close' ? '⚠ Admin' : 'Manual'}</td>
+                    <td data-label="Reason">{t.closeReason === 'admin_force_close' ? <span className="badge badge-yellow">Admin</span> : <span className="badge badge-neutral">Manual</span>}</td>
                   </tr>
                 ))}
               </tbody>
