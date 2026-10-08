@@ -6,11 +6,7 @@
 
 import { connectToDatabase } from '../../lib/mongodb';
 import { getBotActivitySummary } from '../../lib/botActivity';
-
-// Monthly subscription price in USDT. Keep this the same number the checkout
-// screen and subscribe.js use — if they ever disagree, the customer sees one
-// price and gets charged another.
-const BOT_PRICE_USDT = Number(process.env.BOT_PRICE_USDT || 100);
+import { getBotPrice } from '../../lib/botPricing';
 
 const ACTIVITY_LIMIT = 10;
 
@@ -26,7 +22,7 @@ function daysBetween(from, to) {
 
 // Works out the subscription state from the user document.
 // Returns a plain object the page can render without any further logic.
-function readSubscription(user, now) {
+function readSubscription(user, now, priceUsdt) {
   const expiresAt = toDate(user.botExpiresAt);
   const revoked = user.botRevoked === true;
   const active = !revoked && !!expiresAt && expiresAt.getTime() > now.getTime();
@@ -38,7 +34,7 @@ function readSubscription(user, now) {
     daysRemaining: active ? Math.max(0, daysBetween(now, expiresAt)) : 0,
     // The user's own on/off switch. Only meaningful while `active` is true.
     running: active && user.botRunning === true,
-    priceUsdt: BOT_PRICE_USDT,
+    priceUsdt,
     // True once they have ever paid — lets the page say "renew" instead of
     // "subscribe" for someone whose month lapsed.
     everSubscribed: !!expiresAt,
@@ -69,7 +65,10 @@ export default async function handler(req, res) {
     if (!user) return res.status(404).json({ error: 'User not found' });
 
     const now = new Date();
-    const subscription = readSubscription(user, now);
+
+    // Price comes from platform_config so admin can change it with no deploy.
+    const priceUsdt = await getBotPrice(db);
+    const subscription = readSubscription(user, now, priceUsdt);
 
     const { recent, open, performance } = await getBotActivitySummary(
       db,
@@ -80,7 +79,7 @@ export default async function handler(req, res) {
     return res.status(200).json({
       balance: Number((user.balanceUsdt || 0).toFixed(2)),
       // Can they afford to subscribe right now? Saves the page doing the maths.
-      canAfford: (user.balanceUsdt || 0) >= BOT_PRICE_USDT,
+      canAfford: (user.balanceUsdt || 0) >= priceUsdt,
       frozen: user.frozen === true,
       tradingFrozen: user.tradingFrozen === true,
 
