@@ -1,0 +1,145 @@
+diff -ruN a/otc/lib/siteCopy.js b/otc/lib/siteCopy.js
+--- a/otc/lib/siteCopy.js	1970-01-01 00:00:00.000000000 +0000
++++ b/otc/lib/siteCopy.js	2026-10-05 21:01:15.706851853 +0000
+@@ -0,0 +1,58 @@
++// Plain-language disclosures about HOW trades are executed, in one place.
++//
++// These statements are legal/consumer disclosures: people deposit real money
++// relying on them. They must describe what the platform ACTUALLY does.
++//
++//   NEXT_PUBLIC_LIVE_EXECUTION unset (default) -> the model the code implements
++//       today: manual trades are settled against SnipeXTrade as counterparty
++//       (executionVenue 'internal_book'); only AlgoBot trades go to Binance.
++//   NEXT_PUBLIC_LIVE_EXECUTION=true -> ONLY once every manual trade is routed
++//       to Binance and verified. Then SnipeXTrade is no longer the counterparty
++//       and the wording below changes accordingly.
++//
++// Strict match on the string 'true' on purpose: 'TRUE', '1', 'yes' do nothing,
++// so a typo can never silently switch the wording. NEXT_PUBLIC_ variables are
++// baked in at build time: change it in Vercel, then redeploy.
++
++export const LIVE_EXECUTION = process.env.NEXT_PUBLIC_LIVE_EXECUTION === 'true';
++
++export const INTERNAL_COPY = {
++  termsExecution:
++    'Trades you open on the Platform are executed bilaterally between you and SnipeXTrade at a quoted price, and SnipeXTrade is the counterparty to those trades. The exception is AlgoBot: trades placed automatically by AlgoBot are routed to the Binance exchange, and SnipeXTrade is not the counterparty to them.',
++  riskExecHeading: 'Trades are executed against SnipeXTrade, not a public market',
++  riskExecBody:
++    'When you open a position, SnipeXTrade quotes you a price derived from third-party market data plus a spread, and takes the opposite side of your trade internally. You are not being matched with another trader or routed to an external exchange order book. This allows for instant execution without the slippage that can occur on public markets, but it also means:',
++  riskExecBullets: [
++    "Your profits are paid out of SnipeXTrade's pooled funds.",
++    'Your losses are retained by SnipeXTrade.',
++    'SnipeXTrade has a direct financial interest in the outcome of your trades.',
++  ],
++  riskExecAlgobot:
++    'AlgoBot is different. Trades placed automatically by AlgoBot are routed to the Binance exchange and executed on its live market. SnipeXTrade is not the counterparty to those trades and, like any trade on a live market, they can be affected by slippage and partial fills.',
++  homeBadge: 'INSTANT EXECUTION, NO SLIPPAGE',
++  homeHero: 'Live prices and instant execution. No volatility surprises — trade in stable USDT.',
++  homeExecTitle: 'Trades execute against SnipeXTrade, not a public order book.',
++  homeExecBody:
++    'We quote you a price (market price plus a spread) and take the other side of your trade. This is how we offer instant execution with no slippage — but it also means your gains and losses are settled directly against our pool, not matched with another trader. AlgoBot trades are the exception: they are placed on the real exchange, where SnipeXTrade is not your counterparty.',
++};
++
++export const LIVE_COPY = {
++  termsExecution:
++    'Orders you place on the Platform are routed by SnipeXTrade to the Binance exchange and executed on its live market. SnipeXTrade is not the counterparty to your trades. Execution prices and fills are determined by the exchange; any spread or fee SnipeXTrade charges is described in section 7. [Confirm before publishing: how fees and any spread are applied, and what happens when an order cannot be filled in full.]',
++  riskExecHeading: 'Trades are executed on the Binance exchange',
++  riskExecBody:
++    'When you open a position, SnipeXTrade routes your order to the Binance exchange, where it is executed on a live market against other participants. SnipeXTrade is not the counterparty to your trade. Because this is a live market:',
++  riskExecBullets: [
++    'The price you receive can differ from the price shown when you placed the order (slippage), particularly in fast-moving markets.',
++    'Orders may fill partially or not at all, and exchange outages, limits or maintenance can delay or prevent execution.',
++    "Your funds remain in SnipeXTrade's custody (see section 1).",
++  ],
++  riskExecAlgobot: null,
++  homeBadge: 'REAL-MARKET EXECUTION',
++  homeHero: 'Live prices and real-market execution. Hold your balance in stable USDT.',
++  homeExecTitle: 'Trades execute on the real market.',
++  homeExecBody:
++    'Your orders are routed to Binance and filled on its live market, so SnipeXTrade is not the counterparty to your trades. Prices and fills come from the exchange, which means slippage is possible and orders can fill partially.',
++};
++
++export const COPY = LIVE_EXECUTION ? LIVE_COPY : INTERNAL_COPY;
+diff -ruN a/otc/pages/index.js b/otc/pages/index.js
+--- a/otc/pages/index.js	2026-10-05 21:01:15.705776571 +0000
++++ b/otc/pages/index.js	2026-10-05 21:01:15.706828639 +0000
+@@ -1,5 +1,6 @@
+ import Head from 'next/head';
+ import Link from 'next/link';
++import { COPY } from '../lib/siteCopy';
+ import { useState, useEffect } from 'react';
+ 
+ export default function Landing() {
+@@ -51,14 +52,14 @@
+         <div style={{ position:'absolute', top:'20%', left:'50%', transform:'translateX(-50%)', width:600, height:600, background:'radial-gradient(circle, rgba(0,212,255,0.06) 0%, transparent 70%)', pointerEvents:'none' }} />
+         <div style={{ maxWidth:750, position:'relative' }}>
+           <div style={{ display:'inline-block', background:'rgba(0,255,170,0.08)', border:'1px solid rgba(0,255,170,0.2)', borderRadius:20, padding:'.35rem 1rem', fontSize:'.8rem', fontWeight:600, color:'#00ffaa', marginBottom:'1.5rem', letterSpacing:'.5px' }}>
+-            ⚡ INSTANT EXECUTION, NO SLIPPAGE
++            ⚡ {COPY.homeBadge}
+           </div>
+           <h1 style={{ fontSize:'clamp(2.5rem, 6vw, 4rem)', fontWeight:800, letterSpacing:'-1px', lineHeight:1.1, marginBottom:'1.25rem' }}>
+             Trade Crypto, Metals<br />& Stocks with{' '}
+             <span style={{ background:'linear-gradient(135deg,#00d4ff,#00ffaa)', WebkitBackgroundClip:'text', WebkitTextFillColor:'transparent' }}>USDT</span>
+           </h1>
+           <p style={{ fontSize:'1.1rem', color:'rgba(255,255,255,0.55)', lineHeight:1.7, maxWidth:550, margin:'0 auto 2.5rem' }}>
+-            Live prices, up to 10x leverage, and instant execution. No volatility surprises — trade in stable USDT.
++            {COPY.homeHero}
+           </p>
+           <div style={{ display:'flex', gap:'1rem', justifyContent:'center', flexWrap:'wrap' }}>
+             <Link href="/trade" className="btn btn-primary" style={{ fontSize:'1rem', padding:'.8rem 2rem' }}>Start Trading →</Link>
+@@ -135,7 +136,7 @@
+           </div>
+           <div className="card" style={{ lineHeight:1.8, fontSize:'.9rem', color:'rgba(255,255,255,0.75)' }}>
+             <p style={{ marginBottom:'1rem' }}><strong>This is a custodial platform.</strong> When you deposit USDT, it is sent to a wallet controlled by SnipeXTrade, not an address you individually control. Your dashboard balance is a ledger entry we maintain, not an on-chain balance you can move without going through us.</p>
+-            <p style={{ marginBottom:'1rem' }}><strong>Trades execute against SnipeXTrade, not a public order book.</strong> We quote you a price (market price plus a spread) and take the other side of your trade. This is how we offer instant execution with no slippage — but it also means your gains and losses are settled directly against our pool, not matched with another trader.</p>
++            <p style={{ marginBottom:'1rem' }}><strong>{COPY.homeExecTitle}</strong> {COPY.homeExecBody}</p>
+             <p style={{ marginBottom:0 }}><strong>Withdrawals are manually reviewed</strong> before funds are released back to your wallet, typically within 24 hours. This is a fraud-prevention control, and it means withdrawals are not instant or fully automated.</p>
+           </div>
+         </div>
+diff -ruN a/otc/pages/risk-disclaimer.js b/otc/pages/risk-disclaimer.js
+--- a/otc/pages/risk-disclaimer.js	2026-10-05 21:01:15.705767508 +0000
++++ b/otc/pages/risk-disclaimer.js	2026-10-05 21:01:15.706818683 +0000
+@@ -1,5 +1,6 @@
+ import Head from 'next/head';
+ import Link from 'next/link';
++import { COPY } from '../lib/siteCopy';
+ 
+ export default function RiskDisclaimer() {
+   return (
+@@ -26,13 +27,12 @@
+         <h2>1. This is a custodial platform</h2>
+         <p>Unlike the SnipeXTrade AI Bot product, this trading platform is custodial. When you deposit USDT, it is transferred to a wallet address controlled by SnipeXTrade. You do not retain individual on-chain control of deposited funds. Your account balance shown on the dashboard is an internal ledger entry maintained by SnipeXTrade, not a balance you can move directly on-chain.</p>
+ 
+-        <h2>2. Trades are executed against SnipeXTrade, not a public market</h2>
+-        <p>When you open a position, SnipeXTrade quotes you a price derived from third-party market data plus a spread, and takes the opposite side of your trade internally. You are not being matched with another trader or routed to an external exchange order book. This allows for instant execution without the slippage that can occur on public markets, but it also means:</p>
++        <h2>2. {COPY.riskExecHeading}</h2>
++        <p>{COPY.riskExecBody}</p>
+         <ul>
+-          <li>Your profits are paid out of SnipeXTrade's pooled funds.</li>
+-          <li>Your losses are retained by SnipeXTrade.</li>
+-          <li>SnipeXTrade has a direct financial interest in the outcome of your trades.</li>
++          {COPY.riskExecBullets.map((b, i) => <li key={i}>{b}</li>)}
+         </ul>
++        {COPY.riskExecAlgobot && <p>{COPY.riskExecAlgobot}</p>}
+ 
+         <h2>3. Withdrawals are not instant</h2>
+         <p>Withdrawal requests are queued and reviewed by SnipeXTrade before funds are released, typically within 24 hours. This manual step exists to detect fraud and account compromise. It also means SnipeXTrade has discretion over the timing of withdrawal releases, and in cases of suspected fraud, violation of our Terms of Service, or unresolved KYC requirements, a withdrawal may be delayed or declined pending review.</p>
+diff -ruN a/otc/pages/terms.js b/otc/pages/terms.js
+--- a/otc/pages/terms.js	2026-10-05 21:01:15.705746893 +0000
++++ b/otc/pages/terms.js	2026-10-05 21:01:15.706799044 +0000
+@@ -1,5 +1,6 @@
+ import Head from 'next/head';
+ import Link from 'next/link';
++import { COPY } from '../lib/siteCopy';
+ 
+ export default function Terms() {
+   return (
+@@ -33,7 +34,7 @@
+         <p>Your account balance is an internal record maintained by SnipeXTrade. It does not represent a specific, segregated, on-chain allocation of funds held on your behalf unless explicitly stated otherwise.</p>
+ 
+         <h2>3. Trade execution</h2>
+-        <p>All trades are executed bilaterally between you and SnipeXTrade at a quoted price. SnipeXTrade is the counterparty to every trade you open on the Platform.</p>
++        <p>{COPY.termsExecution}</p>
+ 
+         <h2>4. Withdrawals</h2>
+         <p>Withdrawal requests are subject to manual review. SnipeXTrade may request additional identity verification (KYC) for withdrawals above [$10,000] or where fraud is suspected. SnipeXTrade aims to process withdrawal requests within [24 hours] but does not guarantee a specific processing time.</p>

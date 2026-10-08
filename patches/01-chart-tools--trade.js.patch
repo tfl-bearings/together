@@ -1,0 +1,70 @@
+--- a/otc/pages/trade.js
++++ b/otc/pages/trade.js
+@@ -1,5 +1,7 @@
+ import { useState, useEffect, useCallback, useRef } from 'react';
+ import Head from 'next/head';
++import { ChartToolsStyles, DrawingToolbar, DrawingCanvas, useDrawings } from '../components/ChartDrawingTools';
++import { PALETTE, intervalToSeconds } from '../lib/chartDrawings';
+ 
+ const CATEGORIES = ['All', 'Crypto', 'Metals', 'Stocks'];
+ const BRANDFETCH_CLIENT_ID = process.env.NEXT_PUBLIC_BRANDFETCH_CLIENT_ID || '';
+@@ -19,6 +21,13 @@
+   const [interval, setInterval_] = useState('15m');
+   const [status, setStatus] = useState('loading'); // loading | ok | unavailable | error
+ 
++  // Drawing tools (see components/ChartDrawingTools.js)
++  const timesRef = useRef([]); // candle open-times, so drawings can be placed in time/price space
++  const { drawings, add: addDrawing, remove: removeDrawing, undo: undoDrawing, clear: clearDrawings } = useDrawings(symbol);
++  const [tool, setTool] = useState('cursor');
++  const [drawColor, setDrawColor] = useState(PALETTE[0]);
++  useEffect(() => { setTool('cursor'); }, [symbol, interval]);
++
+   useEffect(() => {
+     if (category !== 'crypto') { setStatus('unavailable'); return; }
+     let cancelled = false;
+@@ -55,6 +64,7 @@
+           wickUpColor: accent, wickDownColor: danger,
+         });
+         series.setData(data.candles);
++        timesRef.current = data.candles.map(c => c.time);
+         chart.timeScale().fitContent();
+ 
+         chartRef.current = chart;
+@@ -73,6 +83,9 @@
+               time: Math.floor(k.t / 1000),
+               open: parseFloat(k.o), high: parseFloat(k.h), low: parseFloat(k.l), close: parseFloat(k.c),
+             });
++            const barTime = Math.floor(k.t / 1000);
++            const ts = timesRef.current;
++            if (!ts.length || barTime > ts[ts.length - 1]) ts.push(barTime);
+             // Feed the same live price up to the trade ticket — this is
+             // exactly what was missing: the header/ticket price was on a
+             // 30s poll while the chart updated in real time, so what you
+@@ -140,6 +153,7 @@
+ 
+   return (
+     <div>
++      <ChartToolsStyles />
+       {category === 'crypto' && (
+         <div className="tf-row">
+           {TIMEFRAMES.map(tf => (
+@@ -165,7 +179,18 @@
+           </div>
+         </div>
+       ) : (
+-        <div ref={containerRef} className="chart-box" />
++        <div className="cd-wrap">
++          <DrawingToolbar tool={tool} setTool={setTool} color={drawColor} setColor={setDrawColor}
++            count={drawings.length} onUndo={undoDrawing} onClear={clearDrawings} />
++          <div className="cd-area">
++            <div ref={containerRef} className="chart-box" />
++            {status === 'ok' && (
++              <DrawingCanvas chartRef={chartRef} seriesRef={seriesRef} timesRef={timesRef}
++                intervalSec={intervalToSeconds(interval)} drawings={drawings} tool={tool} color={drawColor}
++                onAdd={addDrawing} onRemove={removeDrawing} onToolDone={() => setTool('cursor')} />
++            )}
++          </div>
++        </div>
+       )}
+     </div>
+   );

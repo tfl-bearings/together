@@ -1,0 +1,23 @@
+--- a/otc/lib/prices.js
++++ b/otc/lib/prices.js
+@@ -95,14 +95,12 @@
+       }
+     }
+     return prices;
+-  } catch (_) {
+-    // Static fallback
+-    return {
+-      AAPL: { price: 195, change24h: 0 },
+-      TSLA: { price: 250, change24h: 0 },
+-      AMZN: { price: 185, change24h: 0 },
+-      NVDA: { price: 875, change24h: 0 },
+-    };
++  } catch (e) {
++    // No hardcoded fallback prices: a stale invented number that people can
++    // trade against is worse than "unavailable". Missing => price 0 => trades
++    // are refused until a real stock data source is connected.
++    console.error('[prices] stock prices unavailable:', e.message);
++    return {};
+   }
+ }
+ 

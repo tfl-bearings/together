@@ -1,0 +1,90 @@
+--- a/otc/lib/prices.js
++++ b/otc/lib/prices.js
+@@ -4,6 +4,8 @@
+ const CACHE_TTL_MS = 30 * 1000; // 30 seconds
+ 
+ // Asset definitions
++import { METAL_FUTURES, fetchFuturesTicker24h, fetchFuturesLastPrice } from './metalsSource';
++
+ export const ASSETS = {
+   // Crypto
+   BTC:  { id: 'bitcoin',      symbol: 'BTC',  name: 'Bitcoin',       category: 'crypto',  icon: '₿' },
+@@ -47,47 +49,23 @@
+   return prices;
+ }
+ 
+-// Fetch metals prices — uses metals-api.com or fallback to free alternative
++// Fetch metals prices from Binance USD-M futures (XAUUSDT / XAGUSDT) — the SAME
++// market the chart uses. Returns only the metals it actually got a real price
++// for (possibly none). It must never invent a price: a missing entry becomes
++// "price unavailable" downstream and trades are refused, which is the intended
++// failure mode. (The previous version priced silver as gold / 85 and fell back
++// to hardcoded numbers, which people could have traded against.)
+ async function fetchMetalPrices() {
+-  try {
+-    // Try metals-api.com if API key is set
+-    const apiKey = process.env.METALS_API_KEY;
+-    if (apiKey) {
+-      const res = await fetch(
+-        `https://metals-api.com/api/latest?access_key=${apiKey}&base=USD&symbols=XAU,XAG`,
+-        { signal: AbortSignal.timeout(5000) }
+-      );
+-      if (res.ok) {
+-        const data = await res.json();
+-        if (data.success) {
+-          return {
+-            GOLD:   { price: 1 / data.rates.XAU, change24h: 0 },
+-            SILVER: { price: 1 / data.rates.XAG, change24h: 0 },
+-          };
+-        }
+-      }
+-    }
+-
+-    // Free fallback — commodity prices from CoinGecko via paxg (gold) and xaut
+-    const res = await fetch(
+-      'https://api.coingecko.com/api/v3/simple/price?ids=pax-gold,tether-gold&vs_currencies=usd&include_24hr_change=true',
+-      { signal: AbortSignal.timeout(5000) }
+-    );
+-    if (res.ok) {
+-      const data = await res.json();
+-      const goldPrice = data['pax-gold']?.usd || data['tether-gold']?.usd || 2350;
+-      return {
+-        GOLD:   { price: goldPrice, change24h: data['pax-gold']?.usd_24h_change || 0 },
+-        SILVER: { price: goldPrice / 85, change24h: 0 }, // rough gold/silver ratio
+-      };
++  const out = {};
++  await Promise.all(Object.entries(METAL_FUTURES).map(async ([symbol, futuresSymbol]) => {
++    try {
++      const t = await fetchFuturesTicker24h(futuresSymbol);
++      out[symbol] = { price: t.price, change24h: t.change24h };
++    } catch (e) {
++      console.error(`[prices] ${symbol} (${futuresSymbol}) unavailable: ${e.message}`);
+     }
+-  } catch (_) {}
+-
+-  // Static fallback if all fails
+-  return {
+-    GOLD:   { price: 2350, change24h: 0 },
+-    SILVER: { price: 27.5, change24h: 0 },
+-  };
++  }));
++  return out;
+ }
+ 
+ // Fetch stock prices from Yahoo Finance (free, no API key)
+@@ -179,7 +157,14 @@
+       }
+     } catch (_) { /* fall through to cache below if Binance hiccups */ }
+   }
+-  // Metals/stocks (no live feed yet) or a Binance hiccup — the 30s cache
++  if (asset?.category === 'metals' && METAL_FUTURES[symbol]) {
++    try {
++      return await fetchFuturesLastPrice(METAL_FUTURES[symbol]);
++    } catch (e) {
++      console.error(`[prices] fresh ${symbol} price unavailable: ${e.message}`);
++    }
++  }
++  // Stocks (no live feed yet) or a Binance hiccup — the 30s cache
+   // remains a reasonable fallback for these lower-frequency, lower-risk assets.
+   const prices = await getAllPrices(db);
+   return prices[symbol]?.price || 0;

@@ -1,0 +1,791 @@
+diff -ruN a/admin/pages/api/support.js b/admin/pages/api/support.js
+--- a/admin/pages/api/support.js	2026-10-07 19:14:48.159944369 +0000
++++ b/admin/pages/api/support.js	2026-10-07 19:14:48.174436213 +0000
+@@ -2,30 +2,97 @@
+ import { requireAdmin } from '../../lib/middleware';
+ import { ObjectId } from 'mongodb';
+ 
++// Support tickets, admin side. Replies written here appear in the customer's own
++// Support page on the main site — nothing is emailed.
++//
++// GET  ?status=open|in_progress|resolved|closed   -> the list (with unread counts)
++// POST { action: 'reply' }    -> adds your reply to the conversation
++// POST { action: 'status' }   -> changes the status
++// POST { action: 'note' }     -> private note, never shown to the customer
++
++const MAX_REPLY = 4000;
++const MAX_THREAD = 100;
++const STATUSES = ['open', 'in_progress', 'resolved', 'closed'];
++
+ export default async function handler(req, res) {
++  res.setHeader('Cache-Control', 'no-store');
+   const session = await requireAdmin(req, res);
+   if (!session) return;
+ 
+-  const { db } = await connectToDatabase();
+-
+-  if (req.method === 'GET') {
+-    const { status } = req.query;
+-    const query = status ? { status } : {};
+-    const tickets = await db.collection('support_tickets').find(query).sort({ createdAt: -1 }).limit(100).toArray();
+-    return res.status(200).json({ tickets });
+-  }
+-
+-  if (req.method === 'POST') {
+-    const { ticketId, status, adminNote } = req.body;
+-    if (!ticketId) return res.status(400).json({ error: 'ticketId required' });
+-
+-    await db.collection('support_tickets').updateOne(
+-      { _id: new ObjectId(ticketId) },
+-      { $set: { status, adminNote, updatedBy: session.email, updatedAt: new Date() } }
+-    );
+-
+-    return res.status(200).json({ success: true });
++  try {
++    const { db } = await connectToDatabase();
++    const tickets = db.collection('support_tickets');
++    const now = new Date();
++
++    if (req.method === 'GET') {
++      const status = STATUSES.includes(req.query.status) ? req.query.status : null;
++      const list = await tickets.find(status ? { status } : {}).sort({ lastMessageAt: -1, createdAt: -1 }).limit(100).toArray();
++      const counts = {};
++      for (const s of STATUSES) counts[s] = await tickets.countDocuments({ status: s });
++      counts.unread = await tickets.countDocuments({ unreadForAdmin: true });
++      return res.status(200).json({
++        counts,
++        tickets: list.map(t => ({
++          _id: String(t._id),
++          ref: t.ref || '',
++          name: t.name, email: t.email, subject: t.subject, status: t.status,
++          walletAddress: t.walletAddress || null,
++          adminNote: t.adminNote || '',
++          unread: !!t.unreadForAdmin,
++          createdAt: t.createdAt,
++          lastMessageAt: t.lastMessageAt || t.createdAt,
++          // Tickets created before threads existed still show their original message.
++          messages: Array.isArray(t.messages) && t.messages.length
++            ? t.messages.map(m => ({ from: m.from, body: m.body, at: m.at, by: m.by || null }))
++            : [{ from: 'customer', body: t.message || '', at: t.createdAt }],
++        })),
++      });
++    }
++
++    if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
++
++    const { action, ticketId } = req.body || {};
++    if (typeof ticketId !== 'string' || !/^[0-9a-f]{24}$/i.test(ticketId)) return res.status(400).json({ error: 'Invalid ticket.' });
++    const _id = new ObjectId(ticketId);
++
++    if (action === 'reply') {
++      const text = String(req.body.message ?? '').trim().slice(0, MAX_REPLY);
++      if (text.length < 1) return res.status(400).json({ error: 'Write a reply first.' });
++      const newStatus = STATUSES.includes(req.body.status) ? req.body.status : 'in_progress';
++      const r = await tickets.updateOne(
++        { _id, $expr: { $lt: [{ $size: { $ifNull: ['$messages', []] } }, MAX_THREAD] } },
++        {
++          $push: { messages: { from: 'support', body: text, at: now, by: session.email } },
++          $set: { status: newStatus, lastMessageAt: now, updatedAt: now, unreadForAdmin: false, repliedBy: session.email },
++        }
++      );
++      if (!r.matchedCount) return res.status(404).json({ error: 'Ticket not found, or this conversation is already very long.' });
++      await db.collection('admin_logs').insertOne({ adminEmail: session.email, action: 'support_reply', ticketId, timestamp: now }).catch(() => {});
++      return res.status(200).json({ success: true, message: 'Reply sent. The customer will see it in their Support page.' });
++    }
++
++    if (action === 'status') {
++      const status = req.body.status;
++      if (!STATUSES.includes(status)) return res.status(400).json({ error: 'Unknown status.' });
++      await tickets.updateOne({ _id }, { $set: { status, updatedAt: now, updatedBy: session.email, unreadForAdmin: false } });
++      await db.collection('admin_logs').insertOne({ adminEmail: session.email, action: 'support_status', ticketId, status, timestamp: now }).catch(() => {});
++      return res.status(200).json({ success: true });
++    }
++
++    if (action === 'note') {
++      // Private: stored on the ticket but never returned to the customer by the otc endpoint.
++      await tickets.updateOne({ _id }, { $set: { adminNote: String(req.body.adminNote ?? '').slice(0, 2000), updatedAt: now, updatedBy: session.email } });
++      return res.status(200).json({ success: true });
++    }
++
++    if (action === 'mark_read') {
++      await tickets.updateOne({ _id }, { $set: { unreadForAdmin: false } });
++      return res.status(200).json({ success: true });
++    }
++
++    return res.status(400).json({ error: 'Unknown action.' });
++  } catch (e) {
++    console.error('[admin support]', e.message);
++    return res.status(500).json({ error: 'Something went wrong.' });
+   }
+-
+-  return res.status(405).json({ error: 'Method not allowed' });
+ }
+diff -ruN a/admin/pages/support.js b/admin/pages/support.js
+--- a/admin/pages/support.js	2026-10-07 19:14:48.159922125 +0000
++++ b/admin/pages/support.js	2026-10-07 19:14:48.171655682 +0000
+@@ -1,105 +1,174 @@
+-import { useState, useEffect } from 'react';
++import { useState, useEffect, useCallback } from 'react';
+ import Head from 'next/head';
+ 
++const STATUSES = ['open', 'in_progress', 'resolved', 'closed'];
++const LABEL = { open: 'Open', in_progress: 'In progress', resolved: 'Resolved', closed: 'Closed' };
++const BADGE = { open: 'badge-yellow', in_progress: 'badge-blue', resolved: 'badge-green', closed: 'badge-gray' };
++
++function when(d) {
++  const t = new Date(d); if (isNaN(t)) return '';
++  const mins = Math.floor((Date.now() - t.getTime()) / 60000);
++  if (mins < 1) return 'just now';
++  if (mins < 60) return `${mins} min ago`;
++  if (mins < 1440) return `${Math.floor(mins / 60)} h ago`;
++  return t.toLocaleDateString();
++}
++
+ export default function Support() {
+-  const [tickets, setTickets] = useState([]);
++  const [data, setData] = useState({ tickets: [], counts: {} });
++  const [status, setStatus] = useState('open');
+   const [selected, setSelected] = useState(null);
++  const [reply, setReply] = useState('');
+   const [note, setNote] = useState('');
+-  const [status, setStatus] = useState('open');
+   const [loading, setLoading] = useState(true);
+-  const [msg, setMsg] = useState('');
++  const [busy, setBusy] = useState('');
++  const [msg, setMsg] = useState(null);
+ 
+-  const fetchTickets = async () => {
++  const load = useCallback(async (keepId) => {
+     setLoading(true);
+-    const res = await fetch(`/api/support?status=${status}`);
+-    const d = await res.json();
+-    setTickets(d.tickets || []);
++    const r = await fetch(`/api/support?status=${status}`);
++    if (r.ok) {
++      const d = await r.json();
++      setData(d);
++      if (keepId) setSelected(d.tickets.find(t => t._id === keepId) || null);
++    }
+     setLoading(false);
+-  };
++  }, [status]);
+ 
+-  useEffect(() => { fetchTickets(); }, [status]);
++  useEffect(() => { load(); setSelected(null); /* eslint-disable-next-line */ }, [status]);
++  // Keep an open conversation fresh while you are reading it.
++  useEffect(() => {
++    if (!selected) return undefined;
++    const id = setInterval(() => load(selected._id), 20000);
++    return () => clearInterval(id);
++  }, [selected, load]);
++
++  const act = async (body) => {
++    setBusy(body.action); setMsg(null);
++    const r = await fetch('/api/support', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
++    const d = await r.json().catch(() => ({}));
++    setBusy('');
++    setMsg({ ok: r.ok, text: d.message || d.error || (r.ok ? 'Done.' : 'Something went wrong.') });
++    if (r.ok) await load(body.ticketId);
++    return r.ok;
++  };
+ 
+-  const update = async (ticketId, newStatus, adminNote) => {
+-    const res = await fetch('/api/support', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ ticketId, status: newStatus, adminNote }) });
+-    const d = await res.json();
+-    setMsg(d.success ? '✓ Ticket updated' : `Error: ${d.error}`);
+-    fetchTickets();
+-    setSelected(null);
+-    setTimeout(() => setMsg(''), 3000);
++  const sendReply = async () => {
++    if (!reply.trim()) return;
++    if (await act({ action: 'reply', ticketId: selected._id, message: reply })) setReply('');
+   };
+ 
++  const openTicket = (t) => { setSelected(t); setNote(t.adminNote || ''); setReply(''); setMsg(null); if (t.unread) act({ action: 'mark_read', ticketId: t._id }); };
++
+   return (
+     <>
+       <Head><title>Support | SnipeXTrade Admin</title></Head>
+-      <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:'1.5rem' }}>
+-        <div className="page-title" style={{ marginBottom:0 }}>Support Inbox</div>
+-        <div style={{ display:'flex', gap:'.5rem' }}>
+-          {['open','in_progress','resolved'].map(s => (
+-            <button key={s} onClick={() => setStatus(s)}
+-              style={{ padding:'.35rem .85rem', borderRadius:20, border:'1px solid', fontSize:'.78rem', fontWeight:600, cursor:'pointer', fontFamily:'inherit', textTransform:'capitalize',
+-                background: status===s?'rgba(0,255,170,0.1)':'transparent',
+-                borderColor: status===s?'rgba(0,255,170,0.3)':'rgba(255,255,255,0.1)',
+-                color: status===s?'#00ffaa':'rgba(255,255,255,0.5)' }}>
+-              {s.replace('_',' ')}
+-            </button>
+-          ))}
+-        </div>
++      <h1 className="page-title">💬 Support</h1>
++      <p className="muted" style={{ marginBottom: '1rem' }}>
++        Replies you write here appear in the customer&apos;s own Support page on the site. Nothing is emailed.
++      </p>
++
++      <div style={{ display: 'flex', gap: '.5rem', marginBottom: '1rem', flexWrap: 'wrap' }}>
++        {STATUSES.map(s => (
++          <button key={s} className={`btn btn-sm ${status === s ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setStatus(s)}>
++            {LABEL[s]} ({data.counts?.[s] ?? 0})
++          </button>
++        ))}
++        {data.counts?.unread > 0 && <span className="badge badge-yellow" style={{ alignSelf: 'center' }}>{data.counts.unread} unread</span>}
+       </div>
+ 
+-      {msg && <div style={{ background:'rgba(0,255,170,0.06)', border:'1px solid rgba(0,255,170,0.2)', borderRadius:8, padding:'.65rem 1rem', marginBottom:'1rem', fontSize:'.82rem', color:'#00ffaa' }}>{msg}</div>}
++      {msg && (
++        <div className="card" style={{ marginBottom: '1rem', borderColor: msg.ok ? 'rgba(0,255,170,0.3)' : 'rgba(255,80,80,0.3)', color: msg.ok ? '#00ffaa' : '#ff5050' }}>
++          {msg.text}
++        </div>
++      )}
+ 
+       <div className={selected ? 'md-split md-split-lg' : ''}>
+-        <div className="card" style={{ padding:0 }}>
+-          {loading ? <div className="empty-state"><div className="spinner" style={{ margin:'0 auto .75rem' }} />Loading...</div> :
+-          tickets.length === 0 ? <div className="empty-state">No {status.replace('_',' ')} tickets</div> : (
+-            <div className="table-wrap">
+-              <table>
+-                <thead><tr><th>Date</th><th>Name</th><th>Email</th><th>Subject</th><th>Status</th><th></th></tr></thead>
+-                <tbody>
+-                  {tickets.map(t => (
+-                    <tr key={t._id} style={{ cursor:'pointer', background: selected?._id===t._id?'rgba(0,255,170,0.03)':'' }} onClick={() => { setSelected(t); setNote(t.adminNote||''); }}>
+-                      <td className="muted" style={{ fontSize:'.75rem' }}>{new Date(t.createdAt).toLocaleDateString()}</td>
+-                      <td style={{ fontWeight:500 }}>{t.name}</td>
+-                      <td className="muted" style={{ fontSize:'.78rem' }}>{t.email}</td>
+-                      <td style={{ fontSize:'.82rem' }}>{t.subject||'General'}</td>
+-                      <td><span className={`badge ${t.status==='resolved'?'badge-green':t.status==='in_progress'?'badge-blue':'badge-yellow'}`}>{t.status?.replace('_',' ')}</span></td>
+-                      <td><button className="btn btn-secondary btn-sm">View →</button></td>
+-                    </tr>
+-                  ))}
+-                </tbody>
+-              </table>
+-            </div>
+-          )}
++        <div className="card" style={{ padding: 0 }}>
++          {loading ? <div className="empty-state"><div className="spinner" style={{ margin: '0 auto .75rem' }} />Loading...</div>
++            : data.tickets.length === 0 ? <div className="empty-state">No {LABEL[status].toLowerCase()} tickets.</div> : (
++              <div className="table-wrap">
++                <table>
++                  <thead><tr><th>Last message</th><th>User</th><th>Subject</th><th>Ref</th><th></th></tr></thead>
++                  <tbody>
++                    {data.tickets.map(t => (
++                      <tr key={t._id} style={{ cursor: 'pointer', background: selected?._id === t._id ? 'rgba(0,255,170,0.03)' : '' }} onClick={() => openTicket(t)}>
++                        <td className="muted" style={{ fontSize: '.75rem', whiteSpace: 'nowrap' }}>
++                          {when(t.lastMessageAt)} {t.unread && <span className="badge badge-yellow" style={{ marginLeft: '.3rem' }}>new</span>}
++                        </td>
++                        <td>
++                          <div style={{ fontSize: '.82rem', fontWeight: 600, wordBreak: 'break-all' }}>{t.email}</div>
++                          <div className="muted" style={{ fontSize: '.7rem' }}>{t.name}</div>
++                        </td>
++                        <td style={{ fontSize: '.82rem' }}>{t.subject}</td>
++                        <td className="mono muted" style={{ fontSize: '.72rem' }}>{t.ref}</td>
++                        <td><button className="btn btn-secondary btn-sm">Open →</button></td>
++                      </tr>
++                    ))}
++                  </tbody>
++                </table>
++              </div>
++            )}
+         </div>
+ 
+         {selected && (
+-          <div style={{ position:'sticky', top:'1rem' }}>
+-            <div className="card">
+-              <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'1rem', paddingBottom:'1rem', borderBottom:'1px solid rgba(255,255,255,0.06)' }}>
+-                <div style={{ fontWeight:700 }}>Ticket Details</div>
+-                <button className="btn btn-secondary btn-sm" onClick={() => setSelected(null)}>✕</button>
+-              </div>
+-              <div style={{ marginBottom:'.75rem' }}>
+-                <div style={{ fontSize:'.72rem', color:'rgba(255,255,255,0.4)', marginBottom:'.2rem' }}>From</div>
+-                <div style={{ fontWeight:600 }}>{selected.name}</div>
+-                <div style={{ fontSize:'.8rem', color:'rgba(255,255,255,0.5)' }}>{selected.email}</div>
+-                {selected.walletAddress && <div className="mono muted" style={{ fontSize:'.72rem', marginTop:'.2rem' }}>{selected.walletAddress?.slice(0,16)}...</div>}
+-              </div>
+-              <div style={{ marginBottom:'1rem' }}>
+-                <div style={{ fontSize:'.72rem', color:'rgba(255,255,255,0.4)', marginBottom:'.3rem' }}>Message</div>
+-                <div style={{ background:'rgba(255,255,255,0.03)', borderRadius:8, padding:'.75rem', fontSize:'.82rem', lineHeight:1.6, color:'rgba(255,255,255,0.8)', whiteSpace:'pre-wrap' }}>
+-                  {selected.message}
++          <div className="card">
++            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '.5rem', marginBottom: '.75rem' }}>
++              <div style={{ minWidth: 0 }}>
++                <div style={{ fontWeight: 700 }}>{selected.subject}</div>
++                <div className="muted" style={{ fontSize: '.78rem', wordBreak: 'break-all' }}>{selected.email} · {selected.name}</div>
++                <div className="mono muted" style={{ fontSize: '.7rem' }}>
++                  {selected.ref}{selected.walletAddress ? ` · ${selected.walletAddress.slice(0, 10)}...${selected.walletAddress.slice(-4)}` : ''}
+                 </div>
+               </div>
+-              <div style={{ marginBottom:'1rem' }}>
+-                <div style={{ fontSize:'.72rem', color:'rgba(255,255,255,0.4)', marginBottom:'.3rem' }}>Admin Note</div>
+-                <textarea className="input" rows={3} style={{ resize:'vertical' }} value={note} onChange={e => setNote(e.target.value)} placeholder="Internal note..." />
+-              </div>
+-              <div style={{ display:'flex', flexDirection:'column', gap:'.4rem' }}>
+-                <button className="btn btn-primary" style={{ justifyContent:'center' }} onClick={() => update(selected._id, 'in_progress', note)}>Mark In Progress</button>
+-                <button className="btn btn-success" style={{ justifyContent:'center' }} onClick={() => update(selected._id, 'resolved', note)}>✓ Mark Resolved</button>
+-              </div>
++              <button className="btn btn-secondary btn-sm" onClick={() => setSelected(null)}>✕</button>
+             </div>
++
++            <div style={{ maxHeight: '45vh', overflowY: 'auto', padding: '.5rem 0', marginBottom: '.75rem', borderTop: '1px solid rgba(255,255,255,0.06)', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
++              {selected.messages.map((m, i) => (
++                <div key={i} style={{ display: 'flex', justifyContent: m.from === 'support' ? 'flex-end' : 'flex-start', marginBottom: '.5rem' }}>
++                  <div style={{ maxWidth: '85%' }}>
++                    <div style={{
++                      background: m.from === 'support' ? 'rgba(0,255,170,0.07)' : 'rgba(255,255,255,0.04)',
++                      border: '1px solid rgba(255,255,255,0.07)', borderRadius: 10, padding: '.55rem .75rem',
++                      fontSize: '.82rem', lineHeight: 1.5, whiteSpace: 'pre-wrap', wordBreak: 'break-word',
++                    }}>{m.body}</div>
++                    <div className="muted" style={{ fontSize: '.67rem', marginTop: '.15rem', textAlign: m.from === 'support' ? 'right' : 'left' }}>
++                      {m.from === 'support' ? `You${m.by ? ` (${m.by})` : ''}` : selected.name} · {when(m.at)}
++                    </div>
++                  </div>
++                </div>
++              ))}
++            </div>
++
++            {selected.status === 'closed' ? (
++              <div className="muted" style={{ fontSize: '.8rem', marginBottom: '.75rem' }}>This ticket is closed. Reopen it to reply.</div>
++            ) : (
++              <>
++                <textarea className="input" rows={4} placeholder="Write your reply — the customer sees this in their Support page"
++                  value={reply} onChange={e => setReply(e.target.value)} style={{ marginBottom: '.6rem' }} />
++                <button className="btn btn-primary" style={{ width: '100%', justifyContent: 'center', marginBottom: '.75rem' }}
++                  onClick={sendReply} disabled={!!busy || !reply.trim()}>
++                  {busy === 'reply' ? 'Sending...' : 'Send reply'}
++                </button>
++              </>
++            )}
++
++            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '.5rem', marginBottom: '.85rem' }}>
++              {STATUSES.filter(s => s !== selected.status).map(s => (
++                <button key={s} className={`btn btn-sm ${s === 'resolved' ? 'btn-success' : s === 'closed' ? 'btn-danger' : 'btn-secondary'}`}
++                  style={{ justifyContent: 'center' }} disabled={!!busy}
++                  onClick={() => act({ action: 'status', ticketId: selected._id, status: s })}>
++                  Mark {LABEL[s].toLowerCase()}
++                </button>
++              ))}
++            </div>
++
++            <div className="input-label">Private note (the customer never sees this)</div>
++            <textarea className="input" rows={2} value={note} onChange={e => setNote(e.target.value)} style={{ marginBottom: '.5rem' }} />
++            <button className="btn btn-secondary btn-sm" disabled={!!busy} onClick={() => act({ action: 'note', ticketId: selected._id, adminNote: note })}>
++              {busy === 'note' ? 'Saving...' : 'Save note'}
++            </button>
+           </div>
+         )}
+       </div>
+diff -ruN a/otc/pages/_app.js b/otc/pages/_app.js
+--- a/otc/pages/_app.js	2026-10-07 19:14:48.159860051 +0000
++++ b/otc/pages/_app.js	2026-10-07 19:14:48.168770644 +0000
+@@ -583,7 +583,7 @@
+             ))}
+           </aside>
+           <main className="content">
+-            <Component {...pageProps} walletAddress={walletAddress} walletConnected={walletConnected} onConnect={() => { setAuthMode('signup'); setAuthError(''); setShowAuthModal(true); }} />
++            <Component {...pageProps} walletAddress={walletAddress} walletConnected={walletConnected} userEmail={userEmail} onConnect={() => { setAuthMode('signup'); setAuthError(''); setShowAuthModal(true); }} />
+           </main>
+         </div>
+       )}
+diff -ruN a/otc/pages/api/support.js b/otc/pages/api/support.js
+--- a/otc/pages/api/support.js	2026-10-07 19:14:48.159842717 +0000
++++ b/otc/pages/api/support.js	2026-10-07 19:14:48.165824746 +0000
+@@ -1,23 +1,116 @@
+ import { connectToDatabase } from '../../lib/mongodb';
+ import { isRateLimited } from '../../lib/security';
++import crypto from 'crypto';
+ 
+-export default async function handler(req, res) {
+-  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+-  if (isRateLimited(req, res, 'support', 3)) return;
++// Customer support tickets, as a real back-and-forth conversation.
++//
++// A ticket holds a `messages` array. Each entry is { from: 'customer' | 'support', body, at }.
++// GET  ?walletAddress=…            -> that customer's tickets, newest first, with the whole thread
++// POST { action: 'create' }        -> opens a ticket (first message included)
++// POST { action: 'reply' }         -> adds a follow-up message to one of THEIR tickets
++
++const MAX_MESSAGE = 4000;
++const MAX_SUBJECT = 120;
++const MAX_OPEN_TICKETS = 10;      // stops one account filling the queue
++const MAX_THREAD = 100;
+ 
+-  const { name, email, subject, message, walletAddress } = req.body;
+-  if (!name || !email || !message) return res.status(400).json({ error: 'name, email, message required' });
++// Short human-friendly reference (#A4F2) so the customer can quote it. Not a secret, not an id.
++const makeRef = () => '#' + crypto.randomBytes(2).toString('hex').toUpperCase();
++const clean = (v, max) => String(v ?? '').trim().slice(0, max);
++const isEmail = e => /^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/.test(e);
+ 
++export default async function handler(req, res) {
++  res.setHeader('Cache-Control', 'no-store');
+   try {
+     const { db } = await connectToDatabase();
+-    await db.collection('support_tickets').insertOne({
+-      name, email, subject: subject || 'General Inquiry', message,
+-      walletAddress: walletAddress || null,
++    const tickets = db.collection('support_tickets');
++
++    // ---- the customer's own tickets ----
++    if (req.method === 'GET') {
++      const walletAddress = clean(req.query.walletAddress, 100);
++      if (!walletAddress) return res.status(400).json({ error: 'Please sign in to see your messages.' });
++      const mine = await tickets.find({ walletAddress }).sort({ lastMessageAt: -1, createdAt: -1 }).limit(50).toArray();
++      return res.status(200).json({
++        tickets: mine.map(t => ({
++          id: String(t._id),
++          ref: t.ref || '',
++          subject: t.subject,
++          status: t.status,
++          createdAt: t.createdAt,
++          lastMessageAt: t.lastMessageAt || t.createdAt,
++          // Older tickets predate threads: show their single message so nothing is lost.
++          messages: Array.isArray(t.messages) && t.messages.length
++            ? t.messages.map(m => ({ from: m.from, body: m.body, at: m.at }))
++            : [{ from: 'customer', body: t.message || '', at: t.createdAt }],
++        })),
++      });
++    }
++
++    if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
++    if (isRateLimited(req, res, 'support', 5)) return;
++
++    const body = req.body || {};
++    const action = body.action === 'reply' ? 'reply' : 'create';
++    const now = new Date();
++
++    // ---- follow-up on an existing ticket ----
++    if (action === 'reply') {
++      const walletAddress = clean(body.walletAddress, 100);
++      const ticketId = clean(body.ticketId, 40);
++      const message = clean(body.message, MAX_MESSAGE);
++      if (!walletAddress) return res.status(400).json({ error: 'Please sign in first.' });
++      if (!/^[0-9a-f]{24}$/i.test(ticketId)) return res.status(400).json({ error: 'Unknown conversation.' });
++      if (message.length < 2) return res.status(400).json({ error: 'Please write a message.' });
++
++      const { ObjectId } = await import('mongodb');
++      // The walletAddress in the filter is what stops anyone adding messages to someone else's ticket.
++      const r = await tickets.updateOne(
++        { _id: new ObjectId(ticketId), walletAddress, $expr: { $lt: [{ $size: { $ifNull: ['$messages', []] } }, MAX_THREAD] } },
++        {
++          $push: { messages: { from: 'customer', body: message, at: now } },
++          $set: { status: 'open', lastMessageAt: now, updatedAt: now, unreadForAdmin: true },
++        }
++      );
++      if (!r.matchedCount) return res.status(404).json({ error: 'That conversation was not found, or it already has too many messages.' });
++      return res.status(200).json({ success: true, message: 'Message sent. We usually reply within 24 hours.' });
++    }
++
++    // ---- new ticket ----
++    const name = clean(body.name, 80);
++    const email = clean(body.email, 120).toLowerCase();
++    const subject = clean(body.subject, MAX_SUBJECT) || 'General Inquiry';
++    const message = clean(body.message, MAX_MESSAGE);
++    const walletAddress = clean(body.walletAddress, 100) || null;
++    if (!name || !email || !message) return res.status(400).json({ error: 'Please fill in your name, email and message.' });
++    if (!isEmail(email)) return res.status(400).json({ error: 'Please enter a valid email address.' });
++    if (message.length < 2) return res.status(400).json({ error: 'Please write a message.' });
++
++    if (walletAddress) {
++      const open = await tickets.countDocuments({ walletAddress, status: { $ne: 'closed' } });
++      if (open >= MAX_OPEN_TICKETS) return res.status(429).json({ error: 'You already have several open conversations. Please continue in one of those.' });
++    }
++
++    const ref = makeRef();
++    const doc = await tickets.insertOne({
++      name, email, subject,
++      message,                                   // kept so anything reading the old shape still works
++      messages: [{ from: 'customer', body: message, at: now }],
++      walletAddress,
++      ref,
+       status: 'open',
+-      createdAt: new Date(),
++      unreadForAdmin: true,
++      createdAt: now,
++      lastMessageAt: now,
++    });
++
++    return res.status(200).json({
++      success: true,
++      ref,
++      ticketId: String(doc.insertedId),
++      message: `Your ticket ${ref} has been created. We usually reply within 24 hours${walletAddress ? ', and the reply will appear here in Support' : ''}.`,
+     });
+-    return res.status(200).json({ success: true });
+   } catch (e) {
+-    return res.status(500).json({ error: e.message });
++    console.error('[support]', e.message);
++    return res.status(500).json({ error: 'Could not send your message right now. Please try again.' });
+   }
+ }
+diff -ruN a/otc/pages/support.js b/otc/pages/support.js
+--- a/otc/pages/support.js	2026-10-07 19:14:48.159813845 +0000
++++ b/otc/pages/support.js	2026-10-07 19:14:48.162894766 +0000
+@@ -1,65 +1,226 @@
+-import { useState } from 'react';
++import { useState, useEffect, useCallback } from 'react';
+ import Head from 'next/head';
+ 
+-export default function Support({ walletAddress }) {
+-  const [form, setForm] = useState({ name:'', email:'', subject:'', message:'' });
+-  const [loading, setLoading] = useState(false);
+-  const [sent, setSent] = useState(false);
+-  const [error, setError] = useState('');
+-
+-  const submit = async () => {
+-    if (!form.name || !form.email || !form.message) { setError('Please fill all required fields'); return; }
+-    setLoading(true); setError('');
++const STATUS_LABEL = { open: 'Waiting for reply', in_progress: 'We are on it', resolved: 'Resolved', closed: 'Closed' };
++const STATUS_COLOR = { open: '#ffaa00', in_progress: '#00d4ff', resolved: '#00ffaa', closed: 'rgba(255,255,255,0.4)' };
++
++function when(d) {
++  const t = new Date(d); if (isNaN(t)) return '';
++  const mins = Math.floor((Date.now() - t.getTime()) / 60000);
++  if (mins < 1) return 'just now';
++  if (mins < 60) return `${mins} min ago`;
++  if (mins < 1440) return `${Math.floor(mins / 60)} h ago`;
++  return t.toLocaleDateString();
++}
++
++function Bubble({ m }) {
++  const mine = m.from === 'customer';
++  return (
++    <div style={{ display: 'flex', justifyContent: mine ? 'flex-end' : 'flex-start', marginBottom: '.6rem' }}>
++      <div style={{ maxWidth: '82%' }}>
++        <div style={{
++          background: mine ? 'var(--accent-bg)' : 'var(--surface)',
++          border: `1px solid ${mine ? 'var(--border-strong)' : 'var(--border)'}`,
++          borderRadius: mine ? '12px 12px 4px 12px' : '12px 12px 12px 4px',
++          padding: '.6rem .8rem', fontSize: '.85rem', lineHeight: 1.5, whiteSpace: 'pre-wrap', wordBreak: 'break-word',
++        }}>
++          {m.body}
++        </div>
++        <div style={{ fontSize: '.68rem', color: 'var(--text3)', marginTop: '.2rem', textAlign: mine ? 'right' : 'left' }}>
++          {mine ? 'You' : 'SnipeXTrade Support'} · {when(m.at)}
++        </div>
++      </div>
++    </div>
++  );
++}
++
++export default function Support({ walletAddress, walletConnected, onConnect, userEmail }) {
++  const [tickets, setTickets] = useState(null);
++  const [openId, setOpenId] = useState(null);
++  const [reply, setReply] = useState('');
++  const [showNew, setShowNew] = useState(false);
++  const [form, setForm] = useState({ name: '', email: '', subject: '', message: '' });
++  const [busy, setBusy] = useState(false);
++  const [msg, setMsg] = useState(null);
++
++  const load = useCallback(async () => {
++    if (!walletAddress) { setTickets([]); return; }
++    try {
++      const r = await fetch(`/api/support?walletAddress=${encodeURIComponent(walletAddress)}`);
++      const d = await r.json();
++      if (r.ok) setTickets(d.tickets || []);
++      else setTickets([]);
++    } catch (_) { setTickets([]); }
++  }, [walletAddress]);
++
++  useEffect(() => { load(); }, [load]);
++  // While a conversation is open, check for a reply every 20 seconds.
++  useEffect(() => {
++    if (!openId) return undefined;
++    const id = setInterval(load, 20000);
++    return () => clearInterval(id);
++  }, [openId, load]);
++  useEffect(() => { if (userEmail && !form.email) setForm(f => ({ ...f, email: userEmail })); }, [userEmail]);
++
++  const post = async (body) => {
++    setBusy(true); setMsg(null);
+     try {
+-      const res = await fetch('/api/support', {
+-        method: 'POST',
+-        headers: { 'Content-Type': 'application/json' },
+-        body: JSON.stringify({ ...form, walletAddress }),
+-      });
+-      const d = await res.json();
+-      if (d.success) { setSent(true); }
+-      else { setError(d.error || 'Failed to send'); }
+-    } catch (_) { setError('Network error'); }
+-    setLoading(false);
++      const r = await fetch('/api/support', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
++      const d = await r.json();
++      setBusy(false);
++      if (!r.ok) { setMsg({ ok: false, text: d.error || 'Something went wrong.' }); return null; }
++      return d;
++    } catch (_) { setBusy(false); setMsg({ ok: false, text: 'Network error. Please try again.' }); return null; }
+   };
+ 
++  const createTicket = async () => {
++    const d = await post({ action: 'create', ...form, walletAddress });
++    if (d) {
++      setMsg({ ok: true, text: d.message });
++      setForm({ name: '', email: userEmail || '', subject: '', message: '' });
++      setShowNew(false);
++      await load();
++      if (d.ticketId) setOpenId(d.ticketId);
++    }
++  };
++
++  const sendReply = async () => {
++    if (!reply.trim()) return;
++    const d = await post({ action: 'reply', walletAddress, ticketId: openId, message: reply });
++    if (d) { setReply(''); await load(); }
++  };
++
++  const open = tickets?.find(t => t.id === openId) || null;
++
+   return (
+     <>
+       <Head><title>Support | SnipeXTrade</title></Head>
+-      <div className="page-title" style={{ marginBottom:'1.5rem' }}>Support</div>
++      <div className="page-title" style={{ marginBottom: '.25rem' }}>Support</div>
++      <div style={{ color: 'var(--text2)', fontSize: '.85rem', marginBottom: '1.5rem' }}>
++        Send us a message and we will reply here, usually within 24 hours.
++      </div>
+ 
+-      <div style={{ maxWidth:560 }}>
+-        {sent ? (
+-          <div className="card" style={{ textAlign:'center', padding:'2.5rem' }}>
+-            <div style={{ fontSize:'3rem', marginBottom:'1rem' }}>✅</div>
+-            <div style={{ fontWeight:700, fontSize:'1.1rem', marginBottom:'.5rem' }}>Message Sent</div>
+-            <div style={{ color:'rgba(255,255,255,0.5)', fontSize:'.85rem' }}>We'll get back to you within 24 hours.</div>
++      <div style={{ maxWidth: 680 }}>
++        {msg && (
++          <div style={{ marginBottom: '1rem', padding: '.7rem .9rem', borderRadius: 10, fontSize: '.85rem',
++            background: msg.ok ? 'var(--accent-bg)' : 'var(--danger-bg)', color: msg.ok ? 'var(--accent)' : 'var(--danger)' }}>
++            {msg.text}
+           </div>
+-        ) : (
++        )}
++
++        {!walletConnected ? (
++          <div className="card" style={{ textAlign: 'center', padding: '2rem' }}>
++            <div style={{ fontSize: '2.5rem', marginBottom: '.75rem' }}>💬</div>
++            <div style={{ fontWeight: 600, marginBottom: '.4rem' }}>Sign in to message support</div>
++            <div style={{ color: 'var(--text2)', fontSize: '.85rem', marginBottom: '1.25rem' }}>
++              Signing in means your conversation stays on your account, so you can read our reply right here.
++            </div>
++            <button className="btn btn-primary" onClick={onConnect}>Sign in</button>
++          </div>
++        ) : open ? (
++          <div className="card" style={{ padding: 0 }}>
++            <div style={{ padding: '.9rem 1.1rem', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: '.75rem' }}>
++              <button className="btn btn-secondary btn-sm" onClick={() => { setOpenId(null); setReply(''); }}>← Back</button>
++              <div style={{ flex: 1, minWidth: 0 }}>
++                <div style={{ fontWeight: 700, fontSize: '.9rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{open.subject}</div>
++                <div style={{ fontSize: '.72rem', color: 'var(--text3)' }}>
++                  {open.ref} · <span style={{ color: STATUS_COLOR[open.status] }}>{STATUS_LABEL[open.status] || open.status}</span>
++                </div>
++              </div>
++            </div>
++
++            <div style={{ padding: '1rem 1.1rem', maxHeight: '55vh', overflowY: 'auto' }}>
++              {open.messages.map((m, i) => <Bubble key={i} m={m} />)}
++              {open.messages.length === 1 && open.messages[0].from === 'customer' && (
++                <div style={{ textAlign: 'center', fontSize: '.75rem', color: 'var(--text3)', padding: '.5rem 0' }}>
++                  Waiting for a reply. We usually answer within 24 hours.
++                </div>
++              )}
++            </div>
++
++            {open.status === 'closed' ? (
++              <div style={{ padding: '.9rem 1.1rem', borderTop: '1px solid var(--border)', fontSize: '.8rem', color: 'var(--text3)' }}>
++                This conversation is closed. Start a new one if you still need help.
++              </div>
++            ) : (
++              <div style={{ padding: '.9rem 1.1rem', borderTop: '1px solid var(--border)' }}>
++                <textarea className="input" rows={3} placeholder="Write a message..." value={reply}
++                  onChange={e => setReply(e.target.value)} style={{ marginBottom: '.6rem' }} />
++                <button className="btn btn-primary btn-full" onClick={sendReply} disabled={busy || !reply.trim()}>
++                  {busy ? 'Sending...' : 'Send message'}
++                </button>
++              </div>
++            )}
++          </div>
++        ) : showNew ? (
+           <div className="card">
+-            {error && <div style={{ background:'rgba(255,80,80,0.06)', border:'1px solid rgba(255,80,80,0.2)', borderRadius:8, padding:'.65rem', marginBottom:'1rem', color:'#ff5050', fontSize:'.82rem' }}>⚠ {error}</div>}
+-            <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(200px, 1fr))', gap:'1rem', marginBottom:'1rem' }}>
++            <div style={{ fontWeight: 700, marginBottom: '1rem' }}>New message</div>
++            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '.85rem', marginBottom: '.85rem' }}>
+               <div>
+                 <div className="input-label">Name *</div>
+-                <input className="input" value={form.name} onChange={e => setForm(f=>({...f,name:e.target.value}))} placeholder="Your name" />
++                <input className="input" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />
+               </div>
+               <div>
+                 <div className="input-label">Email *</div>
+-                <input className="input" type="email" value={form.email} onChange={e => setForm(f=>({...f,email:e.target.value}))} placeholder="your@email.com" />
++                <input className="input" type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} />
+               </div>
+             </div>
+-            <div style={{ marginBottom:'1rem' }}>
+-              <div className="input-label">Subject</div>
+-              <input className="input" value={form.subject} onChange={e => setForm(f=>({...f,subject:e.target.value}))} placeholder="What's this about?" />
++            <div className="input-label">Subject</div>
++            <input className="input" value={form.subject} onChange={e => setForm({ ...form, subject: e.target.value })}
++              placeholder="What is this about?" style={{ marginBottom: '.85rem' }} />
++            <div className="input-label">Message *</div>
++            <textarea className="input" rows={5} value={form.message} onChange={e => setForm({ ...form, message: e.target.value })}
++              placeholder="Tell us what you need help with" style={{ marginBottom: '1rem' }} />
++            <div style={{ display: 'flex', gap: '.6rem' }}>
++              <button className="btn btn-secondary btn-full" onClick={() => setShowNew(false)} disabled={busy}>Cancel</button>
++              <button className="btn btn-primary btn-full" onClick={createTicket} disabled={busy || !form.name.trim() || !form.email.trim() || !form.message.trim()}>
++                {busy ? 'Sending...' : 'Send message'}
++              </button>
+             </div>
+-            <div style={{ marginBottom:'1.25rem' }}>
+-              <div className="input-label">Message *</div>
+-              <textarea className="input" rows={5} style={{ resize:'vertical' }} value={form.message} onChange={e => setForm(f=>({...f,message:e.target.value}))} placeholder="Describe your issue..." />
+-            </div>
+-            <button className="btn btn-primary btn-full" onClick={submit} disabled={loading}>
+-              {loading ? 'Sending...' : 'Send Message'}
+-            </button>
+           </div>
++        ) : (
++          <>
++            <button className="btn btn-primary" style={{ marginBottom: '1rem' }} onClick={() => { setShowNew(true); setMsg(null); }}>
++              + New message
++            </button>
++            {tickets === null ? (
++              <div className="card" style={{ textAlign: 'center', color: 'var(--text3)', fontSize: '.85rem' }}>Loading...</div>
++            ) : tickets.length === 0 ? (
++              <div className="card" style={{ textAlign: 'center', padding: '2rem' }}>
++                <div style={{ fontSize: '2.5rem', marginBottom: '.75rem' }}>💬</div>
++                <div style={{ fontWeight: 600, marginBottom: '.3rem' }}>No messages yet</div>
++                <div style={{ color: 'var(--text2)', fontSize: '.85rem' }}>Send us a message and our reply will appear here.</div>
++              </div>
++            ) : (
++              <div className="card" style={{ padding: 0 }}>
++                {tickets.map((t, i) => {
++                  const last = t.messages[t.messages.length - 1];
++                  const unread = last && last.from === 'support';
++                  return (
++                    <div key={t.id} onClick={() => setOpenId(t.id)} style={{
++                      padding: '.9rem 1.1rem', cursor: 'pointer',
++                      borderBottom: i < tickets.length - 1 ? '1px solid var(--border)' : 'none',
++                    }}>
++                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '.75rem', alignItems: 'baseline' }}>
++                        <div style={{ fontWeight: 600, fontSize: '.88rem', minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
++                          {t.subject}
++                        </div>
++                        <div style={{ fontSize: '.7rem', color: 'var(--text3)', flexShrink: 0 }}>{when(t.lastMessageAt)}</div>
++                      </div>
++                      <div style={{ fontSize: '.78rem', color: 'var(--text2)', marginTop: '.2rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
++                        {last ? `${last.from === 'support' ? 'Support: ' : ''}${last.body}` : ''}
++                      </div>
++                      <div style={{ marginTop: '.35rem', display: 'flex', alignItems: 'center', gap: '.5rem' }}>
++                        <span style={{ fontSize: '.7rem', color: STATUS_COLOR[t.status] }}>● {STATUS_LABEL[t.status] || t.status}</span>
++                        <span style={{ fontSize: '.7rem', color: 'var(--text3)' }}>{t.ref}</span>
++                        {unread && <span style={{ fontSize: '.65rem', fontWeight: 700, color: 'var(--accent)', background: 'var(--accent-bg)', borderRadius: 10, padding: '.1rem .45rem' }}>NEW REPLY</span>}
++                      </div>
++                    </div>
++                  );
++                })}
++              </div>
++            )}
++          </>
+         )}
+       </div>
+     </>
