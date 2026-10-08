@@ -20,6 +20,7 @@ const NAV = [
   { href: '/backtest',    icon: '🧪', label: 'AlgoBot Backtest' },
   { href: '/revenue',     icon: '💰', label: 'Revenue' },
   { href: '/referral-applications', icon: '🤝', label: 'Referral Applications' },
+  { href: '/bot-claims',  icon: '🎟️', label: 'Free Month Claims' },
 ];
 
 export default function App({ Component, pageProps }) {

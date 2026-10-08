@@ -1,5 +1,6 @@
 import Head from 'next/head';
 import Link from 'next/link';
+import { COPY } from '../lib/siteCopy';
 
 export default function RiskDisclaimer() {
   return (
@@ -24,21 +25,20 @@ export default function RiskDisclaimer() {
         <p><em>Last updated: [DATE]. This page is a plain-language summary for users. It is not a substitute for the full Terms of Service and does not constitute legal, financial, or tax advice. SnipeXTrade recommends you consult a qualified professional before depositing funds.</em></p>
 
         <h2>1. This is a custodial platform</h2>
-        <p>Unlike the SnipeXTrade AI Bot product, this OTC trading platform is custodial. When you deposit USDT, it is transferred to a wallet address controlled by SnipeXTrade. You do not retain individual on-chain control of deposited funds. Your account balance shown on the dashboard is an internal ledger entry maintained by SnipeXTrade, not a balance you can move directly on-chain.</p>
+        <p>Unlike the SnipeXTrade AI Bot product, this trading platform is custodial. When you deposit USDT, it is transferred to a wallet address controlled by SnipeXTrade. You do not retain individual on-chain control of deposited funds. Your account balance shown on the dashboard is an internal ledger entry maintained by SnipeXTrade, not a balance you can move directly on-chain.</p>
 
-        <h2>2. Trades are executed against SnipeXTrade, not a public market</h2>
-        <p>When you open a position, SnipeXTrade quotes you a price derived from third-party market data plus a spread, and takes the opposite side of your trade internally. You are not being matched with another trader or routed to an external exchange order book. This allows for instant execution without the slippage that can occur on public markets, but it also means:</p>
+        <h2>2. {COPY.riskExecHeading}</h2>
+        <p>{COPY.riskExecBody}</p>
         <ul>
-          <li>Your profits are paid out of SnipeXTrade's pooled funds.</li>
-          <li>Your losses are retained by SnipeXTrade.</li>
-          <li>SnipeXTrade has a direct financial interest in the outcome of your trades.</li>
+          {COPY.riskExecBullets.map((b, i) => <li key={i}>{b}</li>)}
         </ul>
+        {COPY.riskExecAlgobot && <p>{COPY.riskExecAlgobot}</p>}
 
         <h2>3. Withdrawals are not instant</h2>
         <p>Withdrawal requests are queued and reviewed by SnipeXTrade before funds are released, typically within 24 hours. This manual step exists to detect fraud and account compromise. It also means SnipeXTrade has discretion over the timing of withdrawal releases, and in cases of suspected fraud, violation of our Terms of Service, or unresolved KYC requirements, a withdrawal may be delayed or declined pending review.</p>
 
-        <h2>4. Trading risk</h2>
-        <p>Trading is spot only — positions are not leveraged, so a trade cannot lose more than the amount you put into it. Trading still carries a real risk of loss up to the full amount of each position. Only trade with funds you can afford to lose.</p>
+        <h2>4. You can lose your whole position</h2>
+        <p>This platform does not offer leverage: a position uses only the amount you commit to it. You can still lose all of that amount, and prices can move quickly. Only trade with funds you can afford to lose.</p>
 
         <h2>5. No guarantee of fund availability</h2>
         <p>SnipeXTrade maintains a buffer between total user balances and total open exposure, but this buffer is not a guarantee. In extreme market conditions or in the event of platform insolvency, SnipeXTrade may be unable to honor withdrawal requests in full or in a timely manner. This platform is not insured by any government deposit insurance scheme.</p>

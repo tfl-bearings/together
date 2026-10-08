@@ -583,7 +583,7 @@ export default function App({ Component, pageProps }) {
             ))}
           </aside>
           <main className="content">
-            <Component {...pageProps} walletAddress={walletAddress} walletConnected={walletConnected} onConnect={() => { setAuthMode('signup'); setAuthError(''); setShowAuthModal(true); }} />
+            <Component {...pageProps} walletAddress={walletAddress} walletConnected={walletConnected} userEmail={userEmail} onConnect={() => { setAuthMode('signup'); setAuthError(''); setShowAuthModal(true); }} />
           </main>
         </div>
       )}

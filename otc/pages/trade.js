@@ -1,5 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import Head from 'next/head';
+import { ChartToolsStyles, DrawingToolbar, DrawingCanvas, useDrawings } from '../components/ChartDrawingTools';
+import { PALETTE, intervalToSeconds } from '../lib/chartDrawings';
+import { chartStreamUrl, isChartable } from '../lib/chartSources';
 
 const CATEGORIES = ['All', 'Crypto', 'Metals', 'Stocks'];
 const BRANDFETCH_CLIENT_ID = process.env.NEXT_PUBLIC_BRANDFETCH_CLIENT_ID || '';
@@ -19,8 +22,15 @@ function PriceChart({ symbol, category, trades = [], onLivePrice }) {
   const [interval, setInterval_] = useState('15m');
   const [status, setStatus] = useState('loading'); // loading | ok | unavailable | error
 
+  // Drawing tools (see components/ChartDrawingTools.js)
+  const timesRef = useRef([]); // candle open-times, so drawings can be placed in time/price space
+  const { drawings, add: addDrawing, remove: removeDrawing, undo: undoDrawing, clear: clearDrawings } = useDrawings(symbol);
+  const [tool, setTool] = useState('cursor');
+  const [drawColor, setDrawColor] = useState(PALETTE[0]);
+  useEffect(() => { setTool('cursor'); }, [symbol, interval]);
+
   useEffect(() => {
-    if (category !== 'crypto') { setStatus('unavailable'); return; }
+    if (!isChartable(category)) { setStatus('unavailable'); return; }
     let cancelled = false;
 
     (async () => {
@@ -55,6 +65,7 @@ function PriceChart({ symbol, category, trades = [], onLivePrice }) {
           wickUpColor: accent, wickDownColor: danger,
         });
         series.setData(data.candles);
+        timesRef.current = data.candles.map(c => c.time);
         chart.timeScale().fitContent();
 
         chartRef.current = chart;
@@ -62,8 +73,7 @@ function PriceChart({ symbol, category, trades = [], onLivePrice }) {
 
         // Live tick — direct to Binance's free public WebSocket, updates just
         // the current forming candle in real time between cron refreshes.
-        const wsSymbol = symbol.toLowerCase() + 'usdt';
-        const ws = new WebSocket(`wss://data-stream.binance.vision:443/ws/${wsSymbol}@kline_${interval}`);
+        const ws = new WebSocket(chartStreamUrl(symbol, category, interval));
         ws.onmessage = (msg) => {
           try {
             const payload = JSON.parse(msg.data);
@@ -73,6 +83,9 @@ function PriceChart({ symbol, category, trades = [], onLivePrice }) {
               time: Math.floor(k.t / 1000),
               open: parseFloat(k.o), high: parseFloat(k.h), low: parseFloat(k.l), close: parseFloat(k.c),
             });
+            const barTime = Math.floor(k.t / 1000);
+            const ts = timesRef.current;
+            if (!ts.length || barTime > ts[ts.length - 1]) ts.push(barTime);
             // Feed the same live price up to the trade ticket — this is
             // exactly what was missing: the header/ticket price was on a
             // 30s poll while the chart updated in real time, so what you
@@ -140,7 +153,8 @@ function PriceChart({ symbol, category, trades = [], onLivePrice }) {
 
   return (
     <div>
-      {category === 'crypto' && (
+      <ChartToolsStyles />
+      {isChartable(category) && (
         <div className="tf-row">
           {TIMEFRAMES.map(tf => (
             <button key={tf} onClick={() => setInterval_(tf)}
@@ -161,11 +175,22 @@ function PriceChart({ symbol, category, trades = [], onLivePrice }) {
             {status === 'error' ? 'Chart temporarily unavailable' : 'Live chart not yet available for this asset'}
           </div>
           <div style={{ color: 'var(--text3)', fontSize: '.72rem' }}>
-            {category === 'crypto' ? 'Data refreshes on a schedule — try again shortly' : 'Historical data for metals and stocks is coming soon'}
+            {isChartable(category) ? 'Data refreshes on a schedule — try again shortly' : 'Historical data for stocks is coming soon'}
           </div>
         </div>
       ) : (
-        <div ref={containerRef} className="chart-box" />
+        <div className="cd-wrap">
+          <DrawingToolbar tool={tool} setTool={setTool} color={drawColor} setColor={setDrawColor}
+            count={drawings.length} onUndo={undoDrawing} onClear={clearDrawings} />
+          <div className="cd-area">
+            <div ref={containerRef} className="chart-box" />
+            {status === 'ok' && (
+              <DrawingCanvas chartRef={chartRef} seriesRef={seriesRef} timesRef={timesRef}
+                intervalSec={intervalToSeconds(interval)} drawings={drawings} tool={tool} color={drawColor}
+                onAdd={addDrawing} onRemove={removeDrawing} onToolDone={() => setTool('cursor')} />
+            )}
+          </div>
+        </div>
       )}
     </div>
   );
@@ -226,8 +251,6 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
   const [editTp, setEditTp] = useState('');
   const [savingSltp, setSavingSltp] = useState(false);
   const [balance, setBalance] = useState(0);
-  const [tradesToday, setTradesToday] = useState(0);
-  const [maxTradesPerDay, setMaxTradesPerDay] = useState(10);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -287,8 +310,6 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
       const res = await fetch(`/api/dashboard?wallet=${walletAddress}`);
       const data = await res.json();
       if (data.balance !== undefined) setBalance(data.balance);
-      if (data.tradesToday !== undefined) setTradesToday(data.tradesToday);
-      if (data.maxTradesPerDay !== undefined) setMaxTradesPerDay(data.maxTradesPerDay);
       const open = data.openTrades || [];
       const closed = (data.closedTrades || []).slice(0, 20); // recent history only, keeps the chart readable
       setUserTrades([...open, ...closed]);
@@ -308,7 +329,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
   // Live WebSocket price (same feed the chart uses) takes priority over the
   // 30s-polled price — this is what was actually causing the confusing gap
   // between what you saw and what you got when clicking Buy/Sell.
-  const price = (asset?.category === 'crypto' && livePrice) || asset?.price || 0;
+  const price = (isChartable(asset?.category) && livePrice) || asset?.price || 0;
   const spread = price * 0.003;
   const displayPrice = direction === 'buy' ? price + spread : price - spread;
   const exposure = parseFloat(amount || 0); // leverage removed — always 1x
@@ -551,14 +572,6 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
               </div>
             </div>
 
-            {/* Daily trade limit (real trades only) */}
-            {walletConnected && !demoMode && maxTradesPerDay > 0 && (
-              <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'1rem', fontSize:'.78rem', color: tradesToday >= maxTradesPerDay ? 'var(--danger)' : 'var(--text3)' }}>
-                <span className="muted">Trades today</span>
-                <span className="mono">{tradesToday} / {maxTradesPerDay}{tradesToday >= maxTradesPerDay ? ' — limit reached' : ''}</span>
-              </div>
-            )}
-
             {/* Trade summary */}
             {amount && parseFloat(amount) > 0 && (
               <div style={{ background:'var(--surface)', border:'1px solid var(--border)', borderRadius:8, padding:'.85rem', marginBottom:'1rem', fontSize:'.8rem' }}>
@@ -593,8 +606,9 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
             )}
 
             <button className={`btn ${direction==='buy' ? 'btn-buy' : 'btn-sell'} btn-full`}
-              onClick={openTrade} disabled={loading}>
+              onClick={openTrade} disabled={loading || (walletConnected && !(price > 0))}>
               {loading ? <><span className="spinner" style={{width:14,height:14}} /> Opening...</>
+                : walletConnected && !(price > 0) ? 'Price unavailable'
                 : walletConnected ? `${direction === 'buy' ? '\u25B2 BUY' : '\u25BC SELL'} ${selected}${demoMode ? ' (Demo)' : ''}`
                 : 'Sign Up to Trade'}
             </button>

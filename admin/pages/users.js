@@ -97,12 +97,15 @@ export default function Users() {
             <div className="table-wrap">
               <table>
                 <thead>
-                  <tr><th>Wallet</th><th>Balance</th><th>Open Trades</th><th>KYC</th><th>Status</th><th>Joined</th><th></th></tr>
+                  <tr><th>User</th><th>Balance</th><th>Open Trades</th><th>KYC</th><th>Status</th><th>Joined</th><th></th></tr>
                 </thead>
                 <tbody>
                   {users.map(u => (
                     <tr key={u._id} style={{ cursor:'pointer', background: selected?._id === u._id ? 'rgba(0,255,170,0.03)' : '' }} onClick={() => setSelected(u)}>
-                      <td className="mono" style={{ fontSize:'.75rem' }}>{u.walletAddress?.slice(0,10)}...{u.walletAddress?.slice(-6)}</td>
+                      <td>
+                        <div style={{ fontSize:'.82rem', fontWeight:600, wordBreak:'break-all' }}>{u.email || <span className="muted">(no email)</span>}</div>
+                        <div className="mono muted" style={{ fontSize:'.68rem' }}>{u.walletAddress?.slice(0,10)}...{u.walletAddress?.slice(-6)}</div>
+                      </td>
                       <td style={{ fontWeight:700, color:'#00ffaa' }}>${(u.balanceUsdt||0).toFixed(2)}</td>
                       <td><span className="badge badge-blue">{u.openTrades||0}</span></td>
                       <td><span className={`badge ${u.kycStatus==='approved'?'badge-green':u.kycStatus==='rejected'?'badge-red':u.kycStatus==='pending'?'badge-blue':'badge-gray'}`}>{u.kycStatus||'none'}</span></td>

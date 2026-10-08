@@ -62,13 +62,16 @@ export default function Withdrawals() {
           <div className="table-wrap">
             <table>
               <thead>
-                <tr><th>Requested</th><th>User Wallet</th><th>Amount</th><th>Fee</th><th>Send To</th><th>Actions</th></tr>
+                <tr><th>Requested</th><th>User</th><th>Amount</th><th>Fee</th><th>Send To</th><th>Actions</th></tr>
               </thead>
               <tbody>
                 {withdrawals.map(w => (
                   <tr key={w._id}>
                     <td className="muted" style={{ fontSize:'.75rem' }}>{new Date(w.createdAt).toLocaleString()}</td>
-                    <td className="mono muted" style={{ fontSize:'.72rem' }}>{w.walletAddress?.slice(0,10)}...{w.walletAddress?.slice(-4)}</td>
+                    <td>
+                      <div style={{ fontSize:'.8rem', fontWeight:600, wordBreak:'break-all' }}>{w.email || <span className="muted">(no email)</span>}</div>
+                      <div className="mono muted" style={{ fontSize:'.68rem' }}>{w.walletAddress?.slice(0,10)}...{w.walletAddress?.slice(-4)}</div>
+                    </td>
                     <td style={{ fontWeight:700, color:'#ffaa00', fontSize:'1rem' }}>${w.amountUsdt?.toFixed(2)}</td>
                     <td className="muted">${w.feeUsdt?.toFixed(2)}</td>
                     <td>

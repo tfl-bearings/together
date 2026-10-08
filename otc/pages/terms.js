@@ -1,5 +1,6 @@
 import Head from 'next/head';
 import Link from 'next/link';
+import { COPY } from '../lib/siteCopy';
 
 export default function Terms() {
   return (
@@ -27,13 +28,13 @@ export default function Terms() {
         </div>
 
         <h2>1. Nature of the service</h2>
-        <p>SnipeXTrade OTC ("the Platform") is a custodial trading service. By depositing funds you are transferring custody of those funds to SnipeXTrade, and you are relying on SnipeXTrade to maintain accurate records of your balance and to honor withdrawal requests in accordance with these Terms and the Risk Disclaimer.</p>
+        <p>SnipeXTrade ("the Platform") is a custodial trading service. By depositing funds you are transferring custody of those funds to SnipeXTrade, and you are relying on SnipeXTrade to maintain accurate records of your balance and to honor withdrawal requests in accordance with these Terms and the Risk Disclaimer.</p>
 
         <h2>2. Account balance and ledger</h2>
         <p>Your account balance is an internal record maintained by SnipeXTrade. It does not represent a specific, segregated, on-chain allocation of funds held on your behalf unless explicitly stated otherwise.</p>
 
         <h2>3. Trade execution</h2>
-        <p>All trades are executed bilaterally between you and SnipeXTrade at a quoted price. SnipeXTrade is the counterparty to every trade you open on the Platform.</p>
+        <p>{COPY.termsExecution}</p>
 
         <h2>4. Withdrawals</h2>
         <p>Withdrawal requests are subject to manual review. SnipeXTrade may request additional identity verification (KYC) for withdrawals above [$10,000] or where fraud is suspected. SnipeXTrade aims to process withdrawal requests within [24 hours] but does not guarantee a specific processing time.</p>

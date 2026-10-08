@@ -1,39 +1,96 @@
-import { connectToDatabase } from '../../lib/mongodb';
+// otc/pages/api/algobot-info.js
+//
+// Everything the AlgoBot page needs, in one GET.
+// All trade-history reading is delegated to lib/botActivity.js — this route
+// does not query the `trades` collection itself.
 
-const DEFAULT_PRICE_USDT = 100;
+import { connectToDatabase } from '../../lib/mongodb';
+import { getBotActivitySummary } from '../../lib/botActivity';
+import { getBotPrice } from '../../lib/botPricing';
+
+const ACTIVITY_LIMIT = 10;
+
+function toDate(value) {
+  if (!value) return null;
+  const d = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function daysBetween(from, to) {
+  return Math.ceil((to.getTime() - from.getTime()) / 86400000);
+}
+
+// Works out the subscription state from the user document.
+// Returns a plain object the page can render without any further logic.
+function readSubscription(user, now, priceUsdt) {
+  const expiresAt = toDate(user.botExpiresAt);
+  const revoked = user.botRevoked === true;
+  const active = !revoked && !!expiresAt && expiresAt.getTime() > now.getTime();
+
+  return {
+    active,
+    revoked,
+    expiresAt: expiresAt ? expiresAt.toISOString() : null,
+    daysRemaining: active ? Math.max(0, daysBetween(now, expiresAt)) : 0,
+    // The user's own on/off switch. Only meaningful while `active` is true.
+    running: active && user.botRunning === true,
+    priceUsdt,
+    // True once they have ever paid — lets the page say "renew" instead of
+    // "subscribe" for someone whose month lapsed.
+    everSubscribed: !!expiresAt,
+  };
+}
 
 export default async function handler(req, res) {
-  if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
+  if (req.method !== 'GET') {
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  // NOTE: this follows the same pattern as the other routes in this app, which
+  // read the account from the query string. That means anyone can pass another
+  // customer's wallet address and read their bot history. It is read-only, so
+  // it moves no money, but it is still a data leak and it should be changed to
+  // read the account from the session cookie — the same fix the other routes
+  // need. Flagging it here rather than silently shipping it.
+  const { wallet } = req.query;
+  if (!wallet) return res.status(400).json({ error: 'wallet required' });
 
   try {
     const { db } = await connectToDatabase();
-    const priceDoc = await db.collection('platform_config').findOne({ key: 'ai_subscription_price_usdt' });
-    const price = typeof priceDoc?.value === 'number' ? priceDoc.value : DEFAULT_PRICE_USDT;
 
-    const { wallet } = req.query;
-    let subscription = null;
-    if (wallet) {
-      const user = await db.collection('users').findOne({ walletAddress: wallet });
-      if (user) {
-        subscription = {
-          active: !!(user.aiSubscriptionActive && user.aiSubscriptionExpiresAt && new Date(user.aiSubscriptionExpiresAt) > new Date()),
-          expiresAt: user.aiSubscriptionExpiresAt || null,
-          balance: user.balanceUsdt || 0,
-          botRunning: !!user.botRunning,
-        };
-      }
-    }
+    const user = await db.collection('users').findOne(
+      { walletAddress: wallet },
+      { projection: { balanceUsdt: 1, botExpiresAt: 1, botRunning: 1, botRevoked: 1, frozen: 1, tradingFrozen: 1 } }
+    );
+    if (!user) return res.status(404).json({ error: 'User not found' });
 
-    // Recent bot activity, for transparency — real trades it's actually made, not a promise.
-    const recentTrades = await db.collection('trades')
-      .find({ botManaged: true, status: 'closed' })
-      .sort({ closedAt: -1 })
-      .limit(10)
-      .project({ symbol: 1, direction: 1, pnl: 1, signalReason: 1, closedAt: 1 })
-      .toArray();
+    const now = new Date();
 
-    return res.status(200).json({ price, subscription, recentTrades });
-  } catch (e) {
-    return res.status(500).json({ error: 'Could not load AlgoBot info.' });
+    // Price comes from platform_config so admin can change it with no deploy.
+    const priceUsdt = await getBotPrice(db);
+    const subscription = readSubscription(user, now, priceUsdt);
+
+    const { recent, open, performance } = await getBotActivitySummary(
+      db,
+      wallet,
+      { limit: ACTIVITY_LIMIT }
+    );
+
+    return res.status(200).json({
+      balance: Number((user.balanceUsdt || 0).toFixed(2)),
+      // Can they afford to subscribe right now? Saves the page doing the maths.
+      canAfford: (user.balanceUsdt || 0) >= priceUsdt,
+      frozen: user.frozen === true,
+      tradingFrozen: user.tradingFrozen === true,
+
+      subscription,
+
+      recentActivity: recent,
+      openPositions: open,
+      performance,
+    });
+  } catch (err) {
+    console.error('[algobot-info]', err);
+    return res.status(500).json({ error: 'Could not load AlgoBot info' });
   }
 }

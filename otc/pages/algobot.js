@@ -1,203 +1,133 @@
-import { useState, useEffect } from 'react';
-import Head from 'next/head';
+// otc/pages/api/algobot-info.js
+//
+// Everything the AlgoBot page needs, in one GET.
+// Trade-history reading is delegated to lib/botActivity.js; the price comes
+// from lib/botPricing.js. This route queries neither `trades` nor the price
+// itself.
+//
+// The response keys here are the ones pages/algobot.js already reads:
+//   info.price
+//   info.subscription.active / .expiresAt / .botRunning
+//   info.recentTrades[].direction / .symbol / .signalReason / .pnl
+// Newer names are returned alongside them, so the page can be modernised
+// later without this route changing again.
 
-export default function AlgoBotPage({ walletAddress, walletConnected, onConnect }) {
-  const [info, setInfo] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [subscribing, setSubscribing] = useState(false);
-  const [toggling, setToggling] = useState(false);
-  const [msg, setMsg] = useState({ type: '', text: '' });
-  const [showConfirm, setShowConfirm] = useState(false);
-  const [agreed, setAgreed] = useState(false);
+import { connectToDatabase } from '../../lib/mongodb';
+import { getBotActivitySummary } from '../../lib/botActivity';
+import { getBotPrice } from '../../lib/botPricing';
 
-  const fetchInfo = async () => {
-    const url = walletConnected ? `/api/algobot-info?wallet=${walletAddress}` : '/api/algobot-info';
-    const res = await fetch(url);
-    const d = await res.json();
-    setInfo(d);
-    setLoading(false);
+const ACTIVITY_LIMIT = 10;
+
+function toDate(value) {
+  if (!value) return null;
+  const d = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function daysBetween(from, to) {
+  return Math.ceil((to.getTime() - from.getTime()) / 86400000);
+}
+
+// Subscription state, worked out once so the page never has to.
+function readSubscription(user, now, priceUsdt) {
+  const expiresAt = toDate(user.botExpiresAt);
+  const revoked = user.botRevoked === true;
+  const active = !revoked && !!expiresAt && expiresAt.getTime() > now.getTime();
+  const running = active && user.botRunning === true;
+
+  return {
+    active,
+    revoked,
+    expiresAt: expiresAt ? expiresAt.toISOString() : null,
+    daysRemaining: active ? Math.max(0, daysBetween(now, expiresAt)) : 0,
+
+    // The page reads `botRunning`. `running` is the same value under the
+    // newer name — keep both until the page is updated.
+    botRunning: running,
+    running,
+
+    priceUsdt,
+    everSubscribed: !!expiresAt,
   };
+}
 
-  useEffect(() => { fetchInfo(); }, [walletAddress, walletConnected]);
+// The page renders `t.signalReason`; botActivity produces `reason`.
+// Carry both rather than making the page change.
+function forPage(row) {
+  return { ...row, signalReason: row.reason };
+}
 
-  const toggleBot = async () => {
-    setToggling(true);
-    try {
-      const res = await fetch('/api/bot-toggle', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ walletAddress, running: !info?.subscription?.botRunning }),
+export default async function handler(req, res) {
+  if (req.method !== 'GET') {
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  try {
+    const { db } = await connectToDatabase();
+
+    // Price is public — a signed-out visitor must see it, so it is read
+    // before any account lookup.
+    const price = await getBotPrice(db);
+
+    // The page calls this route with no wallet when nobody is signed in.
+    // That is not an error: show the price, hide the account detail.
+    const { wallet } = req.query;
+    if (!wallet) {
+      return res.status(200).json({
+        price,
+        priceUsdt: price,
+        balance: 0,
+        canAfford: false,
+        subscription: null,
+        recentTrades: [],
+        recentActivity: [],
+        openPositions: [],
+        performance: null,
       });
-      const d = await res.json();
-      if (d.success) fetchInfo(); else setMsg({ type: 'error', text: d.error });
-    } catch (e) { setMsg({ type: 'error', text: 'Network error.' }); }
-    setToggling(false);
-  };
+    }
 
-  const openConfirm = () => {
-    if (!walletConnected) { onConnect(); return; }
-    setAgreed(false);
-    setShowConfirm(true);
-  };
+    // NOTE: this reads the account from the query string, the same as
+    // dashboard.js and the other routes in this app. It means anyone can pass
+    // another customer's wallet and read their bot history. Read-only, so no
+    // money moves, but it is still one customer seeing another's trades. The
+    // fix is to take the account from the session cookie — the same fix the
+    // other routes need. Flagging rather than silently shipping it.
+    const user = await db.collection('users').findOne(
+      { walletAddress: wallet },
+      { projection: { balanceUsdt: 1, botExpiresAt: 1, botRunning: 1, botRevoked: 1, frozen: 1, tradingFrozen: 1 } }
+    );
+    if (!user) return res.status(404).json({ error: 'User not found' });
 
-  const confirmSubscribe = async () => {
-    setSubscribing(true); setMsg({ type: '', text: '' });
-    try {
-      const res = await fetch('/api/subscribe', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ walletAddress }),
-      });
-      const d = await res.json();
-      if (d.success) { setMsg({ type: 'success', text: d.message }); setShowConfirm(false); fetchInfo(); }
-      else setMsg({ type: 'error', text: d.error });
-    } catch (e) { setMsg({ type: 'error', text: 'Network error. Please try again.' }); }
-    setSubscribing(false);
-  };
+    const now = new Date();
+    const subscription = readSubscription(user, now, price);
 
-  const price = info?.price ?? 100;
-  const sub = info?.subscription;
+    const { recent, open, performance } = await getBotActivitySummary(
+      db,
+      wallet,
+      { limit: ACTIVITY_LIMIT }
+    );
 
-  return (
-    <>
-      <Head><title>AlgoBot | SnipeXTrade</title></Head>
+    const balance = Number((user.balanceUsdt || 0).toFixed(2));
 
-      {/* Hero */}
-      <div style={{ textAlign: 'center', padding: '1rem 0 2rem' }}>
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '.5rem', background: 'var(--accent-bg)', border: '1px solid var(--border-strong)', borderRadius: 20, padding: '.35rem 1rem', fontSize: '.78rem', fontWeight: 600, color: 'var(--accent)', marginBottom: '1.25rem' }}>
-          <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M2 9.5V6.5L4.5 4L6.8 6L10.5 2" stroke="currentColor" strokeWidth="1.4"/><path d="M8 2H10.5V4.5" stroke="currentColor" strokeWidth="1.4"/></svg>
-          Real market signals, executed automatically
-        </div>
-        <h1 style={{ fontSize: '2.1rem', fontWeight: 800, marginBottom: '.75rem', letterSpacing: '-0.02em' }}>Meet AlgoBot</h1>
-        <p style={{ color: 'var(--text2)', fontSize: '1rem', maxWidth: 560, margin: '0 auto' }}>
-          A momentum-based trading algorithm that watches the market for you and executes on your behalf at live market prices. No screens to stare at, no trades to babysit.
-        </p>
-      </div>
+    return res.status(200).json({
+      // what pages/algobot.js reads
+      price,
+      subscription,
+      recentTrades: recent.map(forPage),
 
-      {/* How it works */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem', marginBottom: '2rem' }}>
-        {[
-          { title: 'Reads real momentum', desc: '24-hour price movement across BTC, ETH, SOL, BNB and XRP — the same kind of signal any technical trader watches.' },
-          { title: 'Instant execution at live prices', desc: "Trades execute on SnipeXTrade at the live market price plus the standard spread — the same internal book the manual trading page uses. SnipeXTrade is the counterparty; see the Risk Disclaimer." },
-          { title: 'Sized to your risk', desc: 'Position size is a configured percentage of your balance per trade — never all-in on a single signal.' },
-          { title: 'Transparent, not a black box', desc: 'Every trade AlgoBot makes is logged with the reason behind it. You can see exactly why it acted.' },
-        ].map((f, i) => (
-          <div key={i} className="card">
-            <div style={{ fontWeight: 700, marginBottom: '.4rem', fontSize: '.92rem' }}>{f.title}</div>
-            <div style={{ color: 'var(--text2)', fontSize: '.82rem', lineHeight: 1.5 }}>{f.desc}</div>
-          </div>
-        ))}
-      </div>
+      // newer names, same data
+      priceUsdt: price,
+      recentActivity: recent,
+      openPositions: open,
+      performance,
 
-      {/* Pricing / subscribe card */}
-      <div className="card" style={{ maxWidth: 480, margin: '0 auto 2rem', textAlign: 'center' }}>
-        {loading ? (
-          <div className="empty-state">Loading...</div>
-        ) : sub?.active ? (
-          <>
-            <div style={{ color: 'var(--accent)', fontWeight: 700, fontSize: '1.1rem', marginBottom: '.5rem' }}>✓ AlgoBot is active on your account</div>
-            <div style={{ color: 'var(--text2)', fontSize: '.85rem', marginBottom: '1.25rem' }}>
-              Active until {new Date(sub.expiresAt).toLocaleDateString()}
-            </div>
-
-            <div style={{ background: sub.botRunning ? 'var(--accent-bg)' : 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '1rem', marginBottom: '1rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div style={{ textAlign: 'left' }}>
-                <div style={{ fontWeight: 700, fontSize: '.9rem', color: sub.botRunning ? 'var(--accent)' : 'var(--text)' }}>
-                  {sub.botRunning ? '● Running' : '○ Stopped'}
-                </div>
-                <div style={{ fontSize: '.72rem', color: 'var(--text3)' }}>
-                  {sub.botRunning ? 'Trading automatically on real signals' : 'Subscribed, but not placing trades right now'}
-                </div>
-              </div>
-              <button className={`btn ${sub.botRunning ? 'btn-sell' : 'btn-buy'}`} disabled={toggling} onClick={toggleBot}>
-                {toggling ? '...' : sub.botRunning ? 'Stop' : 'Start'}
-              </button>
-            </div>
-
-            <button className="btn btn-secondary btn-full" onClick={openConfirm} disabled={subscribing}>
-              Extend another 30 days — ${price} USDT
-            </button>
-          </>
-        ) : (
-          <>
-            <div style={{ fontSize: '2.2rem', fontWeight: 800, marginBottom: '.25rem' }}>
-              ${price}<span style={{ fontSize: '1rem', fontWeight: 600, color: 'var(--text2)' }}>/month</span>
-            </div>
-            <div style={{ color: 'var(--text2)', fontSize: '.82rem', marginBottom: '1.5rem' }}>Charged from your account balance. Cancel anytime — no refunds on the current period.</div>
-            <button className="btn btn-primary btn-full" onClick={openConfirm} disabled={subscribing}>
-              {walletConnected ? 'Subscribe to AlgoBot' : 'Sign up to subscribe'}
-            </button>
-          </>
-        )}
-
-        {msg.text && (
-          <div style={{ marginTop: '1rem', padding: '.65rem .9rem', borderRadius: 8, fontSize: '.8rem',
-            background: msg.type === 'error' ? 'var(--danger-bg)' : 'var(--accent-bg)',
-            color: msg.type === 'error' ? 'var(--danger)' : 'var(--accent)' }}>
-            {msg.text}
-          </div>
-        )}
-      </div>
-
-      {/* Recent activity — real trades, not a promise */}
-      {info?.recentTrades?.length > 0 && (
-        <div style={{ maxWidth: 560, margin: '0 auto 2rem' }}>
-          <div style={{ fontWeight: 700, marginBottom: '.75rem', fontSize: '.9rem' }}>Recent AlgoBot activity</div>
-          <div className="card" style={{ padding: 0 }}>
-            {info.recentTrades.map((t, i) => (
-              <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '.75rem 1rem', borderBottom: i < info.recentTrades.length - 1 ? '1px solid var(--border)' : 'none' }}>
-                <div>
-                  <div style={{ fontSize: '.85rem', fontWeight: 600 }}>{t.direction === 'buy' ? '▲' : '▼'} {t.symbol}</div>
-                  <div style={{ fontSize: '.72rem', color: 'var(--text3)' }}>{t.signalReason}</div>
-                </div>
-                <div className="mono" style={{ fontWeight: 700, color: (t.pnl || 0) >= 0 ? 'var(--accent)' : 'var(--danger)' }}>
-                  {(t.pnl || 0) >= 0 ? '+' : ''}${(t.pnl || 0).toFixed(2)}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <div style={{ maxWidth: 560, margin: '0 auto', fontSize: '.75rem', color: 'var(--text3)', textAlign: 'center', lineHeight: 1.6 }}>
-        AlgoBot trades based on real market data but past activity does not guarantee future results, and trading carries risk of loss. See our <a href="/risk-disclaimer" style={{ color: 'var(--accent)' }}>Risk Disclaimer</a> before subscribing.
-      </div>
-
-      {/* Checkout-style confirmation — billing terms only, not a feature explainer (user's already read that above) */}
-      {showConfirm && (
-        <div className="modal-overlay" onClick={() => !subscribing && setShowConfirm(false)}>
-          <div className="modal" style={{ maxWidth: 440 }} onClick={e => e.stopPropagation()}>
-            <div className="modal-hd">
-              <div className="modal-title">Confirm Subscription</div>
-            </div>
-            <div className="modal-body">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1rem', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, marginBottom: '1.25rem' }}>
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: '.95rem' }}>AlgoBot</div>
-                  <div style={{ fontSize: '.75rem', color: 'var(--text3)' }}>30-day access, auto-trading enabled</div>
-                </div>
-                <div className="mono" style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--accent)' }}>${price}<span style={{ fontSize: '.8rem', color: 'var(--text3)' }}>/mo</span></div>
-              </div>
-
-              <label style={{ display: 'flex', alignItems: 'flex-start', gap: '.6rem', fontSize: '.78rem', color: 'var(--text2)', marginBottom: '1.25rem', cursor: 'pointer' }}>
-                <input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} style={{ marginTop: 2 }} />
-                I agree to be charged <strong>${price} USDT</strong> from my account balance now, and again every 30 days, until I cancel.
-              </label>
-
-              {msg.type === 'error' && (
-                <div style={{ marginBottom: '1rem', padding: '.65rem .9rem', borderRadius: 8, fontSize: '.8rem', background: 'var(--danger-bg)', color: 'var(--danger)' }}>
-                  {msg.text}
-                </div>
-              )}
-
-              <div style={{ display: 'flex', gap: '.6rem' }}>
-                <button className="btn btn-secondary btn-full" onClick={() => setShowConfirm(false)} disabled={subscribing}>Cancel</button>
-                <button className="btn btn-primary btn-full" onClick={confirmSubscribe} disabled={!agreed || subscribing}>
-                  {subscribing ? 'Processing...' : 'Proceed to Subscribe'}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-    </>
-  );
+      balance,
+      canAfford: balance >= price,
+      frozen: user.frozen === true,
+      tradingFrozen: user.tradingFrozen === true,
+    });
+  } catch (err) {
+    console.error('[algobot-info]', err);
+    return res.status(500).json({ error: 'Could not load AlgoBot info' });
+  }
 }
