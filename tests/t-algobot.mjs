@@ -106,19 +106,32 @@ t('DB failure while extending the subscription: claim goes back to pending, noth
   assert.ok(days(user(db).aiSubscriptionExpiresAt) < 30.1);
 });
 
-t('DB failure AFTER the subscription was extended: the retry finishes the record without adding a second month', async () => {
+t('DB error reported AFTER the subscription write landed: counted as granted, records complete, no second month', async () => {
+  const db = mkDb(); const id = await submitClaim(db);
+  const users = db.collection('users'); const real = users.updateOne.bind(users);
+  users.updateOne = async (...a) => { await real(...a); throw new Error('reply lost after write'); };
+  const r = await approve(db, id);
+  users.updateOne = real;
+  assert.equal(r.statusCode, 200, JSON.stringify(r.body));
+  assert.equal(db.collection('bot_claims').docs[0].status, 'approved');
+  assert.ok(db.collection('bot_claims').docs[0].grantedUntil);
+  assert.ok(days(user(db).aiSubscriptionExpiresAt) < 30.1);
+  const pays = db.collection('subscription_payments').docs;
+  assert.equal(pays.length, 1); assert.equal(pays[0].amountUsdt, 0);
+  assert.equal((await approve(db, id)).statusCode, 409, 'cannot be approved again');
+});
+
+t('DB failure while writing the $0 payment record: nothing granted, claim back in the queue, retry grants once', async () => {
   const db = mkDb(); const id = await submitClaim(db);
   const pays = db.collection('subscription_payments'); const real = pays.updateOne.bind(pays);
   pays.updateOne = async () => { throw new Error('write concern timeout'); };
   const r = await approve(db, id);
   pays.updateOne = real;
   assert.equal(r.statusCode, 500);
-  assert.equal(db.collection('bot_claims').docs[0].status, 'pending', 'back in the queue');
-  const firstExpiry = user(db).aiSubscriptionExpiresAt;
+  assert.equal(db.collection('bot_claims').docs[0].status, 'pending');
+  assert.equal(user(db).aiSubscriptionActive, undefined);
   assert.equal((await approve(db, id)).statusCode, 200);
-  assert.equal(+new Date(user(db).aiSubscriptionExpiresAt), +new Date(firstExpiry), 'same expiry, not +30 more days');
-  assert.equal(pays.docs.length, 1); assert.equal(pays.docs[0].amountUsdt, 0);
-  assert.equal(db.collection('bot_claims').docs[0].status, 'approved');
+  assert.equal(pays.docs.length, 1);
 });
 
 t('A PAID subscription also shows on the page, at the price subscribe actually charged', async () => {

@@ -7,6 +7,7 @@ const eq = (a, b) => (a instanceof Date && b instanceof Date) ? +a === +b : (a &
 
 function match(doc, filter) {
   return Object.entries(filter).every(([k, v]) => {
+    if (k === '$or') return v.some(f => match(doc, f));
     const val = doc[k];
     if (!isOps(v)) return eq(val, v);
     return Object.entries(v).every(([op, arg]) => {
@@ -19,6 +20,8 @@ function match(doc, filter) {
         case '$lt': return val !== undefined && val < arg;
         case '$lte': return val !== undefined && val <= arg;
         case '$exists': return (val !== undefined) === arg;
+        case '$regex': return typeof val === 'string' && new RegExp(arg, v.$options || '').test(val);
+        case '$options': return true;
         default: throw new Error(`fakedb: unsupported filter operator ${op}`);
       }
     });
