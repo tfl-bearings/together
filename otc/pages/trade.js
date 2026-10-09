@@ -487,7 +487,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
             {demoMode ? 'Demo mode — no real funds' : 'Switch to demo'}
           </button>
           {walletConnected && !demoMode && (
-            <div className="pill">Balance <strong>${balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong><span className="hide-m">USDT</span></div>
+            <div className="pill">Available <strong>${balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong><span className="hide-m">USDT</span></div>
           )}
           {walletConnected && demoMode && demoData?.demoModeEnabled && (
             <div className="pill warn">Demo balance <strong>${(demoData.demoBalance || 0).toFixed(2)}</strong> USDT</div>

@@ -80,9 +80,16 @@ export default async function handler(req, res) {
     }));
 
     const openPnl = openTradesWithPnl.reduce((sum, t) => sum + t.pnl, 0);
+    // balanceUsdt is the AVAILABLE balance: margin is debited when a position
+    // opens and returned (± P&L) when it closes. Report the locked margin too, so
+    // a margin coming back on close isn't mistaken for a credit.
+    const openMargin = openTrades.reduce((sum, t) => sum + (t.amount || 0), 0);
+    const balance = user.balanceUsdt || 0;
 
     return res.status(200).json({
-      balance: parseFloat((user.balanceUsdt || 0).toFixed(2)),
+      balance: parseFloat(balance.toFixed(2)),
+      openMargin: parseFloat(openMargin.toFixed(2)),
+      equity: parseFloat((balance + openMargin + openPnl).toFixed(2)),
       frozen: user.frozen || false,
       tradingFrozen: user.tradingFrozen || false,
       withdrawalFrozen: user.withdrawalFrozen || false,

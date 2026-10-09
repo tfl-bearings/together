@@ -5,12 +5,8 @@
 // instead of writing its own query, so the definition of "a bot trade" lives in
 // exactly one file.
 //
-// ─────────────────────────────────────────────────────────────────────────────
-// BEFORE YOU DEPLOY: check FIELDS below against a real trade document.
-// Open one bot trade in MongoDB Atlas and make the names match. Everything
-// else in this file reads through FIELDS, so that object is the only thing
-// you should ever need to edit.
-// ─────────────────────────────────────────────────────────────────────────────
+// FIELDS and BOT_MARKER match what cron/bot-trader.js writes on every trade it
+// opens — keep them in step with that file.
 
 const FIELDS = {
   owner: 'walletAddress',   // which account the trade belongs to
@@ -23,17 +19,12 @@ const FIELDS = {
   status: 'status',         // 'open' | 'closed'
   openedAt: 'openedAt',
   closedAt: 'closedAt',
-  reason: 'reason',         // the sentence aiSignals.js produced
-  confidence: 'confidence',
+  reason: 'signalReason',   // the sentence aiSignals.js produced
+  confidence: 'signalConfidence',
 };
 
 // How a bot trade is distinguished from a trade the customer placed by hand.
-// Both spellings are accepted because older rows may carry the other one.
-// Once you have confirmed which one your rows actually use, delete the other.
-const BOT_MARKERS = [
-  { source: 'bot' },
-  { isBot: true },
-];
+const BOT_MARKER = { botManaged: true };
 
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 50;
@@ -48,7 +39,7 @@ function clampLimit(limit) {
 function botFilter(owner, status) {
   const filter = {
     [FIELDS.owner]: owner,
-    $or: BOT_MARKERS,
+    ...BOT_MARKER,
   };
   if (status) filter[FIELDS.status] = status;
   return filter;
@@ -181,4 +172,4 @@ export async function getBotActivitySummary(db, owner, { limit } = {}) {
 }
 
 // Exported for tests and for the indexes note in README.
-export const __internals = { FIELDS, BOT_MARKERS, botFilter, toActivityRow, clampLimit };
+export const __internals = { FIELDS, BOT_MARKER, botFilter, toActivityRow, clampLimit };

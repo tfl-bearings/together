@@ -19,7 +19,8 @@ function mkDb(user = {}) {
   d.collection('users').docs.push({ _id: 'u1', walletAddress: 'acct_abc', email: 'customer@example.com', balanceUsdt: 50, ...user });
   return d;
 }
-const post = async (handler, db, body, method = 'POST') => { mongo.__setDb(db); const r = res(); await handler({ method, body, headers: {}, query: {} }, r); return r; };
+// The customer endpoint reads the account from the session; these tests sign in as body.walletAddress.
+const post = async (handler, db, body, method = 'POST') => { mongo.__setDb(db); const r = res(); await handler({ method, body, headers: {}, query: {}, sessionWallet: body?.walletAddress || null }, r); return r; };
 const get = async (handler, db, query = {}) => { mongo.__setDb(db); const r = res(); await handler({ method: 'GET', query, headers: {} }, r); return r; };
 const claims = db => db.collection('bot_claims').docs;
 const user = db => db.collection('users').docs[0];
@@ -45,13 +46,24 @@ t('SUBMIT REFUSES bad wallet addresses, bad hashes, missing or non-image or over
     { txHash: '' }, { txHash: 'abc' }, { txHash: '0x123' }, { txHash: SOLTX.slice(0, 30) },
     { screenshotBase64: '' }, { screenshotBase64: 'hello' }, { screenshotBase64: 'data:text/html;base64,PHNjcmlwdD4=' },
     { screenshotBase64: 'data:image/svg+xml;base64,PHN2Zz4=' }, { screenshotBase64: 'data:image/png;base64,' + 'A'.repeat(7_000_001) },
-    { walletAddress: '' },
   ];
   for (const over of bad) {
     const db = mkDb(); const r = await post(submit, db, { ...GOOD, ...over });
     assert.equal(r.statusCode, 400, JSON.stringify(over).slice(0, 60));
     assert.equal(claims(db).length, 0);
   }
+});
+t('SUBMIT without a signed-in session is refused and stores nothing', async () => {
+  const db = mkDb(); const r = await post(submit, db, { ...GOOD, walletAddress: '' });
+  assert.equal(r.statusCode, 401); assert.equal(claims(db).length, 0);
+});
+t('SUBMIT files the claim on the SIGNED-IN account, ignoring any walletAddress in the body', async () => {
+  const db = mkDb(); db.collection('users').docs.push({ _id: 'u2', walletAddress: 'acct_victim', email: 'victim@example.com' });
+  mongo.__setDb(db); const r = res();
+  await submit({ method: 'POST', body: { ...GOOD, walletAddress: 'acct_victim' }, headers: {}, query: {}, sessionWallet: 'acct_abc' }, r);
+  assert.equal(r.statusCode, 200);
+  assert.equal(claims(db)[0].walletAddress, 'acct_abc');
+  assert.equal(claims(db).filter(c => c.walletAddress === 'acct_victim').length, 0);
 });
 t('SUBMIT: unknown account, wrong method and rate limiting are all handled', async () => {
   const db = mkDb(); assert.equal((await post(submit, db, { ...GOOD, walletAddress: 'acct_nope' })).statusCode, 404);

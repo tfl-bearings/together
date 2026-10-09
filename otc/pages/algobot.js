@@ -191,6 +191,8 @@ export default function AlgoBotPage({
 
         setProof('');
         setProofName('');
+        setShowClaim(false);
+        await fetchInfo();
       } else {
         setClaimMsg({
           ok: false,
@@ -969,6 +971,14 @@ export default function AlgoBotPage({
           reviewed manually.
         </p>
 
+        {walletConnected && info?.claim?.status === 'rejected' && (
+          <div className="alert alert-danger">
+            Your previous claim was not approved
+            {info.claim.rejectionReason ? `: ${info.claim.rejectionReason}` : '.'}
+            {' '}You can send a new one.
+          </div>
+        )}
+
         {!walletConnected ? (
           <button
             type="button"
@@ -977,6 +987,16 @@ export default function AlgoBotPage({
           >
             Sign in to claim
           </button>
+        ) : info?.claim?.status === 'pending' ? (
+          <div className="alert alert-info" style={{ marginBottom: 0 }}>
+            Your claim{info.claim.submittedAt ? ` from ${formatDate(info.claim.submittedAt)}` : ''} is being reviewed.
+            Your free month will appear on this page once it is approved.
+          </div>
+        ) : info?.claim?.status === 'approved' ? (
+          <div className="alert alert-success" style={{ marginBottom: 0 }}>
+            Your free month has been granted
+            {info.claim.grantedUntil ? ` — AlgoBot is active until ${formatDate(info.claim.grantedUntil)}` : ''}.
+          </div>
         ) : !showClaim ? (
           <button
             type="button"

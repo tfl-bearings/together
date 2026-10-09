@@ -157,21 +157,21 @@ export default async function handler(req, res) {
             const dirMultiplier = existingDemo.direction === 'buy' ? 1 : -1;
             const pnl = (marketPrice - existingDemo.entryPrice) * dirMultiplier * (existingDemo.exposure / existingDemo.entryPrice);
 
-            await db.collection('demo_trades').updateOne(
-              { _id: existingDemo._id },
-              { $set: { status: 'closed', exitPrice: marketPrice, pnl, closedAt: now, updatedAt: now, closeReason: 'bot_signal_flip' } }
-            );
-            await db.collection('users').updateOne(
-              { walletAddress: user.walletAddress },
-              { $inc: { demoBalance: existingDemo.amount + pnl } }
-            );
-            summary.demoClosed++;
+            const r = await closeInternalTrade({
+              db, collection: 'demo_trades', trade: existingDemo, exitPrice: marketPrice, pnl, marketPrice,
+              closeReason: 'bot_signal_flip', balanceField: 'demoBalance', now,
+            });
+            if (r.closed) summary.demoClosed++;
           } else if (!existingDemo) {
             const balance = user.demoBalance || 0;
             const amt = Math.min(balance, Math.max(MIN_TRADE_USDT, balance * (positionSizePercent / 100)));
             if (amt < MIN_TRADE_USDT || amt > balance) continue;
 
-            await db.collection('users').updateOne({ walletAddress: user.walletAddress }, { $inc: { demoBalance: -amt } });
+            const demoDebit = await db.collection('users').updateOne(
+              { walletAddress: user.walletAddress, demoBalance: { $gte: amt } },
+              { $inc: { demoBalance: -amt } }
+            );
+            if (demoDebit.modifiedCount !== 1) continue;
             await db.collection('demo_trades').insertOne({
               walletAddress: user.walletAddress, symbol, direction: signal.direction,
               amount: amt, leverage: 1, exposure: amt, entryPrice: marketPrice, marketPriceAtEntry: marketPrice,

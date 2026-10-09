@@ -1,93 +1,72 @@
 // otc/pages/api/algobot-info.js
 //
 // Everything the AlgoBot page needs, in one GET.
-// All trade-history reading is delegated to lib/botActivity.js — this route
-// does not query the `trades` collection itself.
+//
+// Subscription state is read from aiSubscriptionActive / aiSubscriptionExpiresAt —
+// the fields that subscribe.js, the renewal cron, the free-month approval in the
+// admin panel and bot-trader.js all read and write. The price is the same
+// ai_subscription_price_usdt that subscribe.js charges.
 
 import { connectToDatabase } from '../../lib/mongodb';
-import { getBotActivitySummary } from '../../lib/botActivity';
-import { getBotPrice } from '../../lib/botPricing';
+import { getConfig } from '../../lib/platformConfig';
+import { getSessionWallet } from '../../lib/userAuth';
+import { getRecentBotActivity } from '../../lib/botActivity';
 
 const ACTIVITY_LIMIT = 10;
-
-function toDate(value) {
-  if (!value) return null;
-  const d = value instanceof Date ? value : new Date(value);
-  return Number.isNaN(d.getTime()) ? null : d;
-}
-
-function daysBetween(from, to) {
-  return Math.ceil((to.getTime() - from.getTime()) / 86400000);
-}
-
-// Works out the subscription state from the user document.
-// Returns a plain object the page can render without any further logic.
-function readSubscription(user, now, priceUsdt) {
-  const expiresAt = toDate(user.botExpiresAt);
-  const revoked = user.botRevoked === true;
-  const active = !revoked && !!expiresAt && expiresAt.getTime() > now.getTime();
-
-  return {
-    active,
-    revoked,
-    expiresAt: expiresAt ? expiresAt.toISOString() : null,
-    daysRemaining: active ? Math.max(0, daysBetween(now, expiresAt)) : 0,
-    // The user's own on/off switch. Only meaningful while `active` is true.
-    running: active && user.botRunning === true,
-    priceUsdt,
-    // True once they have ever paid — lets the page say "renew" instead of
-    // "subscribe" for someone whose month lapsed.
-    everSubscribed: !!expiresAt,
-  };
-}
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  // NOTE: this follows the same pattern as the other routes in this app, which
-  // read the account from the query string. That means anyone can pass another
-  // customer's wallet address and read their bot history. It is read-only, so
-  // it moves no money, but it is still a data leak and it should be changed to
-  // read the account from the session cookie — the same fix the other routes
-  // need. Flagging it here rather than silently shipping it.
-  const { wallet } = req.query;
-  if (!wallet) return res.status(400).json({ error: 'wallet required' });
-
   try {
     const { db } = await connectToDatabase();
+    const { ai_subscription_price_usdt: price } = await getConfig(db, 'ai_subscription_price_usdt');
 
-    const user = await db.collection('users').findOne(
-      { walletAddress: wallet },
-      { projection: { balanceUsdt: 1, botExpiresAt: 1, botRunning: 1, botRevoked: 1, frozen: 1, tradingFrozen: 1 } }
-    );
-    if (!user) return res.status(404).json({ error: 'User not found' });
+    // The account comes from the session cookie, not ?wallet= — the query
+    // parameter let anyone read another customer's bot history and claim.
+    const walletAddress = await getSessionWallet(req, db);
+    const user = walletAddress ? await db.collection('users').findOne({ walletAddress }) : null;
+    if (!user) {
+      return res.status(200).json({ price, subscription: null, recentTrades: [], claim: null });
+    }
 
     const now = new Date();
+    const expiresAt = user.aiSubscriptionExpiresAt ? new Date(user.aiSubscriptionExpiresAt) : null;
+    const active = !!(user.aiSubscriptionActive && expiresAt && expiresAt > now);
 
-    // Price comes from platform_config so admin can change it with no deploy.
-    const priceUsdt = await getBotPrice(db);
-    const subscription = readSubscription(user, now, priceUsdt);
-
-    const { recent, open, performance } = await getBotActivitySummary(
-      db,
-      wallet,
-      { limit: ACTIVITY_LIMIT }
-    );
+    const [activity, [latestClaim]] = await Promise.all([
+      getRecentBotActivity(db, walletAddress, { limit: ACTIVITY_LIMIT }),
+      db.collection('bot_claims')
+        .find({ walletAddress })
+        .project({ status: 1, submittedAt: 1, grantedUntil: 1, rejectionReason: 1 })
+        .sort({ submittedAt: -1 })
+        .limit(1)
+        .toArray(),
+    ]);
 
     return res.status(200).json({
+      price,
       balance: Number((user.balanceUsdt || 0).toFixed(2)),
-      // Can they afford to subscribe right now? Saves the page doing the maths.
-      canAfford: (user.balanceUsdt || 0) >= priceUsdt,
-      frozen: user.frozen === true,
-      tradingFrozen: user.tradingFrozen === true,
-
-      subscription,
-
-      recentActivity: recent,
-      openPositions: open,
-      performance,
+      subscription: {
+        active,
+        expiresAt: expiresAt ? expiresAt.toISOString() : null,
+        botRunning: active && user.botRunning === true,
+      },
+      recentTrades: activity.map(t => ({
+        id: t.id,
+        symbol: t.symbol,
+        direction: t.direction,
+        pnl: t.pnl,
+        signalReason: t.reason,
+        executedAt: t.closedAt,
+      })),
+      claim: latestClaim ? {
+        status: latestClaim.status,
+        submittedAt: latestClaim.submittedAt || null,
+        grantedUntil: latestClaim.grantedUntil || null,
+        rejectionReason: latestClaim.rejectionReason || null,
+      } : null,
     });
   } catch (err) {
     console.error('[algobot-info]', err);

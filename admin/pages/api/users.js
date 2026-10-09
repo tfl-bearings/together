@@ -102,13 +102,13 @@ export default async function handler(req, res) {
           const openTrades = await db.collection('trades').find({ walletAddress, status: 'open' }).toArray();
           let totalReturn = 0;
           for (const trade of openTrades) {
-            const pnl = 0; // close at entry price (neutral)
-            const returnAmt = trade.amount;
-            totalReturn += returnAmt;
-            await db.collection('trades').updateOne(
-              { _id: trade._id },
+            // Close at entry price (neutral). Only refund margin for trades THIS
+            // call actually flipped, so a concurrent user/cron close isn't paid twice.
+            const flip = await db.collection('trades').updateOne(
+              { _id: trade._id, status: 'open' },
               { $set: { status: 'closed', exitPrice: trade.entryPrice, pnl: 0, closedAt: new Date(), closeReason: 'admin_force_close', updatedAt: new Date() } }
             );
+            if (flip.modifiedCount === 1) totalReturn += trade.amount;
           }
           await db.collection('users').updateOne({ walletAddress }, { $inc: { balanceUsdt: totalReturn }, $set: { updatedAt: new Date() } });
           log.tradesCount = openTrades.length;

@@ -91,7 +91,12 @@ class Coll {
         else if (st.$group) {
           if (!rows.length) return [];
           const out = { _id: null };
-          for (const [k, spec] of Object.entries(st.$group)) if (k !== '_id') out[k] = rows.reduce((s, r) => s + (Number(r[spec.$sum.slice(1)]) || 0), 0);
+          // $sum of a constant, a '$field', or a simple { $cond: [{ $gt|$lt: [a, b] }, x, y] }.
+          const val = (r, e) => typeof e === 'number' ? e
+            : typeof e === 'string' && e.startsWith('$') ? Number(r[e.slice(1)]) || 0
+            : e && e.$cond ? (test(r, e.$cond[0]) ? val(r, e.$cond[1]) : val(r, e.$cond[2])) : 0;
+          const test = (r, c) => { const [[op, [a, b]]] = Object.entries(c); return op === '$gt' ? val(r, a) > val(r, b) : op === '$lt' ? val(r, a) < val(r, b) : false; };
+          for (const [k, spec] of Object.entries(st.$group)) if (k !== '_id') out[k] = rows.reduce((s, r) => s + val(r, spec.$sum), 0);
           rows = [out];
         } else throw new Error('fakedb: unsupported stage');
       }

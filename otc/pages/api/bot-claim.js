@@ -1,5 +1,6 @@
 import { connectToDatabase } from '../../lib/mongodb';
 import { encrypt, isRateLimited } from '../../lib/security';
+import { getSessionWallet } from '../../lib/userAuth';
 
 // A past AlgoBot subscriber asks for their free month back. This endpoint only RECORDS the claim —
 // it never grants anything. The owner checks the evidence in the admin panel and grants it there.
@@ -19,8 +20,9 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   if (isRateLimited(req, res, 'bot-claim', 5)) return;
 
-  const { walletAddress, solanaAddress, txHash, screenshotBase64, note } = req.body || {};
-  if (!walletAddress || typeof walletAddress !== 'string') return res.status(400).json({ error: 'Please sign in first.' });
+  // The account is taken from the session cookie, never the body — otherwise
+  // anyone could file (and use up) a free-month claim on someone else's account.
+  const { solanaAddress, txHash, screenshotBase64, note } = req.body || {};
   if (typeof solanaAddress !== 'string' || !SOLANA_ADDRESS.test(solanaAddress.trim()))
     return res.status(400).json({ error: 'That does not look like a Solana wallet address. Copy it from Phantom.' });
   if (typeof txHash !== 'string' || !(SOLANA_TX.test(txHash.trim()) || EVM_TX.test(txHash.trim())))
@@ -32,6 +34,8 @@ export default async function handler(req, res) {
 
   try {
     const { db } = await connectToDatabase();
+    const walletAddress = await getSessionWallet(req, db);
+    if (!walletAddress) return res.status(401).json({ error: 'Please sign in first.' });
     const user = await db.collection('users').findOne({ walletAddress });
     if (!user) return res.status(404).json({ error: 'Account not found. Please sign in again.' });
 

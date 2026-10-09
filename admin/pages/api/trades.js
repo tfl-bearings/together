@@ -30,11 +30,14 @@ export default async function handler(req, res) {
       const trade = await db.collection('trades').findOne({ _id: new ObjectId(tradeId), status: 'open' });
       if (!trade) return res.status(404).json({ error: 'Trade not found or already closed' });
 
-      // Close at entry price — neutral (no win/loss)
-      await db.collection('trades').updateOne(
-        { _id: new ObjectId(tradeId) },
+      // Close at entry price — neutral (no win/loss). Conditional on status:'open'
+      // so a user close or the stop-loss cron settling the same trade at the same
+      // moment can't also have its margin refunded here.
+      const flip = await db.collection('trades').updateOne(
+        { _id: trade._id, status: 'open' },
         { $set: { status: 'closed', exitPrice: trade.entryPrice, pnl: 0, closedAt: new Date(), closeReason: 'admin_force_close', updatedAt: new Date() } }
       );
+      if (flip.modifiedCount !== 1) return res.status(409).json({ error: 'Trade was already closed.' });
       // Return margin to user
       await db.collection('users').updateOne(
         { walletAddress: trade.walletAddress },
@@ -119,23 +122,26 @@ export default async function handler(req, res) {
         return res.status(200).json({ success: true, closedCount: 0, message: 'No open trades matched.' });
       }
 
+      let closedCount = 0;
       for (const trade of openTrades) {
-        await db.collection('trades').updateOne(
-          { _id: trade._id },
+        const flip = await db.collection('trades').updateOne(
+          { _id: trade._id, status: 'open' },
           { $set: { status: 'closed', exitPrice: trade.entryPrice, pnl: 0, closedAt: new Date(), closeReason: 'admin_emergency_close_all', updatedAt: new Date() } }
         );
+        if (flip.modifiedCount !== 1) continue; // settled elsewhere meanwhile — its margin was already returned
         await db.collection('users').updateOne(
           { walletAddress: trade.walletAddress },
           { $inc: { balanceUsdt: trade.amount }, $set: { updatedAt: new Date() } }
         );
+        closedCount++;
       }
 
       await db.collection('admin_logs').insertOne({
         adminEmail: session.email, action: 'emergency_close_all_trades',
-        symbol: symbol || 'ALL', closedCount: openTrades.length, timestamp: new Date(),
+        symbol: symbol || 'ALL', closedCount, timestamp: new Date(),
       }).catch(() => {});
 
-      return res.status(200).json({ success: true, closedCount: openTrades.length });
+      return res.status(200).json({ success: true, closedCount });
     }
 
     return res.status(400).json({ error: 'Unknown action' });
