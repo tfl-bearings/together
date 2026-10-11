@@ -47,6 +47,23 @@ export default function App({ Component, pageProps }) {
     }).catch(() => router.replace('/login')).finally(() => setChecking(false));
   }, [router.pathname]);
 
+  // Sidebar "needs attention" badges: how many items are waiting in each section.
+  // Refetched on every navigation (so a badge clears right after you handle that
+  // tab) and on a 30s poll (so new arrivals show up while you sit on a page).
+  const [counts, setCounts] = useState({});
+  useEffect(() => {
+    if (isLoginPage) return undefined;
+    let alive = true;
+    const load = () => fetch('/api/pending-counts')
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (alive && d?.counts) setCounts(d.counts); })
+      .catch(() => {});
+    load();
+    const iv = setInterval(load, 30000);
+    return () => { alive = false; clearInterval(iv); };
+  }, [router.asPath, isLoginPage]);
+  const totalPending = Object.values(counts).reduce((a, b) => a + (b || 0), 0);
+
   const logout = async () => {
     await fetch('/api/logout', { method: 'POST' });
     localStorage.removeItem('admin_email');
@@ -80,9 +97,10 @@ export default function App({ Component, pageProps }) {
       <div style={{ display:'flex', minHeight:'100vh', background:'#060810' }}>
         {/* Phone top bar (hidden on desktop) */}
         <div className="adm-topbar">
-          <button onClick={() => setNavOpen(true)} aria-label="Open menu" aria-expanded={navOpen}
-            style={{ width:40, height:40, display:'flex', alignItems:'center', justifyContent:'center', background:'rgba(255,255,255,0.06)', border:'1px solid rgba(255,255,255,0.1)', borderRadius:9, color:'#fff', cursor:'pointer' }}>
+          <button onClick={() => setNavOpen(true)} aria-label={totalPending > 0 ? `Open menu, ${totalPending} items need attention` : 'Open menu'} aria-expanded={navOpen}
+            style={{ position:'relative', width:40, height:40, display:'flex', alignItems:'center', justifyContent:'center', background:'rgba(255,255,255,0.06)', border:'1px solid rgba(255,255,255,0.1)', borderRadius:9, color:'#fff', cursor:'pointer' }}>
             <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M2.5 5H15.5M2.5 9H15.5M2.5 13H15.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/></svg>
+            {totalPending > 0 && <span className="nav-badge" style={{ position:'absolute', top:-5, right:-5 }}>{totalPending > 99 ? '99+' : totalPending}</span>}
           </button>
           <div style={{ fontWeight:800, fontSize:'.95rem', letterSpacing:'-0.5px' }}>
             SNIPE<span style={{ color:'#00d4ff' }}>X</span><span style={{ color:'#00ffaa' }}>TRADE</span>
@@ -103,17 +121,21 @@ export default function App({ Component, pageProps }) {
 
           {/* Nav */}
           <nav style={{ flex:1, padding:'1rem .75rem', overflowY:'auto' }}>
-            {NAV.map(item => (
-              <Link key={item.href} href={item.href}
-                style={{ display:'flex', alignItems:'center', gap:'.65rem', padding:'.5rem .75rem', borderRadius:8, marginBottom:2, fontSize:'.84rem', fontWeight:500, textDecoration:'none',
-                  background: router.pathname === item.href ? 'rgba(0,255,170,0.08)' : 'transparent',
-                  color: router.pathname === item.href ? '#00ffaa' : 'rgba(255,255,255,0.5)',
-                  border: router.pathname === item.href ? '1px solid rgba(0,255,170,0.15)' : '1px solid transparent',
-                  transition:'all .15s' }}>
-                <span style={{ fontSize:'1rem' }}>{item.icon}</span>
-                {item.label}
-              </Link>
-            ))}
+            {NAV.map(item => {
+              const n = counts[item.href] || 0;
+              return (
+                <Link key={item.href} href={item.href}
+                  style={{ display:'flex', alignItems:'center', gap:'.65rem', padding:'.5rem .75rem', borderRadius:8, marginBottom:2, fontSize:'.84rem', fontWeight:500, textDecoration:'none',
+                    background: router.pathname === item.href ? 'rgba(0,255,170,0.08)' : 'transparent',
+                    color: router.pathname === item.href ? '#00ffaa' : 'rgba(255,255,255,0.5)',
+                    border: router.pathname === item.href ? '1px solid rgba(0,255,170,0.15)' : '1px solid transparent',
+                    transition:'all .15s' }}>
+                  <span style={{ fontSize:'1rem' }}>{item.icon}</span>
+                  <span style={{ flex:1, minWidth:0 }}>{item.label}</span>
+                  {n > 0 && <span className="nav-badge" title={`${n} waiting`}>{n > 99 ? '99+' : n}</span>}
+                </Link>
+              );
+            })}
           </nav>
 
           {/* Admin info */}
@@ -167,6 +189,10 @@ function GlobalStyles() {
       .badge-blue { background:rgba(0,212,255,0.12); color:#00d4ff; }
       .badge-yellow { background:rgba(255,170,0,0.12); color:#ffaa00; }
       .badge-gray { background:rgba(255,255,255,0.08); color:rgba(255,255,255,0.5); }
+
+      /* Sidebar "needs attention" count — like an unread-message badge */
+      .nav-badge { flex-shrink:0; min-width:18px; height:18px; padding:0 5px; display:inline-flex; align-items:center; justify-content:center;
+        background:#ff4d4d; color:#fff; font-size:.66rem; font-weight:700; line-height:1; border-radius:9px; font-family:'Space Grotesk',sans-serif; }
 
       table { width:100%; border-collapse:collapse; font-size:.82rem; }
       th { text-align:left; padding:.55rem .75rem; font-size:.65rem; font-weight:700; letter-spacing:.5px; color:rgba(255,255,255,0.3); text-transform:uppercase; border-bottom:1px solid rgba(255,255,255,0.06); white-space:nowrap; }
