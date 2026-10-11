@@ -1,7 +1,10 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import Head from 'next/head';
+import Link from 'next/link';
 import { ChartToolsStyles, DrawingToolbar, DrawingCanvas, useDrawings } from '../components/ChartDrawingTools';
 import Icon from '../components/Icon';
+
+const DEMO_GUIDE_KEY = 'snipex_demo_guide_dismissed';
 import { PALETTE, intervalToSeconds } from '../lib/chartDrawings';
 import { chartStreamUrl, isChartable } from '../lib/chartSources';
 
@@ -298,6 +301,15 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
   const [demoData, setDemoData] = useState(null);
   const [demoStartAmount, setDemoStartAmount] = useState('1000');
   const [demoStarting, setDemoStarting] = useState(false);
+  const [guideDismissed, setGuideDismissed] = useState(true); // assume dismissed until we read storage (avoids a flash)
+
+  useEffect(() => {
+    try { setGuideDismissed(localStorage.getItem(DEMO_GUIDE_KEY) === '1'); } catch (_) { setGuideDismissed(false); }
+  }, []);
+  const dismissGuide = () => {
+    setGuideDismissed(true);
+    try { localStorage.setItem(DEMO_GUIDE_KEY, '1'); } catch (_) {}
+  };
 
   const fetchDemo = useCallback(async () => {
     if (!walletAddress) return;
@@ -497,6 +509,62 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
           </button>
         </div>
       </div>
+
+      {demoMode && (
+        <div className="demo-banner">
+          <Icon name="info" size={16} />
+          <span><strong>Demo mode.</strong> Practice with virtual funds — live prices, no real money.</span>
+          {walletConnected && demoData?.demoModeEnabled && (
+            <Link href="/wallet?tab=deposit" className="demo-banner-cta">Deposit to trade for real <Icon name="arrow" size={13} /></Link>
+          )}
+        </div>
+      )}
+
+      {demoMode && walletConnected && !guideDismissed && (() => {
+        const started = !!demoData?.demoModeEnabled;
+        const traded = ((demoData?.openTrades?.length || 0) + (demoData?.closedTrades?.length || 0)) > 0;
+        const closed = (demoData?.closedTrades?.length || 0) > 0;
+        const steps = [
+          { done: started, label: 'Start demo mode', hint: 'Pick a virtual balance to practice with.' },
+          { done: traded, label: 'Open your first trade', hint: 'Choose an asset, pick Buy or Sell, enter an amount.' },
+          { done: closed, label: 'Close it and see your result', hint: 'Your P&L moves live — close to lock it in.' },
+        ];
+        const allDone = steps.every(s => s.done);
+        const currentIdx = steps.findIndex(s => !s.done);
+        return (
+          <div className="card demo-guide">
+            <button type="button" className="icon-btn demo-guide-x" onClick={dismissGuide} aria-label="Dismiss guide"><Icon name="close" size={16} /></button>
+            {allDone ? (
+              <div className="demo-guide-done">
+                <div className="icon-tile"><Icon name="check" size={20} /></div>
+                <div style={{ flex:'1 1 240px' }}>
+                  <div style={{ fontWeight:600, fontSize:'.95rem', marginBottom:'.15rem' }}>You&rsquo;ve made your first demo trade</div>
+                  <div style={{ color:'var(--text2)', fontSize:'.8125rem', lineHeight:1.5 }}>Real trading works exactly the same — same live prices, same tools. When you&rsquo;re ready, deposit USDT to trade for real.</div>
+                </div>
+                <div style={{ display:'flex', gap:'.5rem', flexShrink:0, flexWrap:'wrap' }}>
+                  <button type="button" className="btn btn-ghost" onClick={dismissGuide}>Keep practicing</button>
+                  <Link href="/wallet?tab=deposit" className="btn btn-primary">Deposit USDT</Link>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="section-title" style={{ marginBottom:'.85rem' }}>New here? Make a practice trade</div>
+                <div className="demo-steps">
+                  {steps.map((s, i) => (
+                    <div key={i} className={`demo-step${s.done ? ' done' : i === currentIdx ? ' current' : ''}`}>
+                      <span className="demo-step-mark">{s.done ? <Icon name="check" size={13} /> : i + 1}</span>
+                      <div style={{ minWidth:0 }}>
+                        <div className="demo-step-label">{s.label}</div>
+                        <div className="demo-step-hint">{s.hint}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        );
+      })()}
 
       <div className="trade-grid">
 

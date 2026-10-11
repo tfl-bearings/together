@@ -401,6 +401,32 @@ export default function App({ Component, pageProps }) {
         .icon-tile { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex-shrink: 0; background: var(--accent-bg); color: var(--accent); }
         .meter { height: 4px; border-radius: 999px; background: var(--surface3); overflow: hidden; margin-top: .65rem; }
         .meter > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+
+        /* ---------- Demo onboarding ---------- */
+        .demo-banner { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin-bottom: 1rem; padding: .7rem 1rem; border-radius: 12px; font-size: .8125rem; line-height: 1.4;
+          background: var(--warning-bg); border: 1px solid color-mix(in srgb, var(--warning) 30%, transparent); color: var(--text); }
+        .demo-banner > svg { color: var(--warning); flex-shrink: 0; }
+        .demo-banner strong { color: var(--warning); font-weight: 600; }
+        .demo-banner-cta { margin-left: auto; display: inline-flex; align-items: center; gap: .3rem; font-weight: 600; color: var(--accent); white-space: nowrap; }
+        .demo-banner-cta:hover { text-decoration: underline; text-underline-offset: 2px; }
+        .demo-guide { position: relative; margin-bottom: 1.25rem; }
+        .demo-guide-x { position: absolute; top: .6rem; right: .6rem; }
+        .demo-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: .75rem; }
+        .demo-step { display: flex; align-items: flex-start; gap: .6rem; padding: .75rem .85rem; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); transition: border-color .15s, background-color .15s; }
+        .demo-step.current { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: var(--accent-bg); }
+        .demo-step.done { opacity: .75; }
+        .demo-step-mark { flex-shrink: 0; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: .75rem; font-weight: 700; font-variant-numeric: tabular-nums;
+          background: var(--surface3); color: var(--text2); border: 1px solid var(--border); }
+        .demo-step.current .demo-step-mark { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+        .demo-step.done .demo-step-mark { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+        .demo-step-label { font-size: .8125rem; font-weight: 600; }
+        .demo-step.done .demo-step-label { text-decoration: line-through; text-decoration-color: var(--text3); }
+        .demo-step-hint { font-size: .72rem; color: var(--text3); margin-top: .15rem; line-height: 1.4; }
+        .demo-guide-done { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; padding-right: 1.75rem; }
+        @media (max-width: 768px) {
+          .demo-steps { grid-template-columns: 1fr; gap: .5rem; }
+          .demo-banner-cta { margin-left: 0; }
+        }
         .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
         .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
         .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
