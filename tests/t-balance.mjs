@@ -87,6 +87,32 @@ t('Double-clicked close: one request settles, the other is refused, credited onc
   near(bal(db), 600 + buyPnl(100, 100000, 101000), 'credited exactly once');
 });
 
+t('Close All firing FIVE concurrent closes of one trade: exactly one credit, four refusals', async () => {
+  const db = mkDb(600); btc = 100000;
+  const id = await open(db, 100);          // margin reserved -> balance 500
+  btc = 101000;
+  const results = await Promise.all([close(db, id), close(db, id), close(db, id), close(db, id), close(db, id)]);
+  const codes = results.map(r => r.statusCode).sort();
+  assert.deepEqual(codes, [200, 409, 409, 409, 409], 'one winner, four losers');
+  near(bal(db), 600 + buyPnl(100, 100000, 101000), 'the stake came back exactly once, not five times');
+  assert.equal(db.collection('trades').docs.filter(t => t.status === 'closed').length, 1);
+});
+
+t('A corrupt trade (entryPrice 0 -> Infinity P&L) settles flat and never mints money', async () => {
+  const db = mkDb(500); // margin for the trade below was already reserved
+  db.collection('trades').docs.push({
+    _id: 'corrupt1', walletAddress: W, symbol: 'BTC', direction: 'buy',
+    amount: 100, leverage: 1, exposure: 100, entryPrice: 0, status: 'open', openedAt: new Date(),
+  });
+  btc = 100000;
+  const r = await close(db, 'corrupt1');
+  assert.equal(r.statusCode, 200, JSON.stringify(r.body));
+  near(bal(db), 600, 'only the $100 stake is returned — not Infinity');
+  const closed = db.collection('trades').docs.find(t => t._id === 'corrupt1');
+  assert.equal(closed.pnl, 0, 'a non-finite P&L is stored as 0, never Infinity/NaN');
+  assert.ok(Number.isFinite(bal(db)), 'balance stays a finite number');
+});
+
 t('Manual close racing the stop-loss cron on the same trade pays out once', async () => {
   const db = mkDb(600); btc = 100000;
   const id = await open(db, 100, 'buy', { stopLoss: 99500 });

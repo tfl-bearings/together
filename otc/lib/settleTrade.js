@@ -17,11 +17,21 @@
 
 import { ObjectId } from 'mongodb';
 
+// A P&L we are willing to settle against. A corrupt trade (e.g. entryPrice 0,
+// which makes calculatePnL return Infinity/NaN) must NEVER reach a balance:
+// Infinity credited would mint unlimited funds, and a NaN stored on the trade
+// poisons every $sum over pnl (dashboard totals, and the referral cron, which
+// would then $inc a referrer's balance by NaN). Non-finite settles flat: the
+// stake is returned, no phantom profit or loss.
+export function finitePnl(pnl) {
+  return Number.isFinite(pnl) ? pnl : 0;
+}
+
 // Payout = margin back + P&L, floored at 0. The floor is the whole point:
 // with leverage, a big adverse move can make (amount + pnl) negative, and
 // crediting that negative number is exactly how balances went below zero.
 export function computeCredit(marginAmount, pnl) {
-  const credit = (marginAmount || 0) + (pnl || 0);
+  const credit = (marginAmount || 0) + finitePnl(pnl);
   return credit > 0 ? credit : 0;
 }
 
@@ -49,7 +59,7 @@ export async function closeInternalTrade({
   const setFields = {
     status: 'closed',
     exitPrice,
-    pnl,
+    pnl: finitePnl(pnl),
     closedAt: now,
     updatedAt: now,
     closeReason,
@@ -109,7 +119,7 @@ export async function finalizeClaimedClose({
   const setFields = {
     status: 'closed',
     exitPrice,
-    pnl,
+    pnl: finitePnl(pnl),
     closedAt: now,
     updatedAt: now,
     closeReason,

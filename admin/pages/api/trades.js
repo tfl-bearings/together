@@ -78,7 +78,10 @@ export default async function handler(req, res) {
       const exitPrice = closeDirection === 'buy' ? marketPrice + spread : marketPrice - spread;
 
       const priceDiff = trade.direction === 'buy' ? exitPrice - trade.entryPrice : trade.entryPrice - exitPrice;
-      const pnl = (priceDiff / trade.entryPrice) * trade.amount * (trade.leverage || 1);
+      const rawPnl = (priceDiff / trade.entryPrice) * trade.amount * (trade.leverage || 1);
+      // Never settle against a non-finite P&L (e.g. a corrupt entryPrice 0 -> Infinity):
+      // it would credit unlimited funds and poison every $sum over pnl. Flat instead.
+      const pnl = Number.isFinite(rawPnl) ? rawPnl : 0;
       const credit = Math.max(0, trade.amount + pnl); // payout floored at 0, same rule as settleTrade
 
       // Atomic open->closed (mirrors otc/lib/settleTrade.closeInternalTrade) so a
