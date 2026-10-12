@@ -9,6 +9,13 @@ const MSG_STYLE = {
   success: { cls: 'alert-success', icon: 'check' },
 };
 
+// These mirror the server (otc/pages/api/withdraw.js). They only drive helpful
+// UI hints and button state — the backend is the authority and re-checks everything.
+const WITHDRAW_FEE = 1;        // USDT (matches withdrawal_fee_usdt default)
+const MIN_WITHDRAWAL = 10;     // USDT
+const EVM_ADDRESS = /^0x[a-fA-F0-9]{40}$/;
+const usd2 = n => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 export default function WalletPage({ walletAddress, walletConnected, onConnect }) {
   const router = useRouter();
   const [tab, setTab] = useState('deposit');
@@ -116,7 +123,23 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
   }
 
   const tone = MSG_STYLE[msg.type] || MSG_STYLE.success;
-  const receive = Math.max(0, parseFloat(withdrawAmt || 0) - 1);
+
+  // Withdrawal pre-checks — same rules the server enforces, surfaced before submit.
+  const wdAmt = parseFloat(withdrawAmt || 0);
+  const wdTotal = wdAmt + WITHDRAW_FEE;
+  const receive = Math.max(0, wdAmt - WITHDRAW_FEE);
+  const destTrim = destAddr.trim();
+  const wdBelowMin = withdrawAmt !== '' && wdAmt > 0 && wdAmt < MIN_WITHDRAWAL;
+  const wdInsufficient = wdAmt > 0 && wdTotal > balance;
+  const wdBadAddr = destTrim.length > 0 && !EVM_ADDRESS.test(destTrim);
+  const wdError = wdBelowMin
+    ? `Minimum withdrawal is $${MIN_WITHDRAWAL} USDT.`
+    : wdInsufficient
+      ? `Insufficient balance. Your available balance is $${usd2(balance)}, but you requested $${usd2(wdAmt)} (+ $${usd2(WITHDRAW_FEE)} fee = $${usd2(wdTotal)}).`
+      : wdBadAddr
+        ? 'Enter a valid BEP-20 (BSC) address — it starts with 0x and is 42 characters.'
+        : '';
+  const canWithdraw = wdAmt >= MIN_WITHDRAWAL && wdTotal <= balance && EVM_ADDRESS.test(destTrim) && !loading;
 
   return (
     <>
@@ -218,11 +241,17 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
             <div className="section-title" style={{ marginBottom:'1rem' }}>Withdraw USDT</div>
 
             <div style={{ marginBottom:'1rem' }}>
-              <label className="input-label" htmlFor="wd-amt" style={{ display:'block' }}>Amount (USDT)</label>
-              <input id="wd-amt" className="input mono" type="number" placeholder="Min $10" value={withdrawAmt} onChange={e => setWithdrawAmt(e.target.value)} />
+              <div style={{ display:'flex', alignItems:'baseline', justifyContent:'space-between', gap:'.5rem' }}>
+                <label className="input-label" htmlFor="wd-amt" style={{ marginBottom:'.4rem' }}>Amount (USDT)</label>
+                <span style={{ fontSize:'.75rem', color:'var(--text2)' }}>Available <strong className="num" style={{ color:'var(--text)' }}>${usd2(balance)}</strong></span>
+              </div>
+              <input id="wd-amt" className="input mono" type="number" min={MIN_WITHDRAWAL} placeholder="Min $10" value={withdrawAmt}
+                onChange={e => setWithdrawAmt(e.target.value)}
+                aria-invalid={wdBelowMin || wdInsufficient} style={(wdBelowMin || wdInsufficient) ? { borderColor:'var(--danger)' } : undefined} />
               <div style={{ display:'flex', gap:'.4rem', marginTop:'.5rem' }}>
                 {[25,50,75,100].map(pct => (
-                  <button key={pct} type="button" className="chip" onClick={() => setWithdrawAmt(((balance * pct) / 100).toFixed(2))}>
+                  <button key={pct} type="button" className="chip"
+                    onClick={() => setWithdrawAmt((pct === 100 ? Math.max(0, balance - WITHDRAW_FEE) : (balance * pct) / 100).toFixed(2))}>
                     {pct === 100 ? 'Max' : `${pct}%`}
                   </button>
                 ))}
@@ -230,22 +259,29 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
             </div>
             <div style={{ marginBottom:'1.25rem' }}>
               <label className="input-label" htmlFor="wd-dest" style={{ display:'block' }}>Destination USDT address</label>
-              <input id="wd-dest" className="input mono" placeholder="Your USDT wallet address" value={destAddr} onChange={e => setDestAddr(e.target.value)} />
+              <input id="wd-dest" className="input mono" placeholder="0x… BEP-20 address" value={destAddr} onChange={e => setDestAddr(e.target.value)}
+                aria-invalid={wdBadAddr} style={wdBadAddr ? { borderColor:'var(--danger)' } : undefined} />
             </div>
 
             <div className="num" style={{ background:'var(--surface)', border:'1px solid var(--border)', borderRadius:12, padding:'.85rem .95rem', marginBottom:'1rem', fontSize:'.8125rem' }}>
               <div style={{ display:'flex', justifyContent:'space-between', marginBottom:'.4rem' }}>
-                <span className="muted">Amount</span><span>${parseFloat(withdrawAmt||0).toFixed(2)}</span>
+                <span className="muted">Amount</span><span>${usd2(Math.max(0, wdAmt))}</span>
               </div>
               <div style={{ display:'flex', justifyContent:'space-between', marginBottom:'.4rem' }}>
-                <span className="muted">Fee</span><span>$1.00 USDT</span>
+                <span className="muted">Fee</span><span>${usd2(WITHDRAW_FEE)} USDT</span>
               </div>
               <div style={{ display:'flex', justifyContent:'space-between', paddingTop:'.5rem', borderTop:'1px solid var(--border)', fontWeight:600 }}>
-                <span>You receive</span><span style={{ color:'var(--accent)' }}>${receive.toFixed(2)}</span>
+                <span>You receive</span><span style={{ color:'var(--accent)' }}>${usd2(receive)}</span>
               </div>
             </div>
 
-            <button className="btn btn-primary btn-full" onClick={submitWithdraw} disabled={loading}>
+            {wdError && (
+              <div className="alert alert-danger" role="alert" style={{ marginBottom:'1rem' }}>
+                <Icon name="alert" size={16} /><div className="alert-body">{wdError}</div>
+              </div>
+            )}
+
+            <button className="btn btn-primary btn-full" onClick={submitWithdraw} disabled={!canWithdraw}>
               {loading ? <><span className="spinner" style={{width:14,height:14}} /> Processing...</> : 'Request Withdrawal'}
             </button>
 
