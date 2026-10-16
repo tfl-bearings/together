@@ -6,7 +6,7 @@ import Icon from '../components/Icon';
 
 const DEMO_GUIDE_KEY = 'bfxm_demo_guide_dismissed';
 import { PALETTE, intervalToSeconds } from '../lib/chartDrawings';
-import { chartStreamUrl, isChartable } from '../lib/chartSources';
+import { chartStreamUrl, isChartable, TRADINGVIEW_SYMBOLS } from '../lib/chartSources';
 
 const CATEGORIES = ['All', 'Crypto', 'Metals', 'Stocks', 'Forex'];
 const BRANDFETCH_CLIENT_ID = process.env.NEXT_PUBLIC_BRANDFETCH_CLIENT_ID || '';
@@ -41,6 +41,59 @@ function useThemeVersion() {
     return () => mo.disconnect();
   }, []);
   return version;
+}
+
+function TradingViewChart({ symbol, tvSymbol }) {
+  const containerRef = useRef(null);
+  const themeVersion = useThemeVersion();
+
+  useEffect(() => {
+    if (!tvSymbol || !containerRef.current) return;
+    let cancelled = false;
+
+    const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
+    const containerId = `tv_${symbol}_${Date.now()}`;
+
+    function create() {
+      if (cancelled || !containerRef.current) return;
+      containerRef.current.innerHTML = '';
+      const el = document.createElement('div');
+      el.id = containerId;
+      containerRef.current.appendChild(el);
+      new window.TradingView.widget({
+        container_id: containerId,
+        autosize: true,
+        symbol: tvSymbol,
+        interval: '15',
+        timezone: 'Etc/UTC',
+        theme: isDark ? 'dark' : 'light',
+        style: '1',
+        locale: 'en',
+        toolbar_bg: isDark ? '#0D0D0D' : '#F5F5F5',
+        enable_publishing: false,
+        hide_side_toolbar: true,
+        allow_symbol_change: false,
+        save_image: false,
+      });
+    }
+
+    if (window.TradingView) {
+      create();
+    } else {
+      const s = document.createElement('script');
+      s.src = 'https://s3.tradingview.com/tv.js';
+      s.async = true;
+      s.onload = create;
+      document.head.appendChild(s);
+    }
+
+    return () => {
+      cancelled = true;
+      if (containerRef.current) containerRef.current.innerHTML = '';
+    };
+  }, [symbol, tvSymbol, themeVersion]);
+
+  return <div ref={containerRef} className="chart-box" style={{ overflow: 'hidden' }} />;
 }
 
 // Real candlestick chart. Historical candles come from our own cached mirror
@@ -207,7 +260,9 @@ function PriceChart({ symbol, category, trades = [], onLivePrice }) {
         </div>
       )}
 
-      {status === 'unavailable' || status === 'error' ? (
+      {TRADINGVIEW_SYMBOLS[symbol] ? (
+        <TradingViewChart symbol={symbol} tvSymbol={TRADINGVIEW_SYMBOLS[symbol]} />
+      ) : status === 'unavailable' || status === 'error' ? (
         <div className="chart-box" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: '.5rem',
           background: 'radial-gradient(ellipse 500px 260px at 50% 0%, var(--accent-bg) 0%, transparent 72%), var(--surface)' }}>
           <div className="empty-icon" style={{ marginBottom: '.5rem' }}><Icon name="chart" size={20} /></div>
@@ -215,7 +270,7 @@ function PriceChart({ symbol, category, trades = [], onLivePrice }) {
             {status === 'error' ? 'Chart temporarily unavailable' : 'Live chart not yet available for this asset'}
           </div>
           <div style={{ color: 'var(--text3)', fontSize: '.72rem' }}>
-            {isChartable(category) ? 'Data refreshes on a schedule — try again shortly' : category === 'forex' ? 'Forex prices update daily from ECB reference rates' : 'Historical data for stocks is coming soon'}
+            {isChartable(category) ? 'Data refreshes on a schedule — try again shortly' : 'Historical data for stocks is coming soon'}
           </div>
         </div>
       ) : (

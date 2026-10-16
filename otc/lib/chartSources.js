@@ -8,6 +8,15 @@ export function isChartable(category) {
   return category === 'crypto' || category === 'metals';
 }
 
+export const TRADINGVIEW_SYMBOLS = {
+  EURUSD: 'FX:EURUSD',
+  GBPUSD: 'FX:GBPUSD',
+  USDJPY: 'FX:USDJPY',
+  AUDUSD: 'FX:AUDUSD',
+  USDCAD: 'FX:USDCAD',
+  USDCHF: 'FX:USDCHF',
+};
+
 export function chartStreamUrl(symbol, category, interval) {
   if (category === 'crypto') {
     return `wss://data-stream.binance.vision:443/ws/${symbol.toLowerCase()}usdt@kline_${interval}`;
