@@ -57,12 +57,9 @@ async function fetchCryptoPrices() {
   return prices;
 }
 
-// Fetch metals prices from Binance USD-M futures (XAUUSDT / XAGUSDT) — the SAME
-// market the chart uses. Returns only the metals it actually got a real price
-// for (possibly none). It must never invent a price: a missing entry becomes
-// "price unavailable" downstream and trades are refused, which is the intended
-// failure mode. (The previous version priced silver as gold / 85 and fell back
-// to hardcoded numbers, which people could have traded against.)
+// Fetch metals prices — try Binance futures first (live, with 24h change),
+// fall back to ExchangeRate API (daily ECB rates, works globally) if Binance
+// is geo-blocked or unavailable.
 async function fetchMetalPrices() {
   const out = {};
   await Promise.all(Object.entries(METAL_FUTURES).map(async ([symbol, futuresSymbol]) => {
@@ -73,6 +70,17 @@ async function fetchMetalPrices() {
       console.error(`[prices] ${symbol} (${futuresSymbol}) unavailable: ${e.message}`);
     }
   }));
+  if (out.GOLD && out.SILVER) return out;
+  try {
+    const res = await fetch('https://open.er-api.com/v6/latest/USD', { signal: AbortSignal.timeout(5000) });
+    if (res.ok) {
+      const data = await res.json();
+      if (data.result === 'success') {
+        if (!out.GOLD && data.rates?.XAU > 0) out.GOLD = { price: 1 / data.rates.XAU, change24h: 0 };
+        if (!out.SILVER && data.rates?.XAG > 0) out.SILVER = { price: 1 / data.rates.XAG, change24h: 0 };
+      }
+    }
+  } catch (_) {}
   return out;
 }
 

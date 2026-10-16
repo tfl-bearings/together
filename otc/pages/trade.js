@@ -127,7 +127,7 @@ function PriceChart({ symbol, category, trades = [], onLivePrice }) {
   const themeVersion = useThemeVersion();
 
   useEffect(() => {
-    if (!isChartable(category)) { setStatus('unavailable'); return; }
+    if (!isChartable(category) || TRADINGVIEW_SYMBOLS[symbol]) { setStatus('unavailable'); return; }
     let cancelled = false;
 
     (async () => {
@@ -253,7 +253,7 @@ function PriceChart({ symbol, category, trades = [], onLivePrice }) {
   return (
     <div>
       <ChartToolsStyles />
-      {isChartable(category) && (
+      {isChartable(category) && !TRADINGVIEW_SYMBOLS[symbol] && (
         <div className="tf-row" role="group" aria-label="Chart timeframe">
           {TIMEFRAMES.map(tf => (
             <button key={tf} type="button" onClick={() => setInterval_(tf)} className={`tf-btn${interval === tf ? ' active' : ''}`} aria-pressed={interval === tf}>

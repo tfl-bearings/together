@@ -9,6 +9,8 @@ export function isChartable(category) {
 }
 
 export const TRADINGVIEW_SYMBOLS = {
+  GOLD: 'TVC:GOLD',
+  SILVER: 'TVC:SILVER',
   EURUSD: 'FX:EURUSD',
   GBPUSD: 'FX:GBPUSD',
   USDJPY: 'FX:USDJPY',
