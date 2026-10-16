@@ -7,7 +7,7 @@ import Icon from '../components/Icon';
 const FEATURES = [
   { icon: 'shield', title: 'Secure & stable', desc: 'All balances held in USDT. No exposure to the price swings of the chain underneath.' },
   { icon: 'sliders', title: 'Stop loss & take profit', desc: 'Set your exit levels on any position — at entry, or any time after.' },
-  { icon: 'chart', title: 'All markets, one place', desc: 'Crypto, gold, silver and stocks — trade them all from a single balance.' },
+  { icon: 'chart', title: 'All markets, one place', desc: 'Crypto, gold, silver, stocks and forex — trade them all from a single balance.' },
   { icon: 'refresh', title: 'Real-time prices', desc: 'Live prices from top data providers, updated every 30 seconds.' },
   { icon: 'wallet', title: 'Custodial wallet security', desc: 'Deposits are held in a company-controlled wallet and tracked as your USDT balance. Withdrawals are reviewed before release.' },
   { icon: 'chat', title: '24/7 support', desc: 'A dedicated support team, available around the clock, right inside the app.' },
@@ -21,7 +21,8 @@ const FOOTER_LINKS = [
   { href: '/support', label: 'Support' },
 ];
 
-function fmtPrice(p) {
+function fmtPrice(p, cat) {
+  if (cat === 'forex') return p > 100 ? p.toFixed(2) : p.toFixed(4);
   return p < 1 ? p.toFixed(4) : p.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
@@ -44,12 +45,12 @@ export default function Landing() {
     setTheme(next);
   };
 
-  const featured = ['BTC', 'ETH', 'SOL', 'GOLD', 'AAPL', 'TSLA'];
+  const featured = ['BTC', 'ETH', 'SOL', 'GOLD', 'AAPL', 'EURUSD'];
 
   return (
     <>
       <Head>
-        <title>Bitget FX Markets — Trade Crypto, Metals & Stocks with USDT</title>
+        <title>Bitget FX Markets — Trade Crypto, Metals, Stocks & Forex with USDT</title>
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
       </Head>
 
@@ -119,7 +120,7 @@ export default function Landing() {
           <div className="lp-hero-glow" />
           <div className="lp-hero-inner">
             <div className="lp-badge"><Icon name="bolt" size={13} /> {COPY.homeBadge}</div>
-            <h1 className="lp-h1">Trade Crypto, Metals<br />& Stocks with <span className="lp-grad">USDT</span></h1>
+            <h1 className="lp-h1">Trade Crypto, Metals,<br />Stocks & Forex with <span className="lp-grad">USDT</span></h1>
             <p className="lp-sub">{COPY.homeHero}</p>
             <div className="lp-cta-row">
               <Link href="/trade" className="btn btn-primary" style={{ fontSize: '.9375rem', padding: '.8rem 1.75rem' }}>Start Trading <Icon name="arrow" size={16} /></Link>
@@ -128,7 +129,7 @@ export default function Landing() {
             <div className="lp-trust">
               <span><Icon name="bolt" size={14} /> Instant execution</span>
               <span><Icon name="shield" size={14} /> USDT settlement</span>
-              <span><Icon name="chart" size={14} /> Crypto · Metals · Stocks</span>
+              <span><Icon name="chart" size={14} /> Crypto · Metals · Stocks · Forex</span>
             </div>
           </div>
         </section>
@@ -149,7 +150,7 @@ export default function Landing() {
                   <div style={{ fontWeight: 600, fontSize: '.875rem' }}>{a?.symbol || sym}</div>
                   {a ? (
                     <>
-                      <div className="num" style={{ fontWeight: 600, fontSize: '1rem' }}>${fmtPrice(a.price)}</div>
+                      <div className="num" style={{ fontWeight: 600, fontSize: '1rem' }}>${fmtPrice(a.price, a.category)}</div>
                       <span className={`badge ${up ? 'badge-green' : 'badge-red'}`}>{up ? '+' : ''}{(a.change24h || 0).toFixed(2)}%</span>
                     </>
                   ) : (

@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import Head from 'next/head';
 
 // Keep in sync with otc/lib/prices.js ASSETS keys
-const SYMBOLS = ['BTC', 'ETH', 'SOL', 'BNB', 'XRP', 'GOLD', 'SILVER', 'AAPL', 'TSLA', 'AMZN', 'NVDA'];
+const SYMBOLS = ['BTC', 'ETH', 'SOL', 'BNB', 'XRP', 'GOLD', 'SILVER', 'AAPL', 'TSLA', 'AMZN', 'NVDA', 'EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'USDCAD', 'USDCHF'];
 
 export default function RiskControls() {
   const [settings, setSettings] = useState({});

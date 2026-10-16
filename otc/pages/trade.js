@@ -8,7 +8,7 @@ const DEMO_GUIDE_KEY = 'bfxm_demo_guide_dismissed';
 import { PALETTE, intervalToSeconds } from '../lib/chartDrawings';
 import { chartStreamUrl, isChartable } from '../lib/chartSources';
 
-const CATEGORIES = ['All', 'Crypto', 'Metals', 'Stocks'];
+const CATEGORIES = ['All', 'Crypto', 'Metals', 'Stocks', 'Forex'];
 const BRANDFETCH_CLIENT_ID = process.env.NEXT_PUBLIC_BRANDFETCH_CLIENT_ID || '';
 const TIMEFRAMES = ['1m', '5m', '15m', '30m', '1h', '4h', '1d']; // real Binance intervals
 
@@ -215,7 +215,7 @@ function PriceChart({ symbol, category, trades = [], onLivePrice }) {
             {status === 'error' ? 'Chart temporarily unavailable' : 'Live chart not yet available for this asset'}
           </div>
           <div style={{ color: 'var(--text3)', fontSize: '.72rem' }}>
-            {isChartable(category) ? 'Data refreshes on a schedule — try again shortly' : 'Historical data for stocks is coming soon'}
+            {isChartable(category) ? 'Data refreshes on a schedule — try again shortly' : category === 'forex' ? 'Forex prices update daily from ECB reference rates' : 'Historical data for stocks is coming soon'}
           </div>
         </div>
       ) : (
@@ -388,7 +388,10 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
     category === 'All' || a.category === category.toLowerCase()
   );
 
-  const fmtPrice = (p) => p < 0.01 ? p.toFixed(6) : p < 1 ? p.toFixed(4) : p.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fmtPrice = (p, cat) => {
+    if (cat === 'forex') return p > 100 ? p.toFixed(2) : p.toFixed(4);
+    return p < 0.01 ? p.toFixed(6) : p < 1 ? p.toFixed(4) : p.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  };
 
   const openTrade = async () => {
     if (!walletConnected) { onConnect(); return; }
@@ -491,7 +494,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
       <div className="page-head">
         <div>
           <h1 className="page-title">Trade</h1>
-          <div className="page-sub">Trade crypto, metals & stocks with USDT</div>
+          <div className="page-sub">Trade crypto, metals, stocks & forex with USDT</div>
         </div>
         <div style={{ display:'flex', alignItems:'center', gap:'.5rem', flexWrap:'wrap' }}>
           <button type="button" className={`pill${demoMode ? ' warn' : ''}`} onClick={() => setDemoMode(m => !m)} aria-pressed={demoMode}>
@@ -586,7 +589,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
               </button>
               <div style={{ display:'flex', alignItems:'center', gap:'.65rem' }}>
                 <div className="num" style={{ fontSize:'1.5rem', fontWeight:600, letterSpacing:'-.025em', color:'var(--text)' }}>
-                  ${price < 1 ? price.toFixed(4) : price.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})}
+                  ${fmtPrice(price, asset?.category)}
                 </div>
                 <span className={`badge ${(asset?.change24h||0) >= 0 ? 'badge-green' : 'badge-red'}`} style={{ fontSize:'.78rem', height:26 }}>
                   {(asset?.change24h||0) >= 0 ? '+' : ''}{(asset?.change24h||0).toFixed(2)}%
@@ -669,7 +672,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
               <div className="num" style={{ background:'var(--surface)', border:'1px solid var(--border)', borderRadius:12, padding:'.85rem .95rem', marginBottom:'1rem', fontSize:'.8125rem' }}>
                 <div style={{ display:'flex', justifyContent:'space-between', marginBottom:'.4rem' }}>
                   <span className="muted">Entry price</span>
-                  <span className="mono">${displayPrice < 1 ? displayPrice.toFixed(4) : displayPrice.toFixed(2)}</span>
+                  <span className="mono">${fmtPrice(displayPrice, asset?.category)}</span>
                 </div>
                 <div style={{ display:'flex', justifyContent:'space-between', marginBottom:'.4rem' }}>
                   <span className="muted">Margin</span>
@@ -792,7 +795,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
             <div className="modal-hd" style={{ display:'flex', alignItems:'flex-start', justifyContent:'space-between', gap:'1rem' }}>
               <div>
                 <div className="modal-title" id="asset-title">Select asset</div>
-                <div className="modal-sub">Crypto, metals and stocks — settled in USDT</div>
+                <div className="modal-sub">Crypto, metals, stocks & forex — settled in USDT</div>
               </div>
               <button className="icon-btn" onClick={() => setAssetModalOpen(false)} aria-label="Close"><Icon name="close" size={18} /></button>
             </div>
@@ -818,7 +821,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
                     <div style={{ fontWeight:600, fontSize:'.875rem' }}>{a.symbol}</div>
                     <div style={{ fontSize:'.75rem', color:'var(--text3)' }}>{a.name}</div>
                   </div>
-                  <div className="num asset-price" style={{ fontSize:'.85rem', fontWeight:600 }}>${fmtPrice(a.price)}</div>
+                  <div className="num asset-price" style={{ fontSize:'.85rem', fontWeight:600 }}>${fmtPrice(a.price, a.category)}</div>
                   <div className="num asset-change" style={{ fontSize:'.8rem', fontWeight:600, color: (a.change24h||0) >= 0 ? 'var(--accent)' : 'var(--danger)' }}>
                     {(a.change24h||0) >= 0 ? '+' : ''}{(a.change24h||0).toFixed(2)}%
                   </div>

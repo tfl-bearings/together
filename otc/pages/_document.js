@@ -11,14 +11,14 @@ export default function Document() {
         <link rel="apple-touch-icon" href="/apple-touch-icon.svg" />
         <link rel="manifest" href="/manifest.json" />
         <meta name="theme-color" content="#00D4AA" />
-        <meta name="description" content="Bitget FX Markets — Trade Crypto, Metals & Stocks with USDT. Live prices, instant execution, custodial wallet security." />
+        <meta name="description" content="Bitget FX Markets — Trade Crypto, Metals, Stocks & Forex with USDT. Live prices, instant execution, custodial wallet security." />
         <meta property="og:title" content="Bitget FX Markets" />
-        <meta property="og:description" content="Trade Crypto, Metals & Stocks with USDT. Live prices, instant execution, custodial wallet security." />
+        <meta property="og:description" content="Trade Crypto, Metals, Stocks & Forex with USDT. Live prices, instant execution, custodial wallet security." />
         <meta property="og:image" content="/og-image.svg" />
         <meta property="og:type" content="website" />
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content="Bitget FX Markets" />
-        <meta name="twitter:description" content="Trade Crypto, Metals & Stocks with USDT." />
+        <meta name="twitter:description" content="Trade Crypto, Metals, Stocks & Forex with USDT." />
         <meta name="twitter:image" content="/og-image.svg" />
       </Head>
       <body>

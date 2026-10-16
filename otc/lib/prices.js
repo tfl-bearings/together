@@ -21,6 +21,14 @@ export const ASSETS = {
   TSLA: { id: 'TSLA',         symbol: 'TSLA', name: 'Tesla',         category: 'stocks',  icon: 'TSLA' },
   AMZN: { id: 'AMZN',         symbol: 'AMZN', name: 'Amazon',        category: 'stocks',  icon: 'AMZN' },
   NVDA: { id: 'NVDA',         symbol: 'NVDA', name: 'NVIDIA',        category: 'stocks',  icon: 'NVDA' },
+  // Forex — major USD pairs via ExchangeRate API (free, daily ECB rates)
+  // `invert: true` means the pair is quoted as foreign/USD (e.g. EUR/USD = 1/rate)
+  EURUSD: { id: 'EUR', symbol: 'EURUSD', name: 'EUR/USD',  category: 'forex', icon: '€',  invert: true },
+  GBPUSD: { id: 'GBP', symbol: 'GBPUSD', name: 'GBP/USD',  category: 'forex', icon: '£',  invert: true },
+  USDJPY: { id: 'JPY', symbol: 'USDJPY', name: 'USD/JPY',  category: 'forex', icon: '¥',  invert: false },
+  AUDUSD: { id: 'AUD', symbol: 'AUDUSD', name: 'AUD/USD',  category: 'forex', icon: 'A$', invert: true },
+  USDCAD: { id: 'CAD', symbol: 'USDCAD', name: 'USD/CAD',  category: 'forex', icon: 'C$', invert: false },
+  USDCHF: { id: 'CHF', symbol: 'USDCHF', name: 'USD/CHF',  category: 'forex', icon: 'Fr', invert: false },
 };
 
 // Fetch crypto prices from CoinGecko (free, no API key needed)
@@ -106,6 +114,29 @@ async function fetchStockPrices() {
   }
 }
 
+// Fetch forex prices from ExchangeRate API (free, no API key, daily ECB rates)
+async function fetchForexPrices() {
+  const res = await fetch(
+    'https://open.er-api.com/v6/latest/USD',
+    { signal: AbortSignal.timeout(5000) }
+  );
+  if (!res.ok) throw new Error('ExchangeRate API failed');
+  const data = await res.json();
+  if (data.result !== 'success') throw new Error('ExchangeRate API error');
+
+  const prices = {};
+  for (const [symbol, asset] of Object.entries(ASSETS)) {
+    if (asset.category !== 'forex') continue;
+    const rate = data.rates?.[asset.id];
+    if (!rate || rate <= 0) continue;
+    prices[symbol] = {
+      price: asset.invert ? 1 / rate : rate,
+      change24h: 0,
+    };
+  }
+  return prices;
+}
+
 // Main function — fetch all prices, cache in MongoDB
 export async function getAllPrices(db) {
   // Check cache first
@@ -117,13 +148,14 @@ export async function getAllPrices(db) {
   if (cached?.prices) return cached.prices;
 
   // Fetch fresh prices
-  const [crypto, metals, stocks] = await Promise.all([
+  const [crypto, metals, stocks, forex] = await Promise.all([
     fetchCryptoPrices().catch(() => ({})),
     fetchMetalPrices().catch(() => ({})),
     fetchStockPrices().catch(() => ({})),
+    fetchForexPrices().catch(() => ({})),
   ]);
 
-  const prices = { ...crypto, ...metals, ...stocks };
+  const prices = { ...crypto, ...metals, ...stocks, ...forex };
 
   // Store in cache
   await db.collection('price_cache').updateOne(
