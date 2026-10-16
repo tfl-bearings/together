@@ -10,65 +10,6 @@ import Icon from '../components/Icon';
 const geistSans = Geist({ subsets: ['latin'], display: 'swap' });
 const geistMono = Geist_Mono({ subsets: ['latin'], display: 'swap' });
 
-function CursorCanvas() {
-  const canvasRef = useRef(null);
-  const [enabled, setEnabled] = useState(false);
-  // Desktop-only effect: skipped on touch devices (no cursor to follow, and
-  // a full-screen animation loop drains phone batteries) and for anyone who
-  // has asked their device to reduce motion.
-  useEffect(() => {
-    const touch = window.matchMedia('(hover: none), (pointer: coarse)').matches;
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    setEnabled(!touch && !reduced);
-  }, []);
-  useEffect(() => {
-    if (!enabled) return;
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const resize = () => { canvas.width = window.innerWidth; canvas.height = window.innerHeight; };
-    resize();
-    window.addEventListener('resize', resize);
-    let mx = window.innerWidth / 2, my = window.innerHeight / 2;
-    const cursor = { x: mx, y: my }, drops = [], sparks = [];
-    const onMove = e => {
-      mx = e.clientX || (e.touches?.[0]?.clientX) || mx;
-      my = e.clientY || (e.touches?.[0]?.clientY) || my;
-      for (let i = 0; i < 2; i++) drops.push({ x: mx, y: my, vx: (Math.random()-.5)*1.2, vy: (Math.random()-.5)*1.2, r: Math.random()*3+1.5, a: 0.8, c: `${Math.floor(Math.random()*50)},${Math.floor(200+Math.random()*55)},${Math.floor(180+Math.random()*75)}` });
-      if (Math.random() > 0.6) { const angle = Math.random()*Math.PI*2, speed = Math.random()*2.5+1; sparks.push({ x:mx, y:my, vx:Math.cos(angle)*speed, vy:Math.sin(angle)*speed, a:0.9, c:Math.random()>.5?'0,255,200':'100,220,255' }); }
-    };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('touchmove', onMove, { passive: true });
-    let raf;
-    const draw = () => {
-      ctx.clearRect(0,0,canvas.width,canvas.height);
-      cursor.x += (mx-cursor.x)*0.15; cursor.y += (my-cursor.y)*0.15;
-      for (let i = drops.length-1; i >= 0; i--) {
-        const d = drops[i]; d.x+=d.vx; d.y+=d.vy; d.vy+=0.03; d.r*=0.97; d.a-=0.02;
-        if (d.a<=0||d.r<0.3) { drops.splice(i,1); continue; }
-        const g = ctx.createRadialGradient(d.x,d.y,0,d.x,d.y,d.r*2);
-        g.addColorStop(0,`rgba(${d.c},${d.a})`); g.addColorStop(1,`rgba(${d.c},0)`);
-        ctx.beginPath(); ctx.arc(d.x,d.y,d.r*2,0,Math.PI*2); ctx.fillStyle=g; ctx.fill();
-      }
-      for (let i = sparks.length-1; i >= 0; i--) {
-        const s = sparks[i]; ctx.beginPath(); ctx.moveTo(s.x,s.y);
-        s.x+=s.vx; s.y+=s.vy; s.vx*=0.9; s.vy*=0.9; s.a-=0.035;
-        if (s.a<=0) { sparks.splice(i,1); continue; }
-        ctx.lineTo(s.x,s.y); ctx.strokeStyle=`rgba(${s.c},${s.a})`; ctx.lineWidth=s.a*1.5; ctx.lineCap='round'; ctx.stroke();
-      }
-      ctx.beginPath(); ctx.arc(cursor.x,cursor.y,5,0,Math.PI*2);
-      const cg = ctx.createRadialGradient(cursor.x,cursor.y,0,cursor.x,cursor.y,5);
-      cg.addColorStop(0,'rgba(0,255,180,1)'); cg.addColorStop(1,'rgba(0,255,180,0)');
-      ctx.fillStyle=cg; ctx.fill();
-      raf = requestAnimationFrame(draw);
-    };
-    draw();
-    return () => { cancelAnimationFrame(raf); window.removeEventListener('mousemove',onMove); window.removeEventListener('touchmove',onMove); window.removeEventListener('resize',resize); };
-  }, [enabled]);
-  if (!enabled) return null;
-  return <canvas ref={canvasRef} style={{ position:'fixed', top:0, left:0, width:'100%', height:'100%', pointerEvents:'none', zIndex:9999 }} />;
-}
-
 const navItems = [
   { section: 'Trading', items: [
     { href: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
@@ -294,8 +235,6 @@ export default function App({ Component, pageProps }) {
       <Head>
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
       </Head>
-      <CursorCanvas />
-
       <style>{`
         *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
