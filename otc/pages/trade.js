@@ -56,9 +56,13 @@ function TradingViewChart({ symbol, tvSymbol }) {
 
     function create() {
       if (cancelled || !containerRef.current) return;
+      const style = containerRef.current.querySelector('style');
       containerRef.current.innerHTML = '';
+      if (style) containerRef.current.appendChild(style);
       const el = document.createElement('div');
       el.id = containerId;
+      el.style.width = '100%';
+      el.style.height = '100%';
       containerRef.current.appendChild(el);
       new window.TradingView.widget({
         container_id: containerId,
@@ -93,7 +97,11 @@ function TradingViewChart({ symbol, tvSymbol }) {
     };
   }, [symbol, tvSymbol, themeVersion]);
 
-  return <div ref={containerRef} className="chart-box" style={{ overflow: 'hidden' }} />;
+  return (
+    <div ref={containerRef} className="chart-box" style={{ overflow: 'hidden' }}>
+      <style>{`.chart-box iframe { width: 100% !important; height: 100% !important; }`}</style>
+    </div>
+  );
 }
 
 // Real candlestick chart. Historical candles come from our own cached mirror
