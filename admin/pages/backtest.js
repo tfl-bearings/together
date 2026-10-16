@@ -28,7 +28,7 @@ export default function Backtest() {
 
   return (
     <>
-      <Head><title>Backtest | SnipeXTrade Admin</title></Head>
+      <Head><title>Backtest | Bitget FX Markets Admin</title></Head>
       <div className="page-title">AlgoBot Backtest</div>
       <p style={{ color:'rgba(255,255,255,0.45)', fontSize:'.85rem', marginBottom:'1.5rem', maxWidth:640 }}>
         Runs the exact signal logic AlgoBot uses for real trades against real historical prices. No funds move — this is analysis only, admin-only, never shown to users. The honest answer to "is this strategy good" lives here, not in marketing copy.

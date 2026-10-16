@@ -49,7 +49,7 @@ export default function Settings({ walletAddress, walletConnected, onConnect }) 
 
   return (
     <>
-      <Head><title>Settings | SnipeXTrade</title></Head>
+      <Head><title>Settings | Bitget FX Markets</title></Head>
       <div className="page-head">
         <div>
           <h1 className="page-title">Settings</h1>
@@ -92,7 +92,7 @@ export default function Settings({ walletAddress, walletConnected, onConnect }) 
             <div className="alert alert-warning" style={{ marginBottom:0 }}>
               <Icon name="shield" size={17} />
               <div className="alert-body" style={{ color:'var(--text2)' }}>
-                To complete KYC, please contact support at <strong style={{ color:'var(--text)' }}>support@snipextrade.com</strong> with your wallet address and a government-issued ID. We'll verify and update your status within 24 hours.
+                To complete KYC, please contact support at <strong style={{ color:'var(--text)' }}>support@bitgetfxmarkets.com</strong> with your wallet address and a government-issued ID. We'll verify and update your status within 24 hours.
               </div>
             </div>
           )}

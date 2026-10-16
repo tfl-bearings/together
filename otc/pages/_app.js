@@ -1,4 +1,4 @@
-// SnipeXTrade — customer-facing app (otc). Root Directory: otc on Vercel. Needs MONGODB_URI and other env vars set on this project specifically.
+// Bitget FX Markets — customer-facing app (otc). Root Directory: otc on Vercel. Needs MONGODB_URI and other env vars set on this project specifically.
 import { useState, useEffect, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { useRouter } from 'next/router';
@@ -144,7 +144,7 @@ export default function App({ Component, pageProps }) {
     // page — persisted so it survives however many pages they browse
     // before actually signing up.
     if (router.query.ref && typeof window !== 'undefined') {
-      localStorage.setItem('snipex_ref', router.query.ref.toString());
+      localStorage.setItem('bfxm_ref', router.query.ref.toString());
     }
   }, [router.query.ref]);
 
@@ -202,7 +202,7 @@ export default function App({ Component, pageProps }) {
     try {
       const body = { email: authEmail.trim(), password: authPassword };
       if (authMode === 'signup') {
-        const storedRef = typeof window !== 'undefined' ? localStorage.getItem('snipex_ref') : null;
+        const storedRef = typeof window !== 'undefined' ? localStorage.getItem('bfxm_ref') : null;
         if (storedRef) body.ref = storedRef;
       }
       const res = await fetch(`/api/${authMode === 'signup' ? 'signup' : 'login'}`, {
@@ -277,12 +277,12 @@ export default function App({ Component, pageProps }) {
     return (
       <div style={{ minHeight:'100vh', background:'#08090C', display:'flex', alignItems:'center', justifyContent:'center', padding:'2rem', fontFamily: geistSans.style.fontFamily }}>
         <div style={{ textAlign:'center', maxWidth:'480px' }}>
-          <div style={{ fontSize:'1.8rem', fontWeight:700, letterSpacing:'-.02em', color:'#ECEFF4', marginBottom:'1.25rem' }}>
-            SNIPE<span style={{ color:'#22D3A6' }}>X</span><span style={{ color:'#22D3A6' }}>TRADE</span>
+          <div style={{ fontSize:'1.6rem', fontWeight:700, letterSpacing:'-.02em', color:'#ECEFF4', marginBottom:'1.25rem' }}>
+            Bitget FX <span style={{ color:'#22D3A6' }}>Markets</span>
           </div>
           <div style={{ background:'rgba(245,181,68,0.1)', border:'1px solid rgba(245,181,68,0.25)', borderRadius:16, padding:'1.5rem' }}>
             <div style={{ fontSize:'1.05rem', fontWeight:600, color:'#F5B544', marginBottom:'0.5rem' }}>Under maintenance</div>
-            <div style={{ color:'#A1A9B7', fontSize:'0.9rem', lineHeight:1.6 }}>{maintenanceMsg || "SnipeXTrade is under maintenance. We'll be back shortly."}</div>
+            <div style={{ color:'#A1A9B7', fontSize:'0.9rem', lineHeight:1.6 }}>{maintenanceMsg || "Bitget FX Markets is under maintenance. We'll be back shortly."}</div>
           </div>
         </div>
       </div>
@@ -347,7 +347,7 @@ export default function App({ Component, pageProps }) {
         .navbar { position: fixed; top: 0; left: 0; right: 0; height: 60px; display: flex; align-items: center; justify-content: space-between; padding: 0 1.25rem; z-index: 100;
           background: color-mix(in srgb, var(--bg) 78%, transparent); backdrop-filter: saturate(160%) blur(16px); -webkit-backdrop-filter: saturate(160%) blur(16px); border-bottom: 1px solid var(--border); }
         .nav-logo { display: flex; align-items: center; gap: .6rem; font-weight: 700; font-size: .95rem; letter-spacing: -.01em; color: var(--text); }
-        .nav-logo .x, .nav-logo .trade { color: var(--accent); }
+        .nav-logo .brand-accent { color: var(--accent); }
         .logo-mark { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; color: var(--on-accent);
           background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 55%, var(--info)));
           box-shadow: inset 0 1px 0 rgba(255,255,255,0.3), 0 6px 16px -6px var(--ring); }
@@ -677,9 +677,9 @@ export default function App({ Component, pageProps }) {
       {/* Navbar */}
       {!isPublicPage && (
         <nav className="navbar">
-          <Link href="/" className="nav-logo" aria-label="SnipeXTrade home">
+          <Link href="/" className="nav-logo" aria-label="Bitget FX Markets home">
             <span className="logo-mark"><Icon name="logo" size={16} strokeWidth={2.4} /></span>
-            <span>SNIPE<span className="x">X</span><span className="trade">TRADE</span></span>
+            <span>Bitget FX <span className="brand-accent">Markets</span></span>
           </Link>
           <div className="nav-actions">
             <button className="theme-toggle" onClick={toggleTheme} aria-label={theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'} title="Toggle theme">
@@ -715,7 +715,7 @@ export default function App({ Component, pageProps }) {
             <div className="modal-hd" style={{ display:'flex', alignItems:'flex-start', justifyContent:'space-between', gap:'1rem' }}>
               <div>
                 <div className="modal-title" id="auth-title">{authMode === 'signup' ? 'Create your account' : 'Log in'}</div>
-                <div className="modal-sub">{authMode === 'signup' ? 'Sign up to deposit and start trading' : 'Welcome back to SnipeXTrade'}</div>
+                <div className="modal-sub">{authMode === 'signup' ? 'Sign up to deposit and start trading' : 'Welcome back to Bitget FX Markets'}</div>
               </div>
               <button className="icon-btn" onClick={() => setShowAuthModal(false)} aria-label="Close"><Icon name="close" size={18} /></button>
             </div>

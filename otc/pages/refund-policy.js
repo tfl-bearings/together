@@ -5,7 +5,7 @@ export default function RefundPolicy() {
   return (
     <>
       <Head>
-        <title>Refund Policy | SnipeXTrade</title>
+        <title>Refund Policy | Bitget FX Markets</title>
         <meta name="viewport" content="width=device-width, initial-scale=1" />
       </Head>
       <style>{`
@@ -27,7 +27,7 @@ export default function RefundPolicy() {
         </div>
 
         <h2>1. Trading outcomes are not refundable</h2>
-        <p>Trades settle at live market prices. Profits and losses from your own trading are final and are not refundable. SnipeXTrade does not reimburse trading losses.</p>
+        <p>Trades settle at live market prices. Profits and losses from your own trading are final and are not refundable. Bitget FX Markets does not reimburse trading losses.</p>
 
         <h2>2. Deposits</h2>
         <p>Deposits credited to your balance are your funds and can be withdrawn (subject to the withdrawal process and any applicable fees), minus any amounts used in trades or fees. We do not "refund" a deposit separately from the normal withdrawal flow.</p>
@@ -42,7 +42,7 @@ export default function RefundPolicy() {
         <p>If you believe you were charged in error (for example a duplicate subscription charge), contact support with details and we will investigate and correct genuine errors. [Insert the window and process for raising a billing dispute.]</p>
 
         <h2>6. Contact</h2>
-        <p>For refund or billing questions, contact [support@snipextrade.com].</p>
+        <p>For refund or billing questions, contact [support@bitgetfxmarkets.com].</p>
 
         <p style={{ marginTop:'2rem', fontSize:'.85rem' }}>See also our <Link href="/terms">Terms of Service</Link> and <Link href="/privacy">Privacy Policy</Link>.</p>
       </div>

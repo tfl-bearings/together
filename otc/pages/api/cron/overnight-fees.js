@@ -37,7 +37,7 @@ export default async function handler(req, res) {
     const feeRate = feePercent / 100;
 
     // Overnight financing applies to INTERNAL-book positions only. AI-routed
-    // trades settle on a real external exchange where SnipeXTrade is not the
+    // trades settle on a real external exchange where Bitget FX Markets is not the
     // counterparty and carries no financing cost of its own, so charging them
     // an internal overnight fee was never correct.
     const openTrades = await db.collection('trades')

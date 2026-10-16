@@ -55,9 +55,9 @@ export default function ReferralsPage({ walletAddress, walletConnected }) {
   if (info?.referralStatus === 'none' || info?.referralStatus === 'rejected') {
     return (
       <>
-        <Head><title>Referrals | SnipeXTrade</title></Head>
+        <Head><title>Referrals | Bitget FX Markets</title></Head>
         <div style={{ textAlign:'center', marginBottom:'2rem' }}>
-          <h1 style={{ fontSize:'1.9rem', fontWeight:600, letterSpacing:'-.03em', marginBottom:'.5rem' }}>Become a SnipeXTrade Referral Partner</h1>
+          <h1 style={{ fontSize:'1.9rem', fontWeight:600, letterSpacing:'-.03em', marginBottom:'.5rem' }}>Become a Bitget FX Markets Referral Partner</h1>
           <p style={{ color:'var(--text2)', maxWidth:520, margin:'0 auto' }}>
             Referral access is by application. Tell us a bit about your audience and we'll review it personally.
           </p>
@@ -100,7 +100,7 @@ export default function ReferralsPage({ walletAddress, walletConnected }) {
   if (info?.referralStatus === 'pending') {
     return (
       <>
-        <Head><title>Referrals | SnipeXTrade</title></Head>
+        <Head><title>Referrals | Bitget FX Markets</title></Head>
         <div style={{ textAlign:'center', padding:'4rem 1rem' }}>
           <div className="empty-icon"><Icon name="hourglass" size={22} /></div>
           <h1 style={{ fontSize:'1.5rem', fontWeight:600, letterSpacing:'-.03em', marginBottom:'.5rem' }}>Application under review</h1>
@@ -115,12 +115,12 @@ export default function ReferralsPage({ walletAddress, walletConnected }) {
   // --- Approved: the real dashboard ---
   return (
     <>
-      <Head><title>Referrals | SnipeXTrade</title></Head>
+      <Head><title>Referrals | Bitget FX Markets</title></Head>
 
       <div style={{ textAlign:'center', marginBottom:'1.5rem' }}>
         <h1 style={{ fontSize:'1.9rem', fontWeight:600, letterSpacing:'-.03em', marginBottom:'.5rem' }}>Your Referral Dashboard</h1>
         <p style={{ color:'var(--text2)', maxWidth:520, margin:'0 auto' }}>
-          You earn <strong style={{ color:'var(--accent)' }}>{pct}%</strong> of what SnipeXTrade actually earns from people you refer — real revenue share, calculated daily.
+          You earn <strong style={{ color:'var(--accent)' }}>{pct}%</strong> of what Bitget FX Markets actually earns from people you refer — real revenue share, calculated daily.
         </p>
       </div>
 

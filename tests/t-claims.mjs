@@ -114,7 +114,7 @@ t('APPROVE grants exactly 30 days, marks the claim, records a $0 payment and log
   assert.equal(u.aiSubscriptionActive, true);
   const days = (new Date(u.aiSubscriptionExpiresAt) - Date.now()) / 86400000;
   assert.ok(days > 29.9 && days < 30.1, `got ${days} days`);
-  assert.equal(claims(db)[0].status, 'approved'); assert.equal(claims(db)[0].reviewedBy, 'owner@snipextrade.com'); assert.ok(claims(db)[0].grantedUntil);
+  assert.equal(claims(db)[0].status, 'approved'); assert.equal(claims(db)[0].reviewedBy, 'owner@bitgetfxmarkets.com'); assert.ok(claims(db)[0].grantedUntil);
   const pay = db.collection('subscription_payments').docs[0];
   assert.equal(pay.amountUsdt, 0, 'a free month must be recorded as $0, not $100');
   assert.equal(pay.freeMonth, true);
@@ -166,5 +166,5 @@ t('REVIEW refuses malformed ids, unknown actions, unknown claims and non-admins'
   middleware.__setSession(null);
   const r = await post(review, db, { action: 'approve', claimId: '0'.repeat(24) });
   assert.equal(r.statusCode, 401); assert.equal(user(db).aiSubscriptionActive, undefined);
-  middleware.__setSession({ email: 'owner@snipextrade.com' });
+  middleware.__setSession({ email: 'owner@bitgetfxmarkets.com' });
 });

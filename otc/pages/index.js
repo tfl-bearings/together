@@ -49,7 +49,7 @@ export default function Landing() {
   return (
     <>
       <Head>
-        <title>SnipeXTrade — Trade Crypto, Metals & Stocks with USDT</title>
+        <title>Bitget FX Markets — Trade Crypto, Metals & Stocks with USDT</title>
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
       </Head>
 
@@ -100,9 +100,9 @@ export default function Landing() {
 
       {/* Nav */}
       <nav className="lp-nav">
-        <Link href="/" className="nav-logo" aria-label="SnipeXTrade home">
+        <Link href="/" className="nav-logo" aria-label="Bitget FX Markets home">
           <span className="logo-mark"><Icon name="logo" size={16} strokeWidth={2.4} /></span>
-          <span>SNIPE<span className="x">X</span><span className="trade">TRADE</span></span>
+          <span>Bitget FX <span className="brand-accent">Markets</span></span>
         </Link>
         <div className="lp-nav-actions">
           <button className="theme-toggle" onClick={toggleTheme} aria-label={theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'} title="Toggle theme">
@@ -165,7 +165,7 @@ export default function Landing() {
         <section className="lp-band">
           <div className="lp-section lp-section-pad">
             <div className="lp-heading">
-              <h2>Why SnipeXTrade</h2>
+              <h2>Why Bitget FX Markets</h2>
               <p>Everything you need to trade with confidence</p>
             </div>
             <div className="lp-feat-grid">
@@ -187,7 +187,7 @@ export default function Landing() {
             <p>Plain-language summary — full terms in our Risk Disclaimer</p>
           </div>
           <div className="card" style={{ lineHeight: 1.7, fontSize: '.9rem', color: 'var(--text2)' }}>
-            <p style={{ marginBottom: '1rem' }}><strong style={{ color: 'var(--text)' }}>This is a custodial platform.</strong> When you deposit USDT, it is sent to a wallet controlled by SnipeXTrade, not an address you individually control. Your dashboard balance is a ledger entry we maintain, not an on-chain balance you can move without going through us.</p>
+            <p style={{ marginBottom: '1rem' }}><strong style={{ color: 'var(--text)' }}>This is a custodial platform.</strong> When you deposit USDT, it is sent to a wallet controlled by Bitget FX Markets, not an address you individually control. Your dashboard balance is a ledger entry we maintain, not an on-chain balance you can move without going through us.</p>
             <p style={{ marginBottom: '1rem' }}><strong style={{ color: 'var(--text)' }}>{COPY.homeExecTitle}</strong> {COPY.homeExecBody}</p>
             <p style={{ margin: 0 }}><strong style={{ color: 'var(--text)' }}>Withdrawals are manually reviewed</strong> before funds are released back to your wallet, typically within 24 hours. This is a fraud-prevention control, and it means withdrawals are not instant or fully automated.</p>
           </div>
@@ -205,7 +205,7 @@ export default function Landing() {
         {/* Footer */}
         <footer className="lp-foot">
           <div className="lp-foot-inner">
-            <div>© {new Date().getFullYear()} SnipeXTrade. All rights reserved.</div>
+            <div>© {new Date().getFullYear()} Bitget FX Markets. All rights reserved.</div>
             <div className="lp-foot-links">
               {FOOTER_LINKS.map(l => <Link key={l.href} href={l.href}>{l.label}</Link>)}
             </div>

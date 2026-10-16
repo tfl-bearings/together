@@ -89,7 +89,7 @@ export default function App({ Component, pageProps }) {
   return (
     <>
       <Head>
-        <title>SnipeXTrade Admin</title>
+        <title>Bitget FX Markets Admin</title>
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
       </Head>
       <GlobalStyles />
@@ -103,7 +103,7 @@ export default function App({ Component, pageProps }) {
             {totalPending > 0 && <span className="nav-badge" style={{ position:'absolute', top:-5, right:-5 }}>{totalPending > 99 ? '99+' : totalPending}</span>}
           </button>
           <div style={{ fontWeight:800, fontSize:'.95rem', letterSpacing:'-0.5px' }}>
-            SNIPE<span style={{ color:'#00d4ff' }}>X</span><span style={{ color:'#00ffaa' }}>TRADE</span>
+            Bitget FX <span style={{ color:'#00ffaa' }}>Markets</span>
             <span style={{ marginLeft:'.5rem', fontSize:'.62rem', color:'rgba(255,255,255,0.35)', fontWeight:600, letterSpacing:'1px' }}>ADMIN</span>
           </div>
         </div>
@@ -114,7 +114,7 @@ export default function App({ Component, pageProps }) {
           {/* Logo */}
           <div style={{ padding:'1.25rem 1rem', borderBottom:'1px solid rgba(255,255,255,0.06)' }}>
             <div style={{ fontWeight:800, fontSize:'.95rem', letterSpacing:'-0.5px' }}>
-              SNIPE<span style={{ color:'#00d4ff' }}>X</span><span style={{ color:'#00ffaa' }}>TRADE</span>
+              Bitget FX <span style={{ color:'#00ffaa' }}>Markets</span>
             </div>
             <div style={{ fontSize:'.65rem', color:'rgba(255,255,255,0.3)', marginTop:'.15rem', fontWeight:600, letterSpacing:'1px' }}>ADMIN PANEL</div>
           </div>

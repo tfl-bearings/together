@@ -153,7 +153,7 @@ export function sanitizeDrawings(raw) {
   return out;
 }
 
-const storageKey = symbol => `snipex_drawings_v1_${String(symbol).toUpperCase()}`;
+const storageKey = symbol => `bfxm_drawings_v1_${String(symbol).toUpperCase()}`;
 
 export function loadDrawings(symbol) {
   try {

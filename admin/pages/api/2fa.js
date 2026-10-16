@@ -10,7 +10,7 @@ function generateSecret() {
 }
 function makeTotp(secretBase32, email) {
   return new OTPAuth.TOTP({
-    issuer: 'SnipeXTrade Admin', label: email, algorithm: 'SHA1', digits: 6, period: 30,
+    issuer: 'Bitget FX Markets Admin', label: email, algorithm: 'SHA1', digits: 6, period: 30,
     secret: OTPAuth.Secret.fromBase32(secretBase32),
   });
 }

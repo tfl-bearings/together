@@ -47,7 +47,7 @@ export default function Security() {
 
   return (
     <>
-      <Head><title>Security | SnipeXTrade Admin</title></Head>
+      <Head><title>Security | Bitget FX Markets Admin</title></Head>
       <div className="page-title">Security</div>
       <p style={{ color:'rgba(255,255,255,0.45)', fontSize:'.85rem', marginBottom:'1.5rem', maxWidth:600 }}>
         Two-factor authentication for your admin login. Once enabled, signing in requires your password AND a 6-digit code from an authenticator app (Google Authenticator, Authy, 1Password, etc.) — a leaked password alone won't be enough.

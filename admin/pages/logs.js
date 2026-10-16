@@ -20,7 +20,7 @@ export default function Logs() {
 
   return (
     <>
-      <Head><title>Logs | SnipeXTrade Admin</title></Head>
+      <Head><title>Logs | Bitget FX Markets Admin</title></Head>
       <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:'1.5rem' }}>
         <div className="page-title" style={{ marginBottom:0 }}>Admin Logs</div>
         <div style={{ fontSize:'.75rem', color:'rgba(255,255,255,0.3)' }}>Last 200 actions — cannot be deleted</div>

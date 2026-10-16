@@ -15,7 +15,7 @@ export default function Revenue() {
 
   return (
     <>
-      <Head><title>Revenue | SnipeXTrade Admin</title></Head>
+      <Head><title>Revenue | Bitget FX Markets Admin</title></Head>
       <div className="page-title">Revenue</div>
       <p style={{ color:'rgba(255,255,255,0.45)', fontSize:'.85rem', marginBottom:'1.5rem', maxWidth:640 }}>
         What your liquidity actually earned — internal trade outcomes, fees, and subscriptions. AlgoBot's real-exchange trades are excluded from the trading P&L below on purpose: those settle against the real market, not your pool, so they were never yours to count here.

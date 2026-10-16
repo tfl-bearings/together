@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { ChartToolsStyles, DrawingToolbar, DrawingCanvas, useDrawings } from '../components/ChartDrawingTools';
 import Icon from '../components/Icon';
 
-const DEMO_GUIDE_KEY = 'snipex_demo_guide_dismissed';
+const DEMO_GUIDE_KEY = 'bfxm_demo_guide_dismissed';
 import { PALETTE, intervalToSeconds } from '../lib/chartDrawings';
 import { chartStreamUrl, isChartable } from '../lib/chartSources';
 
@@ -487,7 +487,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
 
   return (
     <>
-      <Head><title>Trade | SnipeXTrade</title></Head>
+      <Head><title>Trade | Bitget FX Markets</title></Head>
       <div className="page-head">
         <div>
           <h1 className="page-title">Trade</h1>

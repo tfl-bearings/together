@@ -1,5 +1,5 @@
 {
-  "name": "snipextrade-pro-admin",
+  "name": "bitget-fx-markets-admin",
   "version": "1.0.0",
   "scripts": {
     "dev": "next dev -p 3001",

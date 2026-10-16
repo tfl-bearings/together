@@ -27,9 +27,10 @@ const onlyWallet = arg('--wallet');
 const TOLERANCE = 0.01;
 const money = (n) => (n >= 0 ? ' ' : '-') + '$' + Math.abs(n).toFixed(2);
 
+const dbName = process.env.DB_NAME || 'bitget_fx_markets';
 const client = new MongoClient(uri);
 await client.connect();
-const db = client.db('snipex_pro');
+const db = client.db(dbName);
 
 try {
   const userFilter = onlyWallet ? { walletAddress: onlyWallet } : onlyEmail ? { email: onlyEmail.toLowerCase() } : {};

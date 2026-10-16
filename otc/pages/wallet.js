@@ -143,7 +143,7 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
 
   return (
     <>
-      <Head><title>Wallet | SnipeXTrade</title></Head>
+      <Head><title>Wallet | Bitget FX Markets</title></Head>
 
       <div className="page-head">
         <div>

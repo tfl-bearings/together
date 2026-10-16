@@ -28,7 +28,7 @@ function Bubble({ m }) {
           {m.body}
         </div>
         <div style={{ fontSize: '.68rem', color: 'var(--text3)', marginTop: '.2rem', textAlign: mine ? 'right' : 'left' }}>
-          {mine ? 'You' : 'SnipeXTrade Support'} · {when(m.at)}
+          {mine ? 'You' : 'Bitget FX Markets Support'} · {when(m.at)}
         </div>
       </div>
     </div>
@@ -95,7 +95,7 @@ export default function Support({ walletAddress, walletConnected, onConnect, use
 
   return (
     <>
-      <Head><title>Support | SnipeXTrade</title></Head>
+      <Head><title>Support | Bitget FX Markets</title></Head>
       <div className="page-head">
         <div>
           <h1 className="page-title">Support</h1>

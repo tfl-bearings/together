@@ -1,7 +1,8 @@
-// One-off (idempotent) index setup for the shared `snipex_pro` database.
+// One-off (idempotent) index setup for the Bitget FX Markets database.
 //
 // Run once, and again whenever you add collections:
 //   MONGODB_URI="mongodb+srv://..." node scripts/ensure-indexes.mjs
+//   MONGODB_URI="..." DB_NAME=bitget_fx_markets node scripts/ensure-indexes.mjs
 //
 // Safe to re-run — createIndex is idempotent. Each index is attempted on its
 // own; a UNIQUE index that can't be built because duplicates already exist is
@@ -65,11 +66,13 @@ const INDEXES = [
   ['subscription_payments', { walletAddress: 1, createdAt: -1 }, {}],
 ];
 
+const dbName = process.env.DB_NAME || 'bitget_fx_markets';
 const client = new MongoClient(uri);
 
 try {
   await client.connect();
-  const db = client.db('snipex_pro');
+  const db = client.db(dbName);
+  console.log(`Ensuring indexes on database: ${dbName}\n`);
   let ok = 0, failed = 0;
 
   for (const [coll, spec, opts] of INDEXES) {

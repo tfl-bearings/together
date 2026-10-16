@@ -1,0 +1,15 @@
+{
+  "name": "Bitget FX Markets",
+  "short_name": "BitgetFX",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#08090C",
+  "theme_color": "#22D3A6",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "type": "image/svg+xml",
+      "sizes": "any"
+    }
+  ]
+}

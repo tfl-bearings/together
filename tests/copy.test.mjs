@@ -21,7 +21,7 @@ const live = load('true');
 
 t('default (unset) = internal model, and says so plainly', () => {
   assert.equal(internal.live, false);
-  assert.match(internal.copy.termsExecution, /SnipeXTrade is the counterparty to those trades/);
+  assert.match(internal.copy.termsExecution, /Bitget FX Markets is the counterparty to those trades/);
   assert.match(internal.copy.riskExecBody, /takes the opposite side of your trade/);
   assert.ok(internal.copy.riskExecBullets.some(b => /direct financial interest/.test(b)));
 });
@@ -44,7 +44,7 @@ t('live mode: says Binance + not the counterparty, mentions slippage and partial
 });
 t('live mode contains NONE of the old internal-book claims', () => {
   const s = text(live.copy);
-  for (const phrase of ['opposite side', 'pooled funds', 'direct financial interest', 'no slippage', 'take the other side', 'against snipextrade', 'instant execution', 'not routed to an external'])
+  for (const phrase of ['opposite side', 'pooled funds', 'direct financial interest', 'no slippage', 'take the other side', 'against bitget fx markets', 'instant execution', 'not routed to an external'])
     assert.ok(!s.includes(phrase), `live copy still contains: ${phrase}`);
 });
 t('internal mode contains none of the live claims (no premature "real market" claim)', () => {

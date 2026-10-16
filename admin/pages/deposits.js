@@ -38,7 +38,7 @@ export default function Deposits() {
 
   return (
     <>
-      <Head><title>Deposits | SnipeXTrade Admin</title></Head>
+      <Head><title>Deposits | Bitget FX Markets Admin</title></Head>
       <div className="page-title">Deposits</div>
 
       {msg && <div style={{ background: msg.startsWith('Error')?'rgba(255,80,80,0.06)':'rgba(0,255,170,0.06)', border:`1px solid ${msg.startsWith('Error')?'rgba(255,80,80,0.2)':'rgba(0,255,170,0.2)'}`, borderRadius:8, padding:'.65rem 1rem', marginBottom:'1rem', fontSize:'.82rem', color: msg.startsWith('Error')?'#ff5050':'#00ffaa' }}>{msg}</div>}

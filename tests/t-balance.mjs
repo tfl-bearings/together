@@ -160,7 +160,7 @@ t('ADMIN emergency close-all and per-user force-close skip trades already settle
   const db2 = mkDb(600); const x = await open(db2, 100); await open(db2, 100); await close(db2, x);
   const after2 = bal(db2); const c2 = db2.collection('trades'); const rf2 = c2.find.bind(c2);
   c2.find = (f) => (f && f.status === 'open') ? rf2({}) : rf2(f);
-  middleware.__setSession({ email: 'owner@snipextrade.com' });
+  middleware.__setSession({ email: 'owner@bitgetfxmarkets.com' });
   await call(adminUsers, db2, { body: { action: 'force_close_all_trades', walletAddress: W } });
   near(bal(db2), after2 + 100, 'per-user force-close returns only the still-open margin');
 });

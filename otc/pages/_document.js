@@ -6,7 +6,21 @@ const applySavedTheme = "try{var t=localStorage.getItem('theme');if(t==='light'|
 export default function Document() {
   return (
     <Html lang="en">
-      <Head />
+      <Head>
+        <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.svg" />
+        <link rel="manifest" href="/manifest.json" />
+        <meta name="theme-color" content="#22D3A6" />
+        <meta name="description" content="Bitget FX Markets — Trade Crypto, Metals & Stocks with USDT. Live prices, instant execution, custodial wallet security." />
+        <meta property="og:title" content="Bitget FX Markets" />
+        <meta property="og:description" content="Trade Crypto, Metals & Stocks with USDT. Live prices, instant execution, custodial wallet security." />
+        <meta property="og:image" content="/og-image.svg" />
+        <meta property="og:type" content="website" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content="Bitget FX Markets" />
+        <meta name="twitter:description" content="Trade Crypto, Metals & Stocks with USDT." />
+        <meta name="twitter:image" content="/og-image.svg" />
+      </Head>
       <body>
         <script dangerouslySetInnerHTML={{ __html: applySavedTheme }} />
         <Main />

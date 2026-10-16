@@ -1,4 +1,4 @@
-# SnipeXTrade: chart drawing tools + real gold/silver (update notes)
+# Bitget FX Markets: chart drawing tools + real gold/silver (update notes)
 
 **This is NOT a full-folder replacement.** Copy only the files listed here into `otc/`, or apply the
 patches. Do not overwrite your whole `otc/` folder: it would undo your other (security) changes.

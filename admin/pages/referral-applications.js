@@ -25,7 +25,7 @@ export default function ReferralApplications() {
 
   return (
     <>
-      <Head><title>Referral Applications | SnipeXTrade Admin</title></Head>
+      <Head><title>Referral Applications | Bitget FX Markets Admin</title></Head>
       <div className="page-title">Referral Applications <span style={{ color:'rgba(255,255,255,0.3)', fontSize:'1rem', fontWeight:400 }}>({pending.length} pending)</span></div>
 
       <div className="card" style={{ padding:0 }}>

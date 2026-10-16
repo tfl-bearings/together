@@ -31,7 +31,7 @@ export default function History({ walletAddress, walletConnected, onConnect }) {
 
   return (
     <>
-      <Head><title>History | SnipeXTrade</title></Head>
+      <Head><title>History | Bitget FX Markets</title></Head>
 
       <div className="page-head">
         <div>

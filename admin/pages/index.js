@@ -132,7 +132,7 @@ export default function Overview() {
 
   return (
     <>
-      <Head><title>Overview | SnipeXTrade Admin</title></Head>
+      <Head><title>Overview | Bitget FX Markets Admin</title></Head>
 
       {actionMsg && (
         <div style={{ background: actionMsg.startsWith('Error') ? 'rgba(255,80,80,0.06)' : 'rgba(0,224,168,0.06)', border:`1px solid ${actionMsg.startsWith('Error') ? 'rgba(255,80,80,0.2)' : 'rgba(0,224,168,0.2)'}`, borderRadius:8, padding:'.65rem 1rem', marginBottom:'1rem', fontSize:'.82rem', color: actionMsg.startsWith('Error') ? '#ff5050' : '#00E0A8' }}>
@@ -143,7 +143,7 @@ export default function Overview() {
       <div style={{ display:'flex', alignItems:'flex-start', justifyContent:'space-between', marginBottom:'1.4rem' }}>
         <div>
           <div style={{ fontSize:'1.7rem', fontWeight:700, letterSpacing:'-0.01em' }}>Overview</div>
-          <div style={{ fontSize:'.85rem', color:'#8A93A6', marginTop:'.25rem' }}>How SnipeXTrade is doing, straight from your database.</div>
+          <div style={{ fontSize:'.85rem', color:'#8A93A6', marginTop:'.25rem' }}>How Bitget FX Markets is doing, straight from your database.</div>
         </div>
       </div>
 

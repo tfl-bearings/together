@@ -460,7 +460,7 @@ export default function AlgoBotPage({
   return (
     <>
       <Head>
-        <title>AlgoBot | SnipeXTrade</title>
+        <title>AlgoBot | Bitget FX Markets</title>
         <meta
           name="description"
           content="AlgoBot automated trading service."
@@ -563,7 +563,7 @@ export default function AlgoBotPage({
           {
             title: 'Executes on the real market',
             desc:
-              "Where supported by the connected exchange, trades are executed against available market liquidity rather than against SnipeXTrade's own book.",
+              "Where supported by the connected exchange, trades are executed against available market liquidity rather than against Bitget FX Markets's own book.",
           },
           {
             title: 'Sized to your risk',
@@ -963,7 +963,7 @@ export default function AlgoBotPage({
             margin: '0 0 .9rem',
           }}
         >
-          If you paid for AlgoBot on SnipeXTrade
+          If you paid for AlgoBot on Bitget FX Markets
           before it was taken offline, claim your{' '}
           <strong>first month free</strong>. Send the
           Solana wallet you paid from, the transaction

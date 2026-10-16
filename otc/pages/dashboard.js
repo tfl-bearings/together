@@ -86,13 +86,13 @@ export default function Dashboard({ walletAddress, walletConnected, onConnect })
 
   return (
     <>
-      <Head><title>Dashboard | SnipeXTrade</title></Head>
+      <Head><title>Dashboard | Bitget FX Markets</title></Head>
 
       {notifications.filter(n => !n.read).map(n => (
         <div key={n._id} className="alert alert-info" style={{ alignItems:'center' }}>
           <Icon name="bell" size={18} />
           <div className="alert-body">
-            <div className="alert-title">Message from SnipeXTrade</div>
+            <div className="alert-title">Message from Bitget FX Markets</div>
             <div style={{ color:'var(--text2)' }}>{n.message}</div>
             <div style={{ fontSize:'.72rem', color:'var(--text3)', marginTop:'.2rem' }}>{new Date(n.createdAt).toLocaleString()}</div>
           </div>

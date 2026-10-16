@@ -63,7 +63,7 @@ export default function RiskControls() {
 
   return (
     <>
-      <Head><title>Risk Controls | SnipeXTrade Admin</title></Head>
+      <Head><title>Risk Controls | Bitget FX Markets Admin</title></Head>
       <div className="page-title">Risk Controls</div>
       <p style={{ color:'rgba(255,255,255,0.45)', fontSize:'.85rem', marginBottom:'1.5rem', maxWidth:640 }}>
         These controls affect NEW trade openings only. Users can always close existing positions, even during a halt — that lets people reduce their own risk instead of being trapped.

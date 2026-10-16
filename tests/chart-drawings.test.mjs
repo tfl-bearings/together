@@ -143,7 +143,7 @@ t('storage: round-trip + corrupted JSON + throwing storage are all survivable', 
   const list = [{ id: 'z', type: 'hline', color: '#F0B90B', p: 123.45 }];
   D.saveDrawings('btc', list);
   assert.deepEqual(D.loadDrawings('BTC'), list);       // key is case-insensitive
-  mem['snipex_drawings_v1_ETH'] = '{not json';
+  mem['bfxm_drawings_v1_ETH'] = '{not json';
   assert.deepEqual(D.loadDrawings('ETH'), []);
   globalThis.window = { localStorage: { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('quota'); } } };
   assert.deepEqual(D.loadDrawings('BTC'), []);

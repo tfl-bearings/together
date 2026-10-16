@@ -57,7 +57,7 @@ t('GRANT activates AlgoBot for exactly 30 days on the existing subscription fiel
   assert.ok(days(u.aiSubscriptionExpiresAt) > 29.9 && days(u.aiSubscriptionExpiresAt) < 30.1);
   assert.equal(u.balanceUsdt, 25);
   const claim = db.collection('bot_claims').docs[0];
-  assert.equal(claim.status, 'approved'); assert.equal(claim.source, 'admin_grant'); assert.equal(claim.reviewedBy, 'owner@snipextrade.com');
+  assert.equal(claim.status, 'approved'); assert.equal(claim.source, 'admin_grant'); assert.equal(claim.reviewedBy, 'owner@bitgetfxmarkets.com');
   assert.ok(claim.grantedUntil);
   const pay = db.collection('subscription_payments').docs;
   assert.equal(pay.length, 1); assert.equal(pay[0].amountUsdt, 0); assert.equal(pay[0].freeMonth, true);
@@ -143,7 +143,7 @@ t('UNAUTHORIZED: no admin session cannot list users or grant', async () => {
   const db = mkDb();
   middleware.__setSession(null);
   const list = await users(db); const g = await grant(db, 'acct_alice');
-  middleware.__setSession({ email: 'owner@snipextrade.com' });
+  middleware.__setSession({ email: 'owner@bitgetfxmarkets.com' });
   assert.equal(list.statusCode, 401); assert.equal(g.statusCode, 401);
   assert.equal(userDoc(db, 'acct_alice').aiSubscriptionActive, undefined);
   assert.equal(db.collection('bot_claims').docs.length, 0);

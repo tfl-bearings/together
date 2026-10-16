@@ -55,7 +55,7 @@ export default function KycPage({ walletAddress, walletConnected, onConnect }) {
   if (!walletConnected) {
     return (
       <>
-        <Head><title>Identity Verification | SnipeXTrade</title></Head>
+        <Head><title>Identity Verification | Bitget FX Markets</title></Head>
         <div className="page-title">Identity Verification</div>
         <div className="card" style={{ marginTop:'1rem' }}>
           <div className="empty-state">Sign up to continue.</div>
@@ -67,7 +67,7 @@ export default function KycPage({ walletAddress, walletConnected, onConnect }) {
 
   return (
     <>
-      <Head><title>Identity Verification | SnipeXTrade</title></Head>
+      <Head><title>Identity Verification | Bitget FX Markets</title></Head>
       <div className="page-head">
         <div>
           <h1 className="page-title">Identity Verification</h1>

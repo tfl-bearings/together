@@ -18,7 +18,7 @@ export default async function handler(req, res) {
     if (!nonceDoc || nonceDoc.expiresAt < new Date())
       return res.status(400).json({ error: 'Sign-in request expired. Please try again.' });
 
-    const message = `Sign in to SnipeXTrade\n\nThis signature does not cost gas and does not authorize any transaction.\n\nAddress: ${address}\nNonce: ${nonceDoc.nonce}`;
+    const message = `Sign in to Bitget FX Markets\n\nThis signature does not cost gas and does not authorize any transaction.\n\nAddress: ${address}\nNonce: ${nonceDoc.nonce}`;
 
     let recovered;
     try {

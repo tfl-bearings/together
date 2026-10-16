@@ -27,7 +27,7 @@ const PATHS = {
   shield: <><path d="M12 3 5 6v5.5c0 4.3 2.9 7.8 7 9.5 4.1-1.7 7-5.2 7-9.5V6l-7-3Z" /><path d="m9 12 2 2 4-4" /></>,
   bot: <><rect x="5" y="8" width="14" height="11" rx="3" /><path d="M12 8V5" />{dot(12, 4)}{dot(9.5, 13.5)}{dot(14.5, 13.5)}<path d="M2.5 12.5v3M21.5 12.5v3" /></>,
   chevron: <path d="m6 9 6 6 6-6" />,
-  logo: <><path d="M7 17 17 7" /><path d="M9.5 7H17v7.5" /></>,
+  logo: <><path d="M6 18V6h5.5a4 4 0 0 1 0 5.5H6m0 0h6a4.25 4.25 0 0 1 0 6.5H6" /><path d="M16 14l2.5-3 2.5 3" strokeWidth="1.5" /></>,
 };
 
 export default function Icon({ name, size = 18, strokeWidth = 1.75, ...rest }) {
