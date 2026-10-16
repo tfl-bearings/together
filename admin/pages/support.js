@@ -78,7 +78,7 @@ export default function Support() {
       </div>
 
       {msg && (
-        <div className="card" style={{ marginBottom: '1rem', borderColor: msg.ok ? 'rgba(0,255,170,0.3)' : 'rgba(255,80,80,0.3)', color: msg.ok ? '#00ffaa' : '#ff5050' }}>
+        <div className="card" style={{ marginBottom: '1rem', borderColor: msg.ok ? 'rgba(0,212,170,0.3)' : 'rgba(255,80,80,0.3)', color: msg.ok ? '#00D4AA' : '#ff5050' }}>
           {msg.text}
         </div>
       )}
@@ -92,7 +92,7 @@ export default function Support() {
                   <thead><tr><th>Last message</th><th>User</th><th>Subject</th><th>Ref</th><th></th></tr></thead>
                   <tbody>
                     {data.tickets.map(t => (
-                      <tr key={t._id} style={{ cursor: 'pointer', background: selected?._id === t._id ? 'rgba(0,255,170,0.03)' : '' }} onClick={() => openTicket(t)}>
+                      <tr key={t._id} style={{ cursor: 'pointer', background: selected?._id === t._id ? 'rgba(0,212,170,0.03)' : '' }} onClick={() => openTicket(t)}>
                         <td className="muted" style={{ fontSize: '.75rem', whiteSpace: 'nowrap' }}>
                           {when(t.lastMessageAt)} {t.unread && <span className="badge badge-yellow" style={{ marginLeft: '.3rem' }}>new</span>}
                         </td>
@@ -129,7 +129,7 @@ export default function Support() {
                 <div key={i} style={{ display: 'flex', justifyContent: m.from === 'support' ? 'flex-end' : 'flex-start', marginBottom: '.5rem' }}>
                   <div style={{ maxWidth: '85%' }}>
                     <div style={{
-                      background: m.from === 'support' ? 'rgba(0,255,170,0.07)' : 'rgba(255,255,255,0.04)',
+                      background: m.from === 'support' ? 'rgba(0,212,170,0.07)' : 'rgba(255,255,255,0.04)',
                       border: '1px solid rgba(255,255,255,0.07)', borderRadius: 10, padding: '.55rem .75rem',
                       fontSize: '.82rem', lineHeight: 1.5, whiteSpace: 'pre-wrap', wordBreak: 'break-word',
                     }}>{m.body}</div>

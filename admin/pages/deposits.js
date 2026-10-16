@@ -41,7 +41,7 @@ export default function Deposits() {
       <Head><title>Deposits | Bitget FX Markets Admin</title></Head>
       <div className="page-title">Deposits</div>
 
-      {msg && <div style={{ background: msg.startsWith('Error')?'rgba(255,80,80,0.06)':'rgba(0,255,170,0.06)', border:`1px solid ${msg.startsWith('Error')?'rgba(255,80,80,0.2)':'rgba(0,255,170,0.2)'}`, borderRadius:8, padding:'.65rem 1rem', marginBottom:'1rem', fontSize:'.82rem', color: msg.startsWith('Error')?'#ff5050':'#00ffaa' }}>{msg}</div>}
+      {msg && <div style={{ background: msg.startsWith('Error')?'rgba(255,80,80,0.06)':'rgba(0,212,170,0.06)', border:`1px solid ${msg.startsWith('Error')?'rgba(255,80,80,0.2)':'rgba(0,212,170,0.2)'}`, borderRadius:8, padding:'.65rem 1rem', marginBottom:'1rem', fontSize:'.82rem', color: msg.startsWith('Error')?'#ff5050':'#00D4AA' }}>{msg}</div>}
 
       <div className="card" style={{ marginBottom:'1.5rem', background:'rgba(0,212,255,0.03)', borderColor:'rgba(0,212,255,0.12)' }}>
         <div style={{ fontSize:'.82rem', color:'rgba(255,255,255,0.6)', lineHeight:'1.6' }}>
@@ -70,11 +70,11 @@ export default function Deposits() {
                       <div style={{ fontSize:'.8rem', fontWeight:600, wordBreak:'break-all' }}>{d.email || <span className="muted">(no email)</span>}</div>
                       <div className="mono muted" style={{ fontSize:'.68rem' }}>{d.walletAddress?.slice(0,10)}...{d.walletAddress?.slice(-4)}</div>
                     </td>
-                    <td style={{ fontWeight:700, color:'#00d4ff', fontSize:'1rem' }}>${d.amountUsdt?.toFixed(2)}</td>
+                    <td style={{ fontWeight:700, color:'#00C8E6', fontSize:'1rem' }}>${d.amountUsdt?.toFixed(2)}</td>
                     <td><span className="badge badge-yellow">{d.network}</span></td>
                     <td>
                       <a href={`https://bscscan.com/tx/${d.txHash}`} target="_blank" rel="noreferrer"
-                        className="mono" style={{ fontSize:'.72rem', color:'#00d4ff' }}>
+                        className="mono" style={{ fontSize:'.72rem', color:'#00C8E6' }}>
                         {d.txHash?.slice(0,14)}... ↗
                       </a>
                     </td>

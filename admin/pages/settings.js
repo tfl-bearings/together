@@ -41,7 +41,7 @@ export default function Settings() {
       <Head><title>Settings | Bitget FX Markets Admin</title></Head>
       <div className="page-title">Platform Settings</div>
 
-      {msg && <div style={{ background: msg.startsWith('Error')?'rgba(255,80,80,0.06)':'rgba(0,255,170,0.06)', border:`1px solid ${msg.startsWith('Error')?'rgba(255,80,80,0.2)':'rgba(0,255,170,0.2)'}`, borderRadius:8, padding:'.65rem 1rem', marginBottom:'1rem', fontSize:'.82rem', color: msg.startsWith('Error')?'#ff5050':'#00ffaa' }}>{msg}</div>}
+      {msg && <div style={{ background: msg.startsWith('Error')?'rgba(255,80,80,0.06)':'rgba(0,212,170,0.06)', border:`1px solid ${msg.startsWith('Error')?'rgba(255,80,80,0.2)':'rgba(0,212,170,0.2)'}`, borderRadius:8, padding:'.65rem 1rem', marginBottom:'1rem', fontSize:'.82rem', color: msg.startsWith('Error')?'#ff5050':'#00D4AA' }}>{msg}</div>}
 
       <div style={{ display:'flex', flexDirection:'column', gap:'.75rem', maxWidth:640 }}>
         {SETTINGS.map(s => {
@@ -55,7 +55,7 @@ export default function Settings() {
               </div>
               {s.type === 'bool' ? (
                 <div style={{ display:'flex', alignItems:'center', gap:'.75rem' }}>
-                  <span style={{ fontSize:'.82rem', color: currentVal ? '#ff5050' : '#00ffaa' }}>{currentVal ? 'ON' : 'OFF'}</span>
+                  <span style={{ fontSize:'.82rem', color: currentVal ? '#ff5050' : '#00D4AA' }}>{currentVal ? 'ON' : 'OFF'}</span>
                   <button
                     className={`btn ${currentVal ? 'btn-success' : 'btn-danger'}`}
                     onClick={() => save(s.key, !currentVal)}

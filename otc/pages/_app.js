@@ -275,10 +275,10 @@ export default function App({ Component, pageProps }) {
 
   if (maintenance && !isPublicPage) {
     return (
-      <div style={{ minHeight:'100vh', background:'#08090C', display:'flex', alignItems:'center', justifyContent:'center', padding:'2rem', fontFamily: geistSans.style.fontFamily }}>
+      <div style={{ minHeight:'100vh', background:'#0D0D0D', display:'flex', alignItems:'center', justifyContent:'center', padding:'2rem', fontFamily: geistSans.style.fontFamily }}>
         <div style={{ textAlign:'center', maxWidth:'480px' }}>
           <div style={{ fontSize:'1.6rem', fontWeight:700, letterSpacing:'-.02em', color:'#ECEFF4', marginBottom:'1.25rem' }}>
-            Bitget FX <span style={{ color:'#22D3A6' }}>Markets</span>
+            Bitget FX <span style={{ color:'#00D4AA' }}>Markets</span>
           </div>
           <div style={{ background:'rgba(245,181,68,0.1)', border:'1px solid rgba(245,181,68,0.25)', borderRadius:16, padding:'1.5rem' }}>
             <div style={{ fontSize:'1.05rem', fontWeight:600, color:'#F5B544', marginBottom:'0.5rem' }}>Under maintenance</div>
@@ -304,34 +304,34 @@ export default function App({ Component, pageProps }) {
           color-scheme: dark;
           --font-sans: ${geistSans.style.fontFamily}, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
           --font-mono: ${geistMono.style.fontFamily}, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-          --bg: #08090C; --surface: #0E1116; --surface2: #12161D; --surface3: #1A1F28; --raised: #1F2530;
-          --border: #1D232D; --border-strong: #2A313D;
-          --text: #ECEFF4; --text2: #A1A9B7; --text3: #7C8597;
-          --accent: #22D3A6; --accent-hover: #46DDB6; --accent-bg: rgba(34,211,166,0.12); --on-accent: #03261C;
-          --danger: #F7546E; --danger-bg: rgba(247,84,110,0.12); --on-danger: #23060D;
-          --warning: #F5B544; --warning-bg: rgba(245,181,68,0.12);
-          --info: #5AB8FF; --info-bg: rgba(90,184,255,0.12);
-          --ring: rgba(34,211,166,0.4); --glow: rgba(34,211,166,0.07);
-          --chart-grid: rgba(255,255,255,0.045);
-          --overlay: rgba(3,4,7,0.62);
-          --shadow-card: inset 0 1px 0 rgba(255,255,255,0.035), 0 1px 2px rgba(0,0,0,0.35);
-          --shadow-pop: 0 0 0 1px rgba(255,255,255,0.06), 0 24px 60px -12px rgba(0,0,0,0.7);
+          --bg: #0D0D0D; --surface: #141414; --surface2: #1A1A1A; --surface3: #222222; --raised: #262626;
+          --border: #2A2A2A; --border-strong: #363636;
+          --text: #EAEAEA; --text2: #9B9B9B; --text3: #6B6B6B;
+          --accent: #00D4AA; --accent-hover: #00E8BB; --accent-bg: rgba(0,212,170,0.10); --on-accent: #00201A;
+          --danger: #F75467; --danger-bg: rgba(247,84,103,0.10); --on-danger: #23060D;
+          --warning: #F5B544; --warning-bg: rgba(245,181,68,0.10);
+          --info: #4DA2FF; --info-bg: rgba(77,162,255,0.10);
+          --ring: rgba(0,212,170,0.35); --glow: rgba(0,212,170,0.06);
+          --chart-grid: rgba(255,255,255,0.04);
+          --overlay: rgba(0,0,0,0.65);
+          --shadow-card: inset 0 1px 0 rgba(255,255,255,0.03), 0 1px 2px rgba(0,0,0,0.4);
+          --shadow-pop: 0 0 0 1px rgba(255,255,255,0.05), 0 24px 60px -12px rgba(0,0,0,0.75);
           --ease: cubic-bezier(.2,.8,.2,1);
         }
         [data-theme="light"] {
           color-scheme: light;
-          --bg: #F4F5F7; --surface: #F1F3F6; --surface2: #FFFFFF; --surface3: #E9ECF0; --raised: #FFFFFF;
-          --border: #E2E5EA; --border-strong: #CDD2DA;
-          --text: #0D1117; --text2: #4D5667; --text3: #646C7E;
-          --accent: #007D5E; --accent-hover: #006B50; --accent-bg: rgba(0,125,94,0.09); --on-accent: #FFFFFF;
-          --danger: #D12F4E; --danger-bg: rgba(209,47,78,0.08); --on-danger: #FFFFFF;
-          --warning: #A15C00; --warning-bg: rgba(217,138,0,0.12);
-          --info: #0B6BCB; --info-bg: rgba(11,107,203,0.09);
-          --ring: rgba(0,125,94,0.3); --glow: rgba(0,125,94,0.06);
-          --chart-grid: rgba(13,17,23,0.06);
-          --overlay: rgba(13,17,23,0.35);
-          --shadow-card: 0 1px 2px rgba(16,24,40,0.04), 0 1px 3px rgba(16,24,40,0.05);
-          --shadow-pop: 0 0 0 1px rgba(13,17,23,0.06), 0 24px 60px -12px rgba(16,24,40,0.28);
+          --bg: #F5F5F5; --surface: #F0F0F0; --surface2: #FFFFFF; --surface3: #E8E8E8; --raised: #FFFFFF;
+          --border: #E0E0E0; --border-strong: #CCCCCC;
+          --text: #111111; --text2: #555555; --text3: #888888;
+          --accent: #00A882; --accent-hover: #009070; --accent-bg: rgba(0,168,130,0.08); --on-accent: #FFFFFF;
+          --danger: #D42D4E; --danger-bg: rgba(212,45,78,0.08); --on-danger: #FFFFFF;
+          --warning: #B36800; --warning-bg: rgba(179,104,0,0.10);
+          --info: #2B7FD4; --info-bg: rgba(43,127,212,0.08);
+          --ring: rgba(0,168,130,0.25); --glow: rgba(0,168,130,0.05);
+          --chart-grid: rgba(0,0,0,0.05);
+          --overlay: rgba(0,0,0,0.30);
+          --shadow-card: 0 1px 2px rgba(0,0,0,0.04), 0 1px 3px rgba(0,0,0,0.05);
+          --shadow-pop: 0 0 0 1px rgba(0,0,0,0.05), 0 24px 60px -12px rgba(0,0,0,0.22);
         }
 
         html { -webkit-text-size-adjust: 100%; }

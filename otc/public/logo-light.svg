@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 40" fill="none">
   <!-- Monogram mark (light bg) -->
   <rect width="40" height="40" rx="10" fill="#F4F5F7"/>
-  <path d="M10 32V8h8a5 5 0 0 1 0 9h-8m0 0h9a5.5 5.5 0 0 1 0 10H10" stroke="#007D5E" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-  <path d="M28 20l3.5-4.5 3.5 4.5" stroke="#0B6BCB" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <path d="M10 32V8h8a5 5 0 0 1 0 9h-8m0 0h9a5.5 5.5 0 0 1 0 10H10" stroke="#00A882" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <path d="M28 20l3.5-4.5 3.5 4.5" stroke="#2B7FD4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
   <!-- Wordmark -->
-  <text x="50" y="28" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-weight="700" font-size="18" letter-spacing="-0.3" fill="#0D1117">Bitget FX <tspan fill="#007D5E">Markets</tspan></text>
+  <text x="50" y="28" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-weight="700" font-size="18" letter-spacing="-0.3" fill="#111111">Bitget FX <tspan fill="#00A882">Markets</tspan></text>
 </svg>

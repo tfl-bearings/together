@@ -53,14 +53,14 @@ export default function Security() {
         Two-factor authentication for your admin login. Once enabled, signing in requires your password AND a 6-digit code from an authenticator app (Google Authenticator, Authy, 1Password, etc.) — a leaked password alone won't be enough.
       </p>
 
-      {msg && <div style={{ background: msg.startsWith('Error')?'rgba(255,80,80,0.06)':'rgba(0,255,170,0.06)', border:`1px solid ${msg.startsWith('Error')?'rgba(255,80,80,0.2)':'rgba(0,255,170,0.2)'}`, borderRadius:8, padding:'.65rem 1rem', marginBottom:'1rem', fontSize:'.82rem', color: msg.startsWith('Error')?'#ff5050':'#00ffaa' }}>{msg}</div>}
+      {msg && <div style={{ background: msg.startsWith('Error')?'rgba(255,80,80,0.06)':'rgba(0,212,170,0.06)', border:`1px solid ${msg.startsWith('Error')?'rgba(255,80,80,0.2)':'rgba(0,212,170,0.2)'}`, borderRadius:8, padding:'.65rem 1rem', marginBottom:'1rem', fontSize:'.82rem', color: msg.startsWith('Error')?'#ff5050':'#00D4AA' }}>{msg}</div>}
 
       <div className="card" style={{ maxWidth: 480 }}>
         {enabled === null ? (
           <div className="empty-state">Loading...</div>
         ) : enabled ? (
           <>
-            <div style={{ color:'#00ffaa', fontWeight:600, marginBottom:'1rem' }}>✓ Two-factor authentication is ON</div>
+            <div style={{ color:'#00D4AA', fontWeight:600, marginBottom:'1rem' }}>✓ Two-factor authentication is ON</div>
             <button className="btn btn-danger" disabled={busy} onClick={disable}>Disable 2FA</button>
           </>
         ) : setupData ? (

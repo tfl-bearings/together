@@ -10,12 +10,12 @@ export default function Logs() {
   }, []);
 
   const actionColors = {
-    freeze_account: '#ff5050', unfreeze_account: '#00ffaa',
-    adjust_balance: '#00d4ff', force_close_all_trades: '#ffaa00',
-    approve_deposit: '#00ffaa', complete_withdrawal: '#00ffaa',
-    reject_withdrawal: '#ff5050', approve_kyc: '#00ffaa',
-    reject_kyc: '#ff5050', update_setting: '#00d4ff',
-    force_close_trade: '#ffaa00', send_notification: '#00d4ff',
+    freeze_account: '#ff5050', unfreeze_account: '#00D4AA',
+    adjust_balance: '#00C8E6', force_close_all_trades: '#ffaa00',
+    approve_deposit: '#00D4AA', complete_withdrawal: '#00D4AA',
+    reject_withdrawal: '#ff5050', approve_kyc: '#00D4AA',
+    reject_kyc: '#ff5050', update_setting: '#00C8E6',
+    force_close_trade: '#ffaa00', send_notification: '#00C8E6',
   };
 
   return (

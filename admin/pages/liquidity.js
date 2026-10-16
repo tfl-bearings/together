@@ -34,11 +34,11 @@ export default function Liquidity() {
       </div>
 
       {/* Health indicator */}
-      <div className="card" style={{ marginBottom:'1.5rem', borderColor: isDanger?'rgba(255,80,80,0.3)':isWarning?'rgba(255,170,0,0.3)':'rgba(0,255,170,0.15)', background: isDanger?'rgba(255,80,80,0.04)':isWarning?'rgba(255,170,0,0.04)':'rgba(0,255,170,0.03)' }}>
+      <div className="card" style={{ marginBottom:'1.5rem', borderColor: isDanger?'rgba(255,80,80,0.3)':isWarning?'rgba(255,170,0,0.3)':'rgba(0,212,170,0.15)', background: isDanger?'rgba(255,80,80,0.04)':isWarning?'rgba(255,170,0,0.04)':'rgba(0,212,170,0.03)' }}>
         <div style={{ display:'flex', alignItems:'center', gap:'1rem', flexWrap:'wrap' }}>
           <div style={{ fontSize:'2rem' }}>{isDanger?'🚨':isWarning?'⚠️':'✅'}</div>
           <div>
-            <div style={{ fontWeight:700, fontSize:'1.05rem', color: isDanger?'#ff5050':isWarning?'#ffaa00':'#00ffaa' }}>
+            <div style={{ fontWeight:700, fontSize:'1.05rem', color: isDanger?'#ff5050':isWarning?'#ffaa00':'#00D4AA' }}>
               {isDanger?'DANGER: Low Buffer':isWarning?'WARNING: Buffer Getting Low':'Pool Health: Good'}
             </div>
             <div style={{ fontSize:'.82rem', color:'rgba(255,255,255,0.5)', marginTop:'.2rem' }}>
@@ -52,9 +52,9 @@ export default function Liquidity() {
 
       <div className="grid-4" style={{ marginBottom:'1.5rem' }}>
         {[
-          { label:'Total Pool', value:`$${pool.toFixed(2)}`, sub:'Sum of all user balances', color:'#00ffaa' },
+          { label:'Total Pool', value:`$${pool.toFixed(2)}`, sub:'Sum of all user balances', color:'#00D4AA' },
           { label:'Open Exposure', value:`$${exposure.toFixed(2)}`, sub:`${data?.openTradesCount||0} open trades`, color:'#ffaa00' },
-          { label:'Safety Buffer', value:`$${buffer.toFixed(2)}`, sub:`${bufferPct.toFixed(1)}% of pool`, color: isDanger?'#ff5050':isWarning?'#ffaa00':'#00ffaa' },
+          { label:'Safety Buffer', value:`$${buffer.toFixed(2)}`, sub:`${bufferPct.toFixed(1)}% of pool`, color: isDanger?'#ff5050':isWarning?'#ffaa00':'#00D4AA' },
           { label:'Total Users', value: data?.totalUsers||0, sub:`${data?.frozenUsers||0} accounts frozen` },
         ].map((s,i) => (
           <div className="card" key={i}>
@@ -76,7 +76,7 @@ export default function Liquidity() {
         </div>
         <div style={{ display:'flex', gap:'1.5rem', fontSize:'.78rem' }}>
           <div style={{ display:'flex', alignItems:'center', gap:'.4rem' }}><div style={{ width:10,height:10,borderRadius:2,background:'rgba(255,170,0,0.6)' }} />Open Exposure</div>
-          <div style={{ display:'flex', alignItems:'center', gap:'.4rem' }}><div style={{ width:10,height:10,borderRadius:2,background:'rgba(0,255,170,0.3)' }} />Free Buffer</div>
+          <div style={{ display:'flex', alignItems:'center', gap:'.4rem' }}><div style={{ width:10,height:10,borderRadius:2,background:'rgba(0,212,170,0.3)' }} />Free Buffer</div>
         </div>
       </div>
 
@@ -86,7 +86,7 @@ export default function Liquidity() {
           <div style={{ fontWeight:600, marginBottom:'.85rem' }}>All Time</div>
           <div style={{ display:'flex', justifyContent:'space-between', marginBottom:'.5rem', fontSize:'.85rem' }}>
             <span className="muted">Total Deposited</span>
-            <span style={{ color:'#00d4ff', fontWeight:600 }}>${(data?.totalDeposited||0).toFixed(2)}</span>
+            <span style={{ color:'#00C8E6', fontWeight:600 }}>${(data?.totalDeposited||0).toFixed(2)}</span>
           </div>
           <div style={{ display:'flex', justifyContent:'space-between', fontSize:'.85rem' }}>
             <span className="muted">Total Withdrawn</span>
@@ -94,7 +94,7 @@ export default function Liquidity() {
           </div>
           <div style={{ marginTop:'.75rem', paddingTop:'.75rem', borderTop:'1px solid rgba(255,255,255,0.06)', display:'flex', justifyContent:'space-between', fontSize:'.85rem' }}>
             <span className="muted">Net Flow</span>
-            <span style={{ fontWeight:700, color:'#00ffaa' }}>${((data?.totalDeposited||0)-(data?.totalWithdrawn||0)).toFixed(2)}</span>
+            <span style={{ fontWeight:700, color:'#00D4AA' }}>${((data?.totalDeposited||0)-(data?.totalWithdrawn||0)).toFixed(2)}</span>
           </div>
         </div>
 
@@ -102,7 +102,7 @@ export default function Liquidity() {
           <div style={{ fontWeight:600, marginBottom:'.85rem' }}>Today</div>
           <div style={{ display:'flex', justifyContent:'space-between', marginBottom:'.5rem', fontSize:'.85rem' }}>
             <span className="muted">New Deposits</span>
-            <span style={{ color:'#00d4ff', fontWeight:600 }}>{data?.todayDeposits||0}</span>
+            <span style={{ color:'#00C8E6', fontWeight:600 }}>{data?.todayDeposits||0}</span>
           </div>
           <div style={{ display:'flex', justifyContent:'space-between', marginBottom:'.5rem', fontSize:'.85rem' }}>
             <span className="muted">Withdrawals</span>
@@ -110,7 +110,7 @@ export default function Liquidity() {
           </div>
           <div style={{ display:'flex', justifyContent:'space-between', fontSize:'.85rem' }}>
             <span className="muted">New Users</span>
-            <span style={{ color:'#00ffaa', fontWeight:600 }}>{data?.todayUsers||0}</span>
+            <span style={{ color:'#00D4AA', fontWeight:600 }}>{data?.todayUsers||0}</span>
           </div>
         </div>
       </div>

@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 40" fill="none">
   <!-- Monogram mark -->
-  <rect width="40" height="40" rx="10" fill="#08090C"/>
-  <path d="M10 32V8h8a5 5 0 0 1 0 9h-8m0 0h9a5.5 5.5 0 0 1 0 10H10" stroke="#22D3A6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-  <path d="M28 20l3.5-4.5 3.5 4.5" stroke="#5AB8FF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <rect width="40" height="40" rx="10" fill="#0D0D0D"/>
+  <path d="M10 32V8h8a5 5 0 0 1 0 9h-8m0 0h9a5.5 5.5 0 0 1 0 10H10" stroke="#00D4AA" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <path d="M28 20l3.5-4.5 3.5 4.5" stroke="#4DA2FF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
   <!-- Wordmark -->
-  <text x="50" y="28" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-weight="700" font-size="18" letter-spacing="-0.3" fill="#ECEFF4">Bitget FX <tspan fill="#22D3A6">Markets</tspan></text>
+  <text x="50" y="28" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-weight="700" font-size="18" letter-spacing="-0.3" fill="#EAEAEA">Bitget FX <tspan fill="#00D4AA">Markets</tspan></text>
 </svg>

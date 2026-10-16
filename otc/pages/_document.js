@@ -10,7 +10,7 @@ export default function Document() {
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
         <link rel="apple-touch-icon" href="/apple-touch-icon.svg" />
         <link rel="manifest" href="/manifest.json" />
-        <meta name="theme-color" content="#22D3A6" />
+        <meta name="theme-color" content="#00D4AA" />
         <meta name="description" content="Bitget FX Markets — Trade Crypto, Metals & Stocks with USDT. Live prices, instant execution, custodial wallet security." />
         <meta property="og:title" content="Bitget FX Markets" />
         <meta property="og:description" content="Trade Crypto, Metals & Stocks with USDT. Live prices, instant execution, custodial wallet security." />

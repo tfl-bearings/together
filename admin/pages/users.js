@@ -83,7 +83,7 @@ export default function Users() {
       </div>
 
       {actionMsg && (
-        <div style={{ background: actionMsg.startsWith('Error') ? 'rgba(255,80,80,0.06)' : 'rgba(0,255,170,0.06)', border:`1px solid ${actionMsg.startsWith('Error') ? 'rgba(255,80,80,0.2)' : 'rgba(0,255,170,0.2)'}`, borderRadius:8, padding:'.65rem 1rem', marginBottom:'1rem', fontSize:'.82rem', color: actionMsg.startsWith('Error') ? '#ff5050' : '#00ffaa' }}>
+        <div style={{ background: actionMsg.startsWith('Error') ? 'rgba(255,80,80,0.06)' : 'rgba(0,212,170,0.06)', border:`1px solid ${actionMsg.startsWith('Error') ? 'rgba(255,80,80,0.2)' : 'rgba(0,212,170,0.2)'}`, borderRadius:8, padding:'.65rem 1rem', marginBottom:'1rem', fontSize:'.82rem', color: actionMsg.startsWith('Error') ? '#ff5050' : '#00D4AA' }}>
           {actionMsg}
         </div>
       )}
@@ -101,12 +101,12 @@ export default function Users() {
                 </thead>
                 <tbody>
                   {users.map(u => (
-                    <tr key={u._id} style={{ cursor:'pointer', background: selected?._id === u._id ? 'rgba(0,255,170,0.03)' : '' }} onClick={() => setSelected(u)}>
+                    <tr key={u._id} style={{ cursor:'pointer', background: selected?._id === u._id ? 'rgba(0,212,170,0.03)' : '' }} onClick={() => setSelected(u)}>
                       <td>
                         <div style={{ fontSize:'.82rem', fontWeight:600, wordBreak:'break-all' }}>{u.email || <span className="muted">(no email)</span>}</div>
                         <div className="mono muted" style={{ fontSize:'.68rem' }}>{u.walletAddress?.slice(0,10)}...{u.walletAddress?.slice(-6)}</div>
                       </td>
-                      <td style={{ fontWeight:700, color:'#00ffaa' }}>${(u.balanceUsdt||0).toFixed(2)}</td>
+                      <td style={{ fontWeight:700, color:'#00D4AA' }}>${(u.balanceUsdt||0).toFixed(2)}</td>
                       <td><span className="badge badge-blue">{u.openTrades||0}</span></td>
                       <td><span className={`badge ${u.kycStatus==='approved'?'badge-green':u.kycStatus==='rejected'?'badge-red':u.kycStatus==='pending'?'badge-blue':'badge-gray'}`}>{u.kycStatus||'none'}</span></td>
                       <td><span className={`badge ${u.frozen?'badge-red':'badge-green'}`}>{u.frozen?'Frozen':'Active'}</span></td>
@@ -134,7 +134,7 @@ export default function Users() {
               </div>
 
               <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(150px, 1fr))', gap:'.75rem', marginBottom:'1rem' }}>
-                <div><div className="stat-label">Balance</div><div style={{ fontWeight:700, color:'#00ffaa' }}>${(selected.balanceUsdt||0).toFixed(2)}</div></div>
+                <div><div className="stat-label">Balance</div><div style={{ fontWeight:700, color:'#00D4AA' }}>${(selected.balanceUsdt||0).toFixed(2)}</div></div>
                 <div><div className="stat-label">KYC</div><span className={`badge ${selected.kycStatus==='approved'?'badge-green':selected.kycStatus==='rejected'?'badge-red':'badge-yellow'}`}>{selected.kycStatus||'none'}</span></div>
                 <div><div className="stat-label">Trading</div><span className={`badge ${selected.tradingFrozen?'badge-red':'badge-green'}`}>{selected.tradingFrozen?'Frozen':'Active'}</span></div>
                 <div><div className="stat-label">Withdrawal</div><span className={`badge ${selected.withdrawalFrozen?'badge-red':'badge-green'}`}>{selected.withdrawalFrozen?'Frozen':'Active'}</span></div>
@@ -219,7 +219,7 @@ export default function Users() {
             <div className="modal-body">
               {createdAccount ? (
                 <>
-                  <div style={{ background:'rgba(0,255,170,0.06)', border:'1px solid rgba(0,255,170,0.2)', borderRadius:8, padding:'1rem', marginBottom:'1rem' }}>
+                  <div style={{ background:'rgba(0,212,170,0.06)', border:'1px solid rgba(0,212,170,0.2)', borderRadius:8, padding:'1rem', marginBottom:'1rem' }}>
                     <div style={{ fontSize:'.78rem', color:'rgba(255,255,255,0.5)', marginBottom:'.75rem' }}>
                       ✓ Account created. Share these with them now — the password won't be shown again.
                     </div>

@@ -41,7 +41,7 @@ export default function Withdrawals() {
       <Head><title>Withdrawals | Bitget FX Markets Admin</title></Head>
       <div className="page-title">Withdrawals</div>
 
-      {msg && <div style={{ background: msg.startsWith('Error')?'rgba(255,80,80,0.06)':'rgba(0,255,170,0.06)', border:`1px solid ${msg.startsWith('Error')?'rgba(255,80,80,0.2)':'rgba(0,255,170,0.2)'}`, borderRadius:8, padding:'.65rem 1rem', marginBottom:'1rem', fontSize:'.82rem', color: msg.startsWith('Error')?'#ff5050':'#00ffaa' }}>{msg}</div>}
+      {msg && <div style={{ background: msg.startsWith('Error')?'rgba(255,80,80,0.06)':'rgba(0,212,170,0.06)', border:`1px solid ${msg.startsWith('Error')?'rgba(255,80,80,0.2)':'rgba(0,212,170,0.2)'}`, borderRadius:8, padding:'.65rem 1rem', marginBottom:'1rem', fontSize:'.82rem', color: msg.startsWith('Error')?'#ff5050':'#00D4AA' }}>{msg}</div>}
 
       {/* Instructions card */}
       <div className="card" style={{ marginBottom:'1.5rem', background:'rgba(255,170,0,0.04)', borderColor:'rgba(255,170,0,0.15)' }}>
@@ -76,7 +76,7 @@ export default function Withdrawals() {
                     <td className="muted">${w.feeUsdt?.toFixed(2)}</td>
                     <td>
                       <div className="mono" style={{ fontSize:'.72rem', color:'rgba(255,255,255,0.7)', marginBottom:'.2rem', wordBreak:'break-all' }}>{w.destinationAddress}</div>
-                      <a href={`https://bscscan.com/address/${w.destinationAddress}`} target="_blank" rel="noreferrer" style={{ fontSize:'.68rem', color:'#00d4ff' }}>View on BscScan ↗</a>
+                      <a href={`https://bscscan.com/address/${w.destinationAddress}`} target="_blank" rel="noreferrer" style={{ fontSize:'.68rem', color:'#00C8E6' }}>View on BscScan ↗</a>
                     </td>
                     <td>
                       <div style={{ display:'flex', gap:'.4rem' }}>

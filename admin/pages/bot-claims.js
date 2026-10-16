@@ -73,7 +73,7 @@ function AddUserModal({ onClose, onGranted }) {
         </div>
         <div className="modal-body">
           <input className="input" style={{ width: '100%' }} autoFocus placeholder="Search by email or account id" value={q} onChange={e => setQ(e.target.value)} />
-          {msg && <div style={{ marginTop: '.75rem', fontSize: '.82rem', color: msg.ok ? '#00ffaa' : '#ff5050' }}>{msg.text}</div>}
+          {msg && <div style={{ marginTop: '.75rem', fontSize: '.82rem', color: msg.ok ? '#00D4AA' : '#ff5050' }}>{msg.text}</div>}
           <div style={{ marginTop: '.75rem', maxHeight: '50vh', overflowY: 'auto', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10 }}>
             {loading ? <div className="empty-state"><div className="spinner" style={{ margin: '0 auto .75rem' }} />Loading users...</div>
               : error ? <div className="empty-state" style={{ color: '#ff5050' }}>{error} <button className="btn btn-secondary btn-sm" onClick={() => search(q)}>Retry</button></div>
@@ -164,7 +164,7 @@ export default function BotClaims() {
         ))}
       </div>
 
-      {msg && <div className="card" style={{ marginBottom: '1rem', borderColor: msg.ok ? 'rgba(0,255,170,0.3)' : 'rgba(255,80,80,0.3)', color: msg.ok ? '#00ffaa' : '#ff5050' }}>{msg.text}</div>}
+      {msg && <div className="card" style={{ marginBottom: '1rem', borderColor: msg.ok ? 'rgba(0,212,170,0.3)' : 'rgba(255,80,80,0.3)', color: msg.ok ? '#00D4AA' : '#ff5050' }}>{msg.text}</div>}
 
       <div className="card" style={{ padding: 0 }}>
         {loading ? <div className="empty-state"><div className="spinner" style={{ margin: '0 auto .75rem' }} />Loading...</div>
@@ -183,7 +183,7 @@ export default function BotClaims() {
                       </td>
                       <td style={{ fontSize: '.78rem' }}>{sourceOf(c)}</td>
                       <td className="muted" style={{ fontSize: '.75rem' }}>{fmtDate(c.reviewedAt)}<div style={{ fontSize: '.68rem' }}>{c.reviewedBy || ''}</div></td>
-                      <td style={{ fontSize: '.78rem', color: '#00ffaa' }}>{fmtDate(c.grantedUntil)}</td>
+                      <td style={{ fontSize: '.78rem', color: '#00D4AA' }}>{fmtDate(c.grantedUntil)}</td>
                       <td><AccessBadge access={c.access} /></td>
                       <td style={{ whiteSpace: 'nowrap' }}>
                         {c.txHash && (

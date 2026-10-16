@@ -69,7 +69,7 @@ export default function Trades() {
         </div>
       </div>
 
-      {msg && <div style={{ background: msg.startsWith('Error')?'rgba(255,80,80,0.06)':'rgba(0,255,170,0.06)', border:`1px solid ${msg.startsWith('Error')?'rgba(255,80,80,0.2)':'rgba(0,255,170,0.2)'}`, borderRadius:8, padding:'.65rem 1rem', marginBottom:'1rem', fontSize:'.82rem', color: msg.startsWith('Error')?'#ff5050':'#00ffaa' }}>{msg}</div>}
+      {msg && <div style={{ background: msg.startsWith('Error')?'rgba(255,80,80,0.06)':'rgba(0,212,170,0.06)', border:`1px solid ${msg.startsWith('Error')?'rgba(255,80,80,0.2)':'rgba(0,212,170,0.2)'}`, borderRadius:8, padding:'.65rem 1rem', marginBottom:'1rem', fontSize:'.82rem', color: msg.startsWith('Error')?'#ff5050':'#00D4AA' }}>{msg}</div>}
 
       {status === 'open' && (
         <div className="card" style={{ marginBottom:'1rem', display:'flex', alignItems:'center', justifyContent:'space-between' }}>
@@ -105,7 +105,7 @@ export default function Trades() {
                     <td className="mono" style={{ fontSize:'.78rem' }}>${(t.entryPrice||0).toFixed(4)}</td>
                     {status==='closed' && <>
                       <td className="mono" style={{ fontSize:'.78rem' }}>${(t.exitPrice||0).toFixed(4)}</td>
-                      <td className="mono" style={{ color:(t.pnl||0)>=0?'#00ffaa':'#ff5050', fontWeight:600 }}>{(t.pnl||0)>=0?'+':''}${(t.pnl||0).toFixed(2)}</td>
+                      <td className="mono" style={{ color:(t.pnl||0)>=0?'#00D4AA':'#ff5050', fontWeight:600 }}>{(t.pnl||0)>=0?'+':''}${(t.pnl||0).toFixed(2)}</td>
                       <td className="muted" style={{ fontSize:'.72rem' }} title={t.adminCloseReason || ''}>{REASON_LABELS[t.closeReason] || t.closeReason || 'Manual'}</td>
                     </>}
                     <td className="muted" style={{ fontSize:'.72rem' }}>{new Date(t.openedAt||t.closedAt).toLocaleString()}</td>

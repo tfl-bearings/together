@@ -63,14 +63,14 @@ export default function Login() {
         body { background:#060810; color:#fff; font-family:'Space Grotesk',sans-serif; }
         @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700;800&display=swap');
         .input { background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1); border-radius:8px; padding:.65rem .9rem; color:#fff; font-family:inherit; font-size:.9rem; outline:none; width:100%; transition:border .15s; }
-        .input:focus { border-color:rgba(0,255,170,0.4); }
+        .input:focus { border-color:rgba(0,212,170,0.4); }
         @keyframes spin { to { transform:rotate(360deg); } }
       `}</style>
       <div style={{ minHeight:'100vh', display:'flex', alignItems:'center', justifyContent:'center', padding:'2rem' }}>
         <div style={{ width:'100%', maxWidth:400 }}>
           <div style={{ textAlign:'center', marginBottom:'2rem' }}>
             <div style={{ fontWeight:800, fontSize:'1.4rem', marginBottom:'.3rem' }}>
-              Bitget FX <span style={{ color:'#00ffaa' }}>Markets</span>
+              Bitget FX <span style={{ color:'#00D4AA' }}>Markets</span>
             </div>
             <div style={{ fontSize:'.75rem', color:'rgba(255,255,255,0.3)', fontWeight:600, letterSpacing:'1px' }}>ADMIN PANEL</div>
           </div>
@@ -103,7 +103,7 @@ export default function Login() {
                 </div>
               )}
               <button type="submit" disabled={loading}
-                style={{ width:'100%', padding:'.7rem', background:'linear-gradient(135deg,#00d4ff,#00ffaa)', border:'none', borderRadius:9, color:'#000', fontWeight:700, fontSize:'.9rem', cursor:'pointer', fontFamily:'inherit', display:'flex', alignItems:'center', justifyContent:'center', gap:'.5rem' }}>
+                style={{ width:'100%', padding:'.7rem', background:'linear-gradient(135deg,#00C8E6,#00D4AA)', border:'none', borderRadius:9, color:'#000', fontWeight:700, fontSize:'.9rem', cursor:'pointer', fontFamily:'inherit', display:'flex', alignItems:'center', justifyContent:'center', gap:'.5rem' }}>
                 {loading ? <><span style={{ width:16,height:16,border:'2px solid rgba(0,0,0,0.2)',borderTopColor:'#000',borderRadius:'50%',animation:'spin .7s linear infinite',display:'inline-block' }} /> {twoFactorRequired ? 'Verifying...' : 'Signing in...'}</> : (twoFactorRequired ? 'Verify →' : 'Sign In →')}
               </button>
             </form>

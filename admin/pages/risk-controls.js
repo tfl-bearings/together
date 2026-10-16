@@ -69,12 +69,12 @@ export default function RiskControls() {
         These controls affect NEW trade openings only. Users can always close existing positions, even during a halt — that lets people reduce their own risk instead of being trapped.
       </p>
 
-      {msg && <div style={{ background: msg.startsWith('Error')?'rgba(255,80,80,0.06)':'rgba(0,255,170,0.06)', border:`1px solid ${msg.startsWith('Error')?'rgba(255,80,80,0.2)':'rgba(0,255,170,0.2)'}`, borderRadius:8, padding:'.65rem 1rem', marginBottom:'1rem', fontSize:'.82rem', color: msg.startsWith('Error')?'#ff5050':'#00ffaa' }}>{msg}</div>}
+      {msg && <div style={{ background: msg.startsWith('Error')?'rgba(255,80,80,0.06)':'rgba(0,212,170,0.06)', border:`1px solid ${msg.startsWith('Error')?'rgba(255,80,80,0.2)':'rgba(0,212,170,0.2)'}`, borderRadius:8, padding:'.65rem 1rem', marginBottom:'1rem', fontSize:'.82rem', color: msg.startsWith('Error')?'#ff5050':'#00D4AA' }}>{msg}</div>}
 
       {/* Current buffer status */}
       <div className="card" style={{ marginBottom:'1.5rem' }}>
         <div style={{ fontWeight:600, marginBottom:'.5rem' }}>Current Safety Buffer</div>
-        <div style={{ fontSize:'1.6rem', fontWeight:800, color: bufferPct < 10 ? '#ff5050' : bufferPct < 30 ? '#ffaa00' : '#00ffaa' }}>
+        <div style={{ fontSize:'1.6rem', fontWeight:800, color: bufferPct < 10 ? '#ff5050' : bufferPct < 30 ? '#ffaa00' : '#00D4AA' }}>
           {loading ? '...' : `${bufferPct.toFixed(1)}%`}
         </div>
         <div style={{ fontSize:'.78rem', color:'rgba(255,255,255,0.4)' }}>Pool ${pool.toFixed(2)} · Exposure ${exposure.toFixed(2)}</div>

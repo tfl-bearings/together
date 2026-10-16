@@ -103,7 +103,7 @@ export default function App({ Component, pageProps }) {
             {totalPending > 0 && <span className="nav-badge" style={{ position:'absolute', top:-5, right:-5 }}>{totalPending > 99 ? '99+' : totalPending}</span>}
           </button>
           <div style={{ fontWeight:800, fontSize:'.95rem', letterSpacing:'-0.5px' }}>
-            Bitget FX <span style={{ color:'#00ffaa' }}>Markets</span>
+            Bitget FX <span style={{ color:'#00D4AA' }}>Markets</span>
             <span style={{ marginLeft:'.5rem', fontSize:'.62rem', color:'rgba(255,255,255,0.35)', fontWeight:600, letterSpacing:'1px' }}>ADMIN</span>
           </div>
         </div>
@@ -114,7 +114,7 @@ export default function App({ Component, pageProps }) {
           {/* Logo */}
           <div style={{ padding:'1.25rem 1rem', borderBottom:'1px solid rgba(255,255,255,0.06)' }}>
             <div style={{ fontWeight:800, fontSize:'.95rem', letterSpacing:'-0.5px' }}>
-              Bitget FX <span style={{ color:'#00ffaa' }}>Markets</span>
+              Bitget FX <span style={{ color:'#00D4AA' }}>Markets</span>
             </div>
             <div style={{ fontSize:'.65rem', color:'rgba(255,255,255,0.3)', marginTop:'.15rem', fontWeight:600, letterSpacing:'1px' }}>ADMIN PANEL</div>
           </div>
@@ -126,9 +126,9 @@ export default function App({ Component, pageProps }) {
               return (
                 <Link key={item.href} href={item.href}
                   style={{ display:'flex', alignItems:'center', gap:'.65rem', padding:'.5rem .75rem', borderRadius:8, marginBottom:2, fontSize:'.84rem', fontWeight:500, textDecoration:'none',
-                    background: router.pathname === item.href ? 'rgba(0,255,170,0.08)' : 'transparent',
-                    color: router.pathname === item.href ? '#00ffaa' : 'rgba(255,255,255,0.5)',
-                    border: router.pathname === item.href ? '1px solid rgba(0,255,170,0.15)' : '1px solid transparent',
+                    background: router.pathname === item.href ? 'rgba(0,212,170,0.08)' : 'transparent',
+                    color: router.pathname === item.href ? '#00D4AA' : 'rgba(255,255,255,0.5)',
+                    border: router.pathname === item.href ? '1px solid rgba(0,212,170,0.15)' : '1px solid transparent',
                     transition:'all .15s' }}>
                   <span style={{ fontSize:'1rem' }}>{item.icon}</span>
                   <span style={{ flex:1, minWidth:0 }}>{item.label}</span>
@@ -175,18 +175,18 @@ function GlobalStyles() {
       .stat-value { font-size:1.6rem; font-weight:700; }
 
       .btn { display:inline-flex; align-items:center; gap:.35rem; font-family:inherit; font-weight:600; font-size:.8rem; padding:.45rem .9rem; border-radius:7px; border:none; cursor:pointer; transition:all .15s; white-space:nowrap; }
-      .btn-primary { background:linear-gradient(135deg,#00d4ff,#00ffaa); color:#000; }
+      .btn-primary { background:linear-gradient(135deg,#00C8E6,#00D4AA); color:#000; }
       .btn-secondary { background:rgba(255,255,255,0.06); color:rgba(255,255,255,0.8); border:1px solid rgba(255,255,255,0.1); }
       .btn-danger { background:rgba(255,80,80,0.1); color:#ff5050; border:1px solid rgba(255,80,80,0.25); }
-      .btn-success { background:rgba(0,255,170,0.1); color:#00ffaa; border:1px solid rgba(0,255,170,0.25); }
+      .btn-success { background:rgba(0,212,170,0.1); color:#00D4AA; border:1px solid rgba(0,212,170,0.25); }
       .btn-warning { background:rgba(255,170,0,0.1); color:#ffaa00; border:1px solid rgba(255,170,0,0.25); }
       .btn:disabled { opacity:.4; cursor:not-allowed; }
       .btn-sm { font-size:.72rem; padding:.3rem .65rem; }
 
       .badge { display:inline-block; font-size:.68rem; font-weight:700; padding:.15rem .45rem; border-radius:4px; }
-      .badge-green { background:rgba(0,255,170,0.12); color:#00ffaa; }
+      .badge-green { background:rgba(0,212,170,0.12); color:#00D4AA; }
       .badge-red { background:rgba(255,80,80,0.12); color:#ff5050; }
-      .badge-blue { background:rgba(0,212,255,0.12); color:#00d4ff; }
+      .badge-blue { background:rgba(0,212,255,0.12); color:#00C8E6; }
       .badge-yellow { background:rgba(255,170,0,0.12); color:#ffaa00; }
       .badge-gray { background:rgba(255,255,255,0.08); color:rgba(255,255,255,0.5); }
 
@@ -202,7 +202,7 @@ function GlobalStyles() {
       .table-wrap { overflow-x:auto; }
 
       .input { background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1); border-radius:8px; padding:.55rem .85rem; color:#fff; font-family:inherit; font-size:.85rem; outline:none; transition:border .15s; }
-      .input:focus { border-color:rgba(0,255,170,0.4); }
+      .input:focus { border-color:rgba(0,212,170,0.4); }
       .input-label { font-size:.72rem; color:rgba(255,255,255,0.4); margin-bottom:.3rem; font-weight:600; }
 
       .modal-overlay { position:fixed; inset:0; background:rgba(0,0,0,0.85); backdrop-filter:blur(6px); z-index:1000; display:flex; align-items:center; justify-content:center; padding:1rem; }
@@ -212,13 +212,13 @@ function GlobalStyles() {
       .modal-footer { padding:.75rem 1.4rem 1.2rem; display:flex; justify-content:flex-end; gap:.6rem; }
 
       .empty-state { padding:2.5rem; text-align:center; color:rgba(255,255,255,0.3); font-size:.85rem; }
-      .green { color:#00ffaa; }
+      .green { color:#00D4AA; }
       .red { color:#ff5050; }
       .muted { color:rgba(255,255,255,0.4); }
       .mono { font-family:monospace; }
 
       @keyframes spin { to { transform:rotate(360deg); } }
-      .spinner { width:20px; height:20px; border:2px solid rgba(255,255,255,0.1); border-top-color:#00ffaa; border-radius:50%; animation:spin .7s linear infinite; display:inline-block; }
+      .spinner { width:20px; height:20px; border:2px solid rgba(255,255,255,0.1); border-top-color:#00D4AA; border-radius:50%; animation:spin .7s linear infinite; display:inline-block; }
 
       /* App shell */
       .adm-aside { width:220px; position:fixed; top:0; left:0; bottom:0; background:rgba(255,255,255,0.02); border-right:1px solid rgba(255,255,255,0.06); display:flex; flex-direction:column; z-index:50; }

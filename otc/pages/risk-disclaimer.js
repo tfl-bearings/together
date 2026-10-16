@@ -14,7 +14,7 @@ export default function RiskDisclaimer() {
         body { background:#060810; color:#fff; font-family:'Space Grotesk',sans-serif; }
         a { color:#00d4ff; }
         h1 { font-size:2rem; margin-bottom:1.5rem; }
-        h2 { font-size:1.2rem; margin:2rem 0 .75rem; color:#00ffaa; }
+        h2 { font-size:1.2rem; margin:2rem 0 .75rem; color:#00D4AA; }
         p, li { color:rgba(255,255,255,0.75); line-height:1.75; font-size:.95rem; margin-bottom:.75rem; }
         ul { padding-left:1.25rem; margin-bottom:1rem; }
         .wrap { max-width:760px; margin:0 auto; padding:5rem 2rem 4rem; }
