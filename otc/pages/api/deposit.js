@@ -126,9 +126,21 @@ export default async function handler(req, res) {
   if (req.method === 'POST') {
     if (isRateLimited(req, res, 'deposit', 5)) return;
 
-    const { txHash, amountUsdt, network = 'BNB Smart Chain (BEP-20)' } = req.body;
+    const { txHash, amountUsdt, network = 'BNB Smart Chain (BEP-20)', screenshot } = req.body;
     if (!txHash || !amountUsdt)
       return res.status(400).json({ error: 'txHash and amountUsdt required' });
+
+    // Validate screenshot if provided (base64 data URL, max ~5MB)
+    let screenshotData = null;
+    if (screenshot && typeof screenshot === 'string') {
+      if (!screenshot.startsWith('data:image/')) {
+        return res.status(400).json({ error: 'Invalid screenshot format. Must be an image.' });
+      }
+      if (screenshot.length > 7 * 1024 * 1024) {
+        return res.status(400).json({ error: 'Screenshot too large. Max 5 MB.' });
+      }
+      screenshotData = screenshot;
+    }
 
     if (!txHash.startsWith('0x') || txHash.length < 60)
       return res.status(400).json({ error: 'Invalid transaction hash format. BSC tx hashes start with 0x.' });
@@ -192,6 +204,7 @@ export default async function handler(req, res) {
         senderMatches,
         bscVerified: verification.verified,
         verificationReason: reason,
+        screenshot: screenshotData,
         status: autoCredit ? 'approved' : 'pending',
         needsManualReview,
         createdAt: new Date(),
@@ -233,3 +246,5 @@ export default async function handler(req, res) {
 
   return res.status(405).json({ error: 'Method not allowed' });
 }
+
+export const config = { api: { bodyParser: { sizeLimit: '8mb' } } };

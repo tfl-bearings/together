@@ -3,6 +3,7 @@ import { getFreshExecutionPrice, applySpread, ASSETS } from '../../lib/prices';
 import { isRateLimited } from '../../lib/security';
 import { getSessionWallet } from '../../lib/userAuth';
 import { getConfig } from '../../lib/platformConfig';
+import { isForex, lotSizeToMargin, FOREX_SPECS } from '../../lib/forexSpecs';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -11,10 +12,10 @@ export default async function handler(req, res) {
   // walletAddress is NEVER taken from the body — it's resolved from the
   // session cookie below, once the DB is connected. Trusting the body here
   // would let anyone trade any account they know the id of.
-  const { symbol, direction, amount, leverage = 1, viaAiSignal = false, stopLoss, takeProfit } = req.body;
+  const { symbol, direction, amount, lots, leverage = 1, viaAiSignal = false, stopLoss, takeProfit } = req.body;
 
-  if (!symbol || !direction || !amount)
-    return res.status(400).json({ error: 'symbol, direction, amount required' });
+  if (!symbol || !direction || (!amount && !lots))
+    return res.status(400).json({ error: 'symbol, direction, amount (or lots for forex) required' });
 
   if (!['buy', 'sell'].includes(direction))
     return res.status(400).json({ error: 'direction must be buy or sell' });
@@ -29,8 +30,15 @@ export default async function handler(req, res) {
   if (sl !== null && (isNaN(sl) || sl <= 0)) return res.status(400).json({ error: 'Invalid stop loss price.' });
   if (tp !== null && (isNaN(tp) || tp <= 0)) return res.status(400).json({ error: 'Invalid take profit price.' });
 
+  const forexPair = isForex(symbol);
+  const lotSize = forexPair && lots ? parseFloat(lots) : null;
+  if (forexPair && lotSize !== null) {
+    const spec = FOREX_SPECS[symbol];
+    if (isNaN(lotSize) || lotSize < spec.minLot || lotSize > spec.maxLot)
+      return res.status(400).json({ error: `Lot size must be between ${spec.minLot} and ${spec.maxLot}` });
+  }
   const amt = parseFloat(amount);
-  if (isNaN(amt) || amt <= 0)
+  if (!forexPair && (isNaN(amt) || amt <= 0))
     return res.status(400).json({ error: 'Invalid trade amount.' });
 
   try {
@@ -111,9 +119,17 @@ export default async function handler(req, res) {
     }
 
     // Check balance — user needs enough USDT for the margin
-    const margin = amt; // amount IS the margin they're putting up
-    const effectiveLeverage = lev; // leverage is capped to 1 (spot) platform-wide
-    const totalExposure = amt * effectiveLeverage; // actual position size
+    // For forex lot-based trades, margin is deferred until we have a live price.
+    // For standard trades, amount IS the margin.
+    const effectiveLeverage = lev;
+    let margin, totalExposure;
+    if (forexPair && lotSize !== null) {
+      margin = amt; // client pre-computed margin from lot size (will verify below with live price)
+      totalExposure = margin * effectiveLeverage;
+    } else {
+      margin = amt;
+      totalExposure = amt * effectiveLeverage;
+    }
 
     // --- Exposure limits (internal book only; AI-routed trades don't sit on our pool) ---
     // Cap the total OPEN position size per asset (platform-wide) and per user, so
@@ -215,9 +231,10 @@ export default async function handler(req, res) {
       walletAddress,
       symbol,
       direction,
-      amount: amt,        // margin put up
+      amount: margin,     // margin put up (USDT)
+      lots: forexPair && lotSize !== null ? lotSize : undefined,
       leverage: effectiveLeverage,
-      exposure: totalExposure,  // total position size
+      exposure: totalExposure,
       entryPrice,
       marketPriceAtEntry: marketPrice,
       spreadPercent: viaAiSignal ? 0 : spread_percent,

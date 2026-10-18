@@ -5,6 +5,7 @@ import { getSessionWallet } from '../../lib/userAuth';
 import { closeInternalTrade } from '../../lib/settleTrade';
 import { getConfig } from '../../lib/platformConfig';
 import { ObjectId } from 'mongodb';
+import { isForex, calculateForexPnL } from '../../lib/forexSpecs';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -44,7 +45,9 @@ export default async function handler(req, res) {
     const closeDirection = trade.direction === 'buy' ? 'sell' : 'buy';
     const { spread_percent } = await getConfig(db, 'spread_percent');
     const exitPrice = applySpread(marketPrice, closeDirection, spread_percent);
-    const pnl = calculatePnL(trade, exitPrice);
+    const pnl = (isForex(trade.symbol) && trade.lots)
+      ? calculateForexPnL(trade.symbol, trade.direction, trade.lots, trade.entryPrice, exitPrice)
+      : calculatePnL(trade, exitPrice);
     const result = await closeInternalTrade({ db, collection: 'trades', trade, exitPrice, pnl, marketPrice, closeReason: 'manual' });
     if (!result.closed) return res.status(409).json({ error: 'Trade is already closed.' });
 

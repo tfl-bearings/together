@@ -26,6 +26,7 @@ const PATHS = {
   copy: <><rect x="8.5" y="8.5" width="11" height="11" rx="2" /><path d="M15.5 8.5V6A1.5 1.5 0 0 0 14 4.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5" /></>,
   shield: <><path d="M12 3 5 6v5.5c0 4.3 2.9 7.8 7 9.5 4.1-1.7 7-5.2 7-9.5V6l-7-3Z" /><path d="m9 12 2 2 4-4" /></>,
   bot: <><rect x="5" y="8" width="14" height="11" rx="3" /><path d="M12 8V5" />{dot(12, 4)}{dot(9.5, 13.5)}{dot(14.5, 13.5)}<path d="M2.5 12.5v3M21.5 12.5v3" /></>,
+  expand: <><path d="M15 3h6v6M9 21H3v-6" /><path d="M21 3l-7 7M3 21l7-7" /></>,
   chevron: <path d="m6 9 6 6 6-6" />,
   logo: <><path d="M6 18V6h5.5a4 4 0 0 1 0 5.5H6m0 0h6a4.25 4.25 0 0 1 0 6.5H6" /><path d="M16 14l2.5-3 2.5 3" strokeWidth="1.5" /></>,
 };

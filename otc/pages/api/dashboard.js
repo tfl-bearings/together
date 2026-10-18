@@ -1,6 +1,7 @@
 import { connectToDatabase } from '../../lib/mongodb';
 import { getAllPrices, calculatePnL, applySpread } from '../../lib/prices';
 import { getConfig } from '../../lib/platformConfig';
+import { isForex, calculateForexPnL } from '../../lib/forexSpecs';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
@@ -34,7 +35,9 @@ export default async function handler(req, res) {
       const currentPrice = prices[trade.symbol]?.price || trade.entryPrice;
       const closeDirection = trade.direction === 'buy' ? 'sell' : 'buy';
       const exitPrice = applySpread(currentPrice, closeDirection, spread_percent);
-      const pnl = calculatePnL(trade, exitPrice);
+      const pnl = (isForex(trade.symbol) && trade.lots)
+        ? calculateForexPnL(trade.symbol, trade.direction, trade.lots, trade.entryPrice, exitPrice)
+        : calculatePnL(trade, exitPrice);
       return {
         ...trade,
         currentPrice,
@@ -79,23 +82,28 @@ export default async function handler(req, res) {
       overnightFees: parseFloat((feeByTrade[String(t._id)] || 0).toFixed(6)),
     }));
 
+    // Include open binary trades
+    const openBinary = await db.collection('binary_trades')
+      .find({ walletAddress: wallet, status: 'open' })
+      .toArray();
+    const binaryWithMeta = openBinary.map(t => ({ ...t, tradeType: 'binary', pnl: 0 }));
+
+    const allOpen = [...openTradesWithPnl, ...binaryWithMeta];
     const openPnl = openTradesWithPnl.reduce((sum, t) => sum + t.pnl, 0);
-    // balanceUsdt is the AVAILABLE balance: margin is debited when a position
-    // opens and returned (± P&L) when it closes. Report the locked margin too, so
-    // a margin coming back on close isn't mistaken for a credit.
     const openMargin = openTrades.reduce((sum, t) => sum + (t.amount || 0), 0);
+    const binaryMargin = openBinary.reduce((sum, t) => sum + (t.investment || 0), 0);
     const balance = user.balanceUsdt || 0;
 
     return res.status(200).json({
       balance: parseFloat(balance.toFixed(2)),
-      openMargin: parseFloat(openMargin.toFixed(2)),
-      equity: parseFloat((balance + openMargin + openPnl).toFixed(2)),
+      openMargin: parseFloat((openMargin + binaryMargin).toFixed(2)),
+      equity: parseFloat((balance + openMargin + binaryMargin + openPnl).toFixed(2)),
       frozen: user.frozen || false,
       tradingFrozen: user.tradingFrozen || false,
       withdrawalFrozen: user.withdrawalFrozen || false,
       kycStatus: user.kycStatus || 'none',
       aiSubscriptionActive: !!(user.aiSubscriptionActive && user.aiSubscriptionExpiresAt && new Date(user.aiSubscriptionExpiresAt) > new Date()),
-      openTrades: openTradesWithPnl,
+      openTrades: allOpen,
       closedTrades: closedWithFees,
       tradesToday,
       maxTradesPerDay: max_trades_per_day,

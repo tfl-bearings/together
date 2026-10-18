@@ -35,6 +35,8 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState({ type:'', text:'' });
   const [copied, setCopied] = useState(false);
+  const [screenshot, setScreenshot] = useState(null);
+  const [screenshotPreview, setScreenshotPreview] = useState('');
 
   useEffect(() => {
     if (!masterWallet) { setQrDataUrl(''); return; }
@@ -62,6 +64,16 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const handleScreenshot = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) { setScreenshot(null); setScreenshotPreview(''); return; }
+    if (!file.type.startsWith('image/')) { setMsg({ type:'error', text:'Please upload an image file (PNG, JPG, etc.)' }); return; }
+    if (file.size > 5 * 1024 * 1024) { setMsg({ type:'error', text:'Screenshot must be under 5 MB' }); return; }
+    const reader = new FileReader();
+    reader.onload = () => { setScreenshot(reader.result); setScreenshotPreview(reader.result); };
+    reader.readAsDataURL(file);
+  };
+
   const submitDeposit = async () => {
     if (!txHash.trim() || !depositAmt) { setMsg({ type:'error', text:'Enter transaction hash and amount' }); return; }
     setLoading(true); setMsg({ type:'', text:'' });
@@ -69,7 +81,7 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
       const res = await fetch('/api/deposit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ walletAddress, txHash: txHash.trim(), amountUsdt: parseFloat(depositAmt) }),
+        body: JSON.stringify({ walletAddress, txHash: txHash.trim(), amountUsdt: parseFloat(depositAmt), screenshot: screenshot || undefined }),
       });
       const d = await res.json();
       if (d.success) {
@@ -79,7 +91,7 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
         } else {
           setMsg({ type:'warning', text: d.message });
         }
-        setTxHash(''); setDepositAmt('');
+        setTxHash(''); setDepositAmt(''); setScreenshot(null); setScreenshotPreview('');
         fetch(`/api/deposit?wallet=${walletAddress}`).then(r => r.json()).then(d => setDeposits(d.deposits || []));
       } else {
         setMsg({ type:'error', text: d.error });
@@ -220,6 +232,27 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
             <div style={{ marginBottom:'1.25rem' }}>
               <label className="input-label" htmlFor="dep-amt" style={{ display:'block' }}>Amount sent (USDT)</label>
               <input id="dep-amt" className="input mono" type="number" placeholder="e.g. 500" value={depositAmt} onChange={e => setDepositAmt(e.target.value)} />
+            </div>
+
+            <div style={{ marginBottom:'1.25rem' }}>
+              <label className="input-label" style={{ display:'block' }}>Payment screenshot <span style={{ color:'var(--text3)', fontWeight:400 }}>(optional)</span></label>
+              <div style={{ display:'flex', alignItems:'center', gap:'.75rem', flexWrap:'wrap' }}>
+                <label htmlFor="dep-screenshot" style={{
+                  display:'inline-flex', alignItems:'center', gap:'.4rem', padding:'.55rem 1rem',
+                  background:'var(--surface)', border:'1px dashed var(--border)', borderRadius:10,
+                  cursor:'pointer', fontSize:'.8125rem', color:'var(--text2)', transition:'border-color .15s' }}>
+                  <Icon name="plus" size={15} /> Upload screenshot
+                </label>
+                <input id="dep-screenshot" type="file" accept="image/*" onChange={handleScreenshot} style={{ display:'none' }} />
+                {screenshotPreview && (
+                  <div style={{ position:'relative', display:'inline-block' }}>
+                    <img src={screenshotPreview} alt="Payment proof" style={{ height:64, borderRadius:8, border:'1px solid var(--border)' }} />
+                    <button type="button" onClick={() => { setScreenshot(null); setScreenshotPreview(''); }} className="icon-btn"
+                      style={{ position:'absolute', top:-6, right:-6, width:20, height:20, borderRadius:'50%', background:'var(--danger)', color:'#fff', display:'flex', alignItems:'center', justifyContent:'center' }}
+                      aria-label="Remove screenshot"><Icon name="close" size={12} /></button>
+                  </div>
+                )}
+              </div>
             </div>
 
             <button className="btn btn-primary btn-full" onClick={submitDeposit} disabled={loading}>

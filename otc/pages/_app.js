@@ -405,6 +405,7 @@ export default function App({ Component, pageProps }) {
         .chip { flex: 1; height: 28px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text2); font: 500 .75rem var(--font-sans); cursor: pointer; font-variant-numeric: tabular-nums;
           transition: background-color .15s, border-color .15s, color .15s; }
         .chip:hover { border-color: var(--border-strong); background: var(--surface3); color: var(--text); }
+        .chip-active, .chip-active:hover { border-color: var(--accent); background: var(--accent-bg); color: var(--accent); }
 
         /* ---------- Alerts ---------- */
         .alert { display: flex; align-items: flex-start; gap: .7rem; padding: .85rem 1rem; border-radius: 12px; border: 1px solid; font-size: .8125rem; line-height: 1.55; margin-bottom: 1rem; }
@@ -484,6 +485,9 @@ export default function App({ Component, pageProps }) {
         .trade-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 1.25rem; align-items: start; }
         .trade-ticket { position: sticky; top: 84px; }
         .chart-box { height: 360px; width: 100%; }
+        .chart-fullscreen { position: fixed; inset: 0; z-index: 9999; border-radius: 0; max-width: 100vw; }
+        .chart-fullscreen .chart-box { height: calc(100vh - 60px); }
+        .chart-fullscreen .card-head { position: relative; z-index: 1; }
         .tf-row { display: flex; align-items: center; gap: .25rem; padding: .55rem .9rem; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
         .tf-row::-webkit-scrollbar { display: none; }
         .tf-btn { flex-shrink: 0; height: 28px; padding: 0 .6rem; border-radius: 7px; border: none; background: transparent; color: var(--text3); font: 500 .75rem var(--font-mono); cursor: pointer; transition: background-color .15s, color .15s; }
