@@ -21,6 +21,9 @@ export const FOREX_SPECS = {
   AUDUSD: { contractSize: 100000, pipSize: 0.0001, pipValue: 10, minLot: 0.01, maxLot: 10, lotStep: 0.01, usdQuote: true },
   USDCAD: { contractSize: 100000, pipSize: 0.0001, pipValue: null, minLot: 0.01, maxLot: 10, lotStep: 0.01, usdQuote: false },
   USDCHF: { contractSize: 100000, pipSize: 0.0001, pipValue: null, minLot: 0.01, maxLot: 10, lotStep: 0.01, usdQuote: false },
+  // Metals — lot-based sizing: 0.01 lot = $1 per $1 price move (contractSize=100)
+  GOLD:   { contractSize: 100, pipSize: 0.01, pipValue: 1, minLot: 0.01, maxLot: 100, lotStep: 0.01, usdQuote: true },
+  SILVER: { contractSize: 100, pipSize: 0.001, pipValue: 0.1, minLot: 0.01, maxLot: 100, lotStep: 0.01, usdQuote: true },
 };
 
 /**
@@ -82,4 +85,4 @@ export function isForex(symbol) {
 }
 
 /** Common lot-size presets for the UI. */
-export const LOT_PRESETS = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0];
+export const LOT_PRESETS = [0.01, 0.02, 0.03, 0.05, 0.1, 0.5, 1.0];

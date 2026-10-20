@@ -56,10 +56,13 @@ export default async function handler(req, res) {
     // Leverage is clamped to the configured cap (1 = spot only, the default), so
     // a leveraged position can't be opened even by posting leverage>1 directly.
     const lev = Math.min(Math.max(Number(leverage) || 1, 1), max_leverage);
-    if (amt < min_trade_usdt)
-      return res.status(400).json({ error: `Minimum trade is $${min_trade_usdt} USDT` });
-    if (amt > max_trade_usdt)
-      return res.status(400).json({ error: `Maximum trade is $${max_trade_usdt} USDT per order` });
+    // For forex lot trades, min/max checks are deferred until margin is computed from live price.
+    if (!forexPair || lotSize === null) {
+      if (amt < min_trade_usdt)
+        return res.status(400).json({ error: `Minimum trade is $${min_trade_usdt} USDT` });
+      if (amt > max_trade_usdt)
+        return res.status(400).json({ error: `Maximum trade is $${max_trade_usdt} USDT per order` });
+    }
 
     // --- Platform-wide risk controls (enforced server-side, not just hidden in the UI) ---
     const configs = await db.collection('platform_config')
@@ -118,24 +121,28 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'AI-routed external execution has been retired. Trading runs on our internal book.' });
     }
 
-    // Check balance — user needs enough USDT for the margin
-    // For forex lot-based trades, margin is deferred until we have a live price.
-    // For standard trades, amount IS the margin.
+    // Get live price early — needed for forex margin computation before any
+    // balance or exposure checks can run with correct values.
     const effectiveLeverage = lev;
+    const marketPrice = await getFreshExecutionPrice(db, symbol);
+    if (!marketPrice) return res.status(503).json({ error: 'Price unavailable for this asset. Please try again.' });
+
+    // Compute margin: for standard trades amount IS the margin; for forex
+    // lot-based trades it's derived from lots + live price, never the client.
     let margin, totalExposure;
     if (forexPair && lotSize !== null) {
-      margin = amt; // client pre-computed margin from lot size (will verify below with live price)
+      margin = lotSizeToMargin(symbol, lotSize, marketPrice, effectiveLeverage);
       totalExposure = margin * effectiveLeverage;
+      if (margin < min_trade_usdt)
+        return res.status(400).json({ error: `Minimum trade is $${min_trade_usdt} USDT (margin for ${lotSize} lot = $${margin.toFixed(2)})` });
+      if (margin > max_trade_usdt)
+        return res.status(400).json({ error: `Maximum trade is $${max_trade_usdt} USDT per order (margin for ${lotSize} lot = $${margin.toFixed(2)})` });
     } else {
       margin = amt;
       totalExposure = amt * effectiveLeverage;
     }
 
-    // --- Exposure limits (internal book only; AI-routed trades don't sit on our pool) ---
-    // Cap the total OPEN position size per asset (platform-wide) and per user, so
-    // one asset or one account can't build unbounded exposure against the pool.
-    // A limit of 0 (or unset) means "no limit". Uses the same $sum-of-exposure
-    // pattern as the buffer check below.
+    // --- Exposure limits ---
     if (!viaAiSignal && (max_symbol_exposure_usdt > 0 || max_user_exposure_usdt > 0)) {
       const [symbolAgg, userAgg] = await Promise.all([
         max_symbol_exposure_usdt > 0
@@ -157,8 +164,6 @@ export default async function handler(req, res) {
       }
     }
 
-    // Auto-halt new trades if this position would push the safety buffer below the configured minimum.
-    // Only applies to internal-book trades — AI-routed trades don't touch our pool's exposure.
     const minBufferPercent = typeof cfg.min_buffer_percent === 'number' ? cfg.min_buffer_percent : null;
     if (!viaAiSignal && minBufferPercent !== null) {
       const [poolAgg, exposureAgg] = await Promise.all([
@@ -171,10 +176,6 @@ export default async function handler(req, res) {
       const projectedBufferPercent = pool > 0 ? ((pool - projectedExposure) / pool) * 100 : 100;
 
       if (projectedBufferPercent < minBufferPercent) {
-        // Log the real internal reason server-side, but never expose the
-        // threshold, the pool size, or the concept of a "safety buffer" to
-        // the end user — that's internal risk-management detail, not
-        // something a customer should ever see in an error message.
         console.log(`[open-trade] buffer halt: pool=$${pool.toFixed(2)} exposure=$${projectedExposure.toFixed(2)} threshold=${minBufferPercent}%`);
         return res.status(503).json({
           error: 'New trades are temporarily unavailable for this asset. Please try again shortly.',
@@ -184,13 +185,6 @@ export default async function handler(req, res) {
 
     if ((user.balanceUsdt || 0) < margin)
       return res.status(400).json({ error: `Insufficient balance. You have $${(user.balanceUsdt || 0).toFixed(2)} USDT, need $${margin.toFixed(2)} USDT.` });
-
-    // Get live price (used for internal spread pricing, and as a sanity check for AI-routed trades)
-    // Fresh, uncached price at the moment of execution — this is what
-    // closes the latency-arbitrage gap. Never use the display-layer cache
-    // for anything that actually settles money.
-    const marketPrice = await getFreshExecutionPrice(db, symbol);
-    if (!marketPrice) return res.status(503).json({ error: 'Price unavailable for this asset. Please try again.' });
 
     // Validate stop-loss / take-profit BEFORE any state change (margin debit or
     // external order). A level on the wrong side of entry would either never
@@ -256,7 +250,7 @@ export default async function handler(req, res) {
       tradeId: result.insertedId,
       entryPrice,
       marketPrice,
-      margin: amt,
+      margin,
       exposure: totalExposure,
       leverage: effectiveLeverage,
       executionVenue,

@@ -2,6 +2,7 @@ import { connectToDatabase } from '../../../lib/mongodb';
 import { getFreshExecutionPrice, applySpread, calculatePnL } from '../../../lib/prices';
 import { closeInternalTrade } from '../../../lib/settleTrade';
 import { getConfig } from '../../../lib/platformConfig';
+import { isForex, calculateForexPnL } from '../../../lib/forexSpecs';
 
 // Position monitor for open manual trades (real and demo). Two jobs:
 //   1. Stop loss / take profit — close the moment price crosses the level.
@@ -71,7 +72,9 @@ export default async function handler(req, res) {
 
       const closeDirection = trade.direction === 'buy' ? 'sell' : 'buy';
       const exitPrice = applySpread(marketPrice, closeDirection, spread_percent);
-      const pnl = calculatePnL(trade, exitPrice);
+      const pnl = (trade.lots && isForex(trade.symbol))
+        ? calculateForexPnL(trade.symbol, trade.direction, trade.lots, trade.entryPrice, exitPrice)
+        : calculatePnL(trade, exitPrice);
 
       const reason = closeReasonFor(trade, marketPrice, pnl);
       if (!reason) continue;
@@ -88,12 +91,15 @@ export default async function handler(req, res) {
     const openDemo = await db.collection('demo_trades').find({ status: 'open' }).toArray();
 
     for (const trade of openDemo) {
+      if (trade.tradeType === 'binary') continue;
       const marketPrice = await getPrice(trade.symbol);
       if (!marketPrice) continue;
 
       const closeDirection = trade.direction === 'buy' ? 'sell' : 'buy';
       const exitPrice = applySpread(marketPrice, closeDirection, spread_percent);
-      const pnl = calculatePnL(trade, exitPrice);
+      const pnl = (trade.lots && isForex(trade.symbol))
+        ? calculateForexPnL(trade.symbol, trade.direction, trade.lots, trade.entryPrice, exitPrice)
+        : calculatePnL(trade, exitPrice);
 
       const reason = closeReasonFor(trade, marketPrice, pnl);
       if (!reason) continue;

@@ -482,9 +482,9 @@ export default function App({ Component, pageProps }) {
         .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); flex-shrink: 0; }
 
         /* ---------- Trade page layout (classes so phones can restack it) ---------- */
-        .trade-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 1.25rem; align-items: start; }
+        .trade-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 1.25rem; align-items: start; }
         .trade-ticket { position: sticky; top: 84px; }
-        .chart-box { height: 360px; width: 100%; }
+        .chart-box { height: 520px; width: 100%; }
         .chart-fullscreen { position: fixed; inset: 0; z-index: 9999; border-radius: 0; max-width: 100vw; }
         .chart-fullscreen .chart-box { height: calc(100vh - 60px); }
         .chart-fullscreen .card-head { position: relative; z-index: 1; }
@@ -589,8 +589,7 @@ export default function App({ Component, pageProps }) {
           .asset-price { width: auto; min-width: 84px; }
           .asset-change { width: 66px; }
 
-          /* Chart is a bit shorter so the ticket is closer under the thumb */
-          .chart-box { height: 290px; }
+          .chart-box { height: 340px; }
 
           /* Bottom nav */
           .bottom-nav { display: flex; justify-content: space-around; padding: .35rem 0 calc(.35rem + env(safe-area-inset-bottom)); }
