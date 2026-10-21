@@ -8,7 +8,11 @@ export function isChartable(category) {
   return category === 'crypto' || category === 'metals';
 }
 
+// Metals: the TradingView listing of the same Binance perpetuals the price
+// engine reads first ("BINANCE:XAUUSDT" without .P does not exist on TradingView).
 export const TRADINGVIEW_SYMBOLS = {
+  GOLD: 'BINANCE:XAUUSDT.P',
+  SILVER: 'BINANCE:XAGUSDT.P',
   AAPL: 'NASDAQ:AAPL',
   TSLA: 'NASDAQ:TSLA',
   AMZN: 'NASDAQ:AMZN',

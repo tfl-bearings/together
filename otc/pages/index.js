@@ -122,7 +122,7 @@ function TradingViewChart({ chartTheme }) {
     script.async = true;
     script.innerHTML = JSON.stringify({
       autosize: true,
-      symbol: 'OANDA:XAUUSD',
+      symbol: 'BINANCE:XAUUSDT.P',
       interval: '15',
       timezone: 'Etc/UTC',
       theme: chartTheme === 'light' ? 'light' : 'dark',
