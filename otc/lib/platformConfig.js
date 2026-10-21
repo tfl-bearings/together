@@ -30,6 +30,7 @@ export const CONFIG_DEFAULTS = {
   liquidation_threshold_percent: 100,
   max_symbol_exposure_usdt: 0,
   max_user_exposure_usdt: 0,
+  binary_payout_percent: 85,
 };
 
 // Fetch one or many config values with defaults applied. Pass a key or a list

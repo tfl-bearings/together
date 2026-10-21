@@ -497,6 +497,9 @@ export default function App({ Component, pageProps }) {
         .trade-btn-label { font-size: .72rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
         .trade-btn-price { font-size: .9rem; font-weight: 700; }
         .seg-sm > button { height: 30px !important; font-size: .72rem !important; padding: 0 .6rem !important; }
+        .seg-xs { display: inline-flex; align-items: center; gap: 1px; padding: 2px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+        .seg-xs > button { height: 24px; padding: 0 .45rem; border-radius: 6px; border: none; background: transparent; color: var(--text3); font: 500 .65rem var(--font-sans); cursor: pointer; white-space: nowrap; transition: background-color .15s var(--ease), color .15s var(--ease); }
+        .seg-xs > button.active { background: var(--accent-bg); color: var(--accent); }
         .order-type-select { height: 30px; padding: 0 .5rem; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: 500 .75rem var(--font-sans); cursor: pointer; }
         .lot-input-row { display: flex; align-items: center; gap: .3rem; }
         .lot-mini-input { width: 80px !important; min-height: 30px !important; padding: .25rem .4rem !important; font-size: .8rem !important; }

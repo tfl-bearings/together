@@ -4,7 +4,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { ChartToolsStyles, DrawingToolbar, DrawingCanvas, useDrawings } from '../components/ChartDrawingTools';
 import Icon from '../components/Icon';
-import { isForex, FOREX_SPECS, calculateForexPnL, amountToLots } from '../lib/forexSpecs';
+import { isForex, FOREX_SPECS, calculateForexPnL, amountToLots, LOT_PRESETS } from '../lib/forexSpecs';
 
 const DEMO_GUIDE_KEY = 'bfxm_demo_guide_dismissed';
 import { PALETTE, intervalToSeconds } from '../lib/chartDrawings';
@@ -29,6 +29,28 @@ const ORDER_TYPES = [
   { value: 'buy_limit', label: 'Buy Limit' },
   { value: 'sell_limit', label: 'Sell Limit' },
 ];
+const DEFAULT_PAYOUT_PERCENT = 85;
+
+function formatCountdown(expiresAt) {
+  const diff = new Date(expiresAt).getTime() - Date.now();
+  if (diff <= 0) return 'Expired';
+  const s = Math.floor(diff / 1000);
+  const m = Math.floor(s / 60);
+  const h = Math.floor(m / 60);
+  if (h > 0) return `${h}h ${m % 60}m ${s % 60}s`;
+  if (m > 0) return `${m}m ${s % 60}s`;
+  return `${s}s`;
+}
+
+function BinaryCountdown({ expiresAt }) {
+  const [text, setText] = useState(() => formatCountdown(expiresAt));
+  useEffect(() => {
+    const id = setInterval(() => setText(formatCountdown(expiresAt)), 1000);
+    return () => clearInterval(id);
+  }, [expiresAt]);
+  const isUrgent = new Date(expiresAt).getTime() - Date.now() < 10000;
+  return <span className="mono" style={{ color: isUrgent ? 'var(--danger)' : 'var(--warning)', fontWeight: 600, fontSize: '.75rem' }}>{text}</span>;
+}
 
 function readChartTheme() {
   const s = getComputedStyle(document.documentElement);
@@ -358,7 +380,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
   const [demoStarting, setDemoStarting] = useState(false);
   const [guideDismissed, setGuideDismissed] = useState(true);
   const [chartFullscreen, setChartFullscreen] = useState(false);
-  const [tradeMode, setTradeMode] = useState('standard');
+  const [tradeMode, setTradeMode] = useState('forex');
   const [binaryDuration, setBinaryDuration] = useState(60);
   const [binaryInvestment, setBinaryInvestment] = useState('');
   const [orderType, setOrderType] = useState('market');
@@ -368,6 +390,10 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
   const [cancellingId, setCancellingId] = useState('');
   const [posTab, setPosTab] = useState('positions');
   const [tradePanel, setTradePanel] = useState(false);
+  const [binaryPayoutPercent, setBinaryPayoutPercent] = useState(DEFAULT_PAYOUT_PERCENT);
+  const [settledBinaryTrades, setSettledBinaryTrades] = useState([]);
+  const [lotInputMode, setLotInputMode] = useState('usd');
+  const [lotSize, setLotSize] = useState('');
 
   useEffect(() => {
     try { setGuideDismissed(localStorage.getItem(DEMO_GUIDE_KEY) === '1'); } catch (_) { setGuideDismissed(false); }
@@ -446,15 +472,19 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
       const data = await res.json();
       if (data.balance !== undefined) setBalance(data.balance);
       const open = data.openTrades || [];
-      const closed = (data.closedTrades || []).slice(0, 20);
+      const closed = (data.closedTrades || []).slice(0, 50);
       setUserTrades([...open, ...closed]);
       if (data.pendingOrders) setPendingOrders(data.pendingOrders);
+      if (data.settledBinaryTrades) setSettledBinaryTrades(data.settledBinaryTrades);
     } catch (_) {}
   }, [walletAddress]);
 
   useEffect(() => {
     fetchPrices();
     fetchBalance();
+    fetch('/api/trading-config').then(r => r.json()).then(d => {
+      if (d.binaryPayoutPercent) setBinaryPayoutPercent(d.binaryPayoutPercent);
+    }).catch(() => {});
     const fast = setInterval(fetchBalance, 5000);
     const slow = setInterval(fetchPrices, 15000);
     return () => { clearInterval(fast); clearInterval(slow); };
@@ -506,7 +536,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
       setTradePanel(true);
       return;
     }
-    if (orderType === 'market') {
+    if (tradeMode === 'forex' && orderType === 'market') {
       setConfirmOpen(true);
     } else {
       setTradePanel(true);
@@ -751,21 +781,45 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
         <div className="trade-bar-left">
           {/* Trade mode toggle */}
           <div className="seg seg-sm" role="group" aria-label="Trade mode">
-            <button type="button" className={tradeMode === 'standard' ? 'active' : ''} onClick={() => setTradeMode('standard')}>Standard</button>
+            <button type="button" className={tradeMode === 'forex' ? 'active' : ''} onClick={() => setTradeMode('forex')}>Forex</button>
             <button type="button" className={tradeMode === 'binary' ? 'active' : ''} onClick={() => setTradeMode('binary')}>Binary</button>
           </div>
-          {tradeMode === 'standard' && (
+          {tradeMode === 'forex' && (
             <select className="order-type-select" value={orderType} onChange={e => setOrderType(e.target.value)}>
               {ORDER_TYPES.map(ot => <option key={ot.value} value={ot.value}>{ot.label}</option>)}
             </select>
           )}
-          {tradeMode === 'standard' && (
+          {tradeMode === 'forex' && (
             <div className="lot-input-row">
-              <span style={{ fontSize: '.72rem', color: 'var(--text3)' }}>USDT</span>
-              <input className="input mono lot-mini-input" type="number" placeholder="Min $5"
-                value={amount} onChange={e => setAmount(e.target.value)} min="5" />
-              {isForexPair && derivedLots > 0 && (
-                <span className="mono" style={{ fontSize: '.65rem', color: 'var(--accent)', whiteSpace: 'nowrap' }}>{derivedLots} lot</span>
+              {isForexPair ? (
+                <>
+                  <div className="seg seg-xs" role="group" aria-label="Input mode" style={{ flexShrink: 0 }}>
+                    <button type="button" className={lotInputMode === 'usd' ? 'active' : ''} onClick={() => setLotInputMode('usd')}>USD</button>
+                    <button type="button" className={lotInputMode === 'lots' ? 'active' : ''} onClick={() => setLotInputMode('lots')}>Lots</button>
+                  </div>
+                  {lotInputMode === 'usd' ? (
+                    <>
+                      <input className="input mono lot-mini-input" type="number" placeholder="Min $5"
+                        value={amount} onChange={e => { setAmount(e.target.value); setLotSize(''); }} min="5" />
+                      {derivedLots > 0 && (
+                        <span className="mono" style={{ fontSize: '.65rem', color: 'var(--accent)', whiteSpace: 'nowrap' }}>{derivedLots} lot</span>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <input className="input mono lot-mini-input" type="number" placeholder="0.01" step="0.01"
+                        value={lotSize} onChange={e => { setLotSize(e.target.value); const l = parseFloat(e.target.value) || 0; setAmount(l > 0 ? String(Math.round(l * 100 * 5)) : ''); }} min="0.01" />
+                      <span style={{ fontSize: '.72rem', color: 'var(--text3)', whiteSpace: 'nowrap' }}>lot</span>
+                      {parseFloat(amount) > 0 && <span className="mono" style={{ fontSize: '.65rem', color: 'var(--text3)', whiteSpace: 'nowrap' }}>${amount}</span>}
+                    </>
+                  )}
+                </>
+              ) : (
+                <>
+                  <span style={{ fontSize: '.72rem', color: 'var(--text3)' }}>USDT</span>
+                  <input className="input mono lot-mini-input" type="number" placeholder="Min $5"
+                    value={amount} onChange={e => setAmount(e.target.value)} min="5" />
+                </>
               )}
             </div>
           )}
@@ -810,7 +864,13 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
       )}
 
       {/* Positions / Pending / History tabs */}
-      {walletConnected && (
+      {walletConnected && (() => {
+        const forexPositions = openPositions.filter(t => t.tradeType !== 'binary');
+        const binaryPositions = openPositions.filter(t => t.tradeType === 'binary');
+        const closedForexTrades = userTrades.filter(t => t.status === 'closed' && t.tradeType !== 'binary');
+        const allHistoryTrades = [...closedForexTrades, ...settledBinaryTrades].sort((a, b) => new Date(b.closedAt || 0) - new Date(a.closedAt || 0)).slice(0, 50);
+
+        return (
         <div style={{ margin: '0' }}>
           <div className="pos-tabs">
             <button type="button" className={posTab === 'positions' ? 'active' : ''} onClick={() => setPosTab('positions')}>
@@ -819,7 +879,10 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
             <button type="button" className={posTab === 'pending' ? 'active' : ''} onClick={() => setPosTab('pending')}>
               Pending <span className="badge badge-neutral" style={{ marginLeft: 4 }}>{pendingOrders.length}</span>
             </button>
-            {openPositions.length > 0 && posTab === 'positions' && (
+            <button type="button" className={posTab === 'history' ? 'active' : ''} onClick={() => setPosTab('history')}>
+              History
+            </button>
+            {openPositions.length > 0 && posTab === 'positions' && forexPositions.length > 0 && (
               <button className="btn btn-danger btn-sm" disabled={closingAll} onClick={closeAllPositions} style={{ marginLeft: 'auto' }}>
                 {closingAll ? 'Closing...' : 'Close all'}
               </button>
@@ -834,73 +897,110 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
                   No open positions{demoMode ? ' in demo' : ''}.
                 </div>
               ) : (
-                <div className="table-wrap">
-                  <table className="rt">
-                    <thead><tr><th>Asset</th><th>Dir</th><th>Entry</th><th>Current</th><th>Size</th><th>SL / TP</th><th>P&L</th><th></th></tr></thead>
-                    <tbody>
-                      {openPositions.map(t => {
-                        const currentPx = t.currentPrice || assets[t.symbol]?.price || t.entryPrice || t.strikePrice;
-                        let pnl;
-                        if (t.tradeType === 'binary') {
-                          pnl = t.pnl || 0;
-                        } else if (t.lots && isForex(t.symbol) && currentPx && t.entryPrice) {
-                          try { pnl = calculateForexPnL(t.symbol, t.direction, t.lots, t.entryPrice, currentPx); } catch (_) { pnl = t.pnl || 0; }
-                        } else if (currentPx && t.entryPrice && t.amount) {
-                          const diff = t.direction === 'buy' ? currentPx - t.entryPrice : t.entryPrice - currentPx;
-                          pnl = (diff / t.entryPrice) * t.amount * (t.leverage || 1);
-                        } else {
-                          pnl = t.pnl || 0;
-                        }
-                        const basis = t.tradeType === 'binary' ? t.investment : t.amount;
-                        const pnlPct = basis > 0 ? (pnl / basis) * 100 : 0;
-                        return (
-                        <tr key={t._id}>
-                          <td data-label="Asset" style={{ fontWeight: 600 }}>{t.symbol}</td>
-                          <td data-label="Dir"><span className={`badge ${t.direction === 'buy' ? 'badge-green' : 'badge-red'}`}>{t.tradeType === 'binary' ? (t.direction === 'buy' ? 'UP' : 'DOWN') : t.direction?.toUpperCase()}</span>
-                            {t.tradeType === 'binary' && <div style={{ fontSize: '.65rem', color: 'var(--text3)' }}>Binary</div>}
-                          </td>
-                          <td data-label="Entry" className="mono">${fmtPrice(t.entryPrice || t.strikePrice, assets[t.symbol]?.category)}</td>
-                          <td data-label="Current" className="mono">${fmtPrice(currentPx, assets[t.symbol]?.category)}</td>
-                          <td data-label="Size" className="mono">
-                            {t.lots ? `${t.lots} lot` : `$${(t.tradeType === 'binary' ? t.investment : t.amount)?.toFixed(2)}`}
-                          </td>
-                          <td data-label="SL / TP" className="mono" style={{ fontSize: '.75rem', color: 'var(--text3)' }}>
-                            {t.tradeType === 'binary' ? (
-                              <span>{t.expiresAt ? new Date(t.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—'}</span>
-                            ) : editingSltpId === t._id ? (
-                              <div className="rt-edit" style={{ display: 'flex', gap: '.35rem', alignItems: 'center' }}>
-                                <input className="input mono" value={editSl} onChange={e => setEditSl(e.target.value)} placeholder="SL" aria-label="Stop loss" style={{ width: 84, minHeight: 30, padding: '.3rem .5rem', fontSize: '.75rem' }} />
-                                <input className="input mono" value={editTp} onChange={e => setEditTp(e.target.value)} placeholder="TP" aria-label="Take profit" style={{ width: 84, minHeight: 30, padding: '.3rem .5rem', fontSize: '.75rem' }} />
-                                <button className="btn btn-primary btn-sm" disabled={savingSltp} onClick={() => saveSltp(t._id)}>{savingSltp ? '...' : 'Save'}</button>
-                                <button className="icon-btn" aria-label="Cancel" onClick={() => setEditingSltpId('')}><Icon name="close" size={16} /></button>
-                              </div>
-                            ) : (
-                              <span>
-                                {t.stopLoss ? `SL $${t.stopLoss}` : '— SL'} / {t.takeProfit ? `TP $${t.takeProfit}` : '— TP'}{' '}
-                                <button type="button" className="link-btn" style={{ fontSize: '.75rem', marginLeft: '.25rem' }} onClick={() => startEditSltp(t)}>Edit</button>
-                              </span>
-                            )}
-                          </td>
-                          <td data-label="P&L" className={`mono ${pnl >= 0 ? 'green' : 'red'}`}>
-                            <div>{pnl >= 0 ? '+' : '-'}${Math.abs(pnl).toFixed(2)}</div>
-                            <div style={{ fontSize: '.65rem', opacity: .75 }}>{pnlPct >= 0 ? '+' : ''}{pnlPct.toFixed(2)}%</div>
-                          </td>
-                          <td data-label="" className="rt-action">
-                            {t.tradeType === 'binary' ? (
-                              <span className="badge badge-yellow" style={{ fontSize: '.7rem' }}>Active</span>
-                            ) : (
-                              <button className="btn btn-secondary btn-sm"
-                                onClick={() => closePosition(t._id)} disabled={closingId === t._id}>
-                                {closingId === t._id ? '...' : 'Close'}
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                <>
+                  {/* Forex positions */}
+                  {forexPositions.length > 0 && (
+                    <div className="table-wrap">
+                      <div style={{ padding: '.5rem .75rem', fontSize: '.72rem', fontWeight: 600, color: 'var(--accent)', textTransform: 'uppercase', letterSpacing: '.05em', background: 'var(--surface2)', borderBottom: '1px solid var(--border)' }}>
+                        Forex Positions ({forexPositions.length})
+                      </div>
+                      <table className="rt">
+                        <thead><tr><th>Asset</th><th>Dir</th><th>Entry</th><th>Current</th><th>Size</th><th>SL / TP</th><th>P&L</th><th></th></tr></thead>
+                        <tbody>
+                          {forexPositions.map(t => {
+                            const currentPx = t.currentPrice || assets[t.symbol]?.price || t.entryPrice;
+                            let pnl;
+                            if (t.lots && isForex(t.symbol) && currentPx && t.entryPrice) {
+                              try { pnl = calculateForexPnL(t.symbol, t.direction, t.lots, t.entryPrice, currentPx); } catch (_) { pnl = t.pnl || 0; }
+                            } else if (currentPx && t.entryPrice && t.amount) {
+                              const diff = t.direction === 'buy' ? currentPx - t.entryPrice : t.entryPrice - currentPx;
+                              pnl = (diff / t.entryPrice) * t.amount * (t.leverage || 1);
+                            } else {
+                              pnl = t.pnl || 0;
+                            }
+                            const pnlPct = t.amount > 0 ? (pnl / t.amount) * 100 : 0;
+                            return (
+                            <tr key={t._id}>
+                              <td data-label="Asset" style={{ fontWeight: 600 }}>{t.symbol}</td>
+                              <td data-label="Dir"><span className={`badge ${t.direction === 'buy' ? 'badge-green' : 'badge-red'}`}>{t.direction?.toUpperCase()}</span></td>
+                              <td data-label="Entry" className="mono">${fmtPrice(t.entryPrice, assets[t.symbol]?.category)}</td>
+                              <td data-label="Current" className="mono">${fmtPrice(currentPx, assets[t.symbol]?.category)}</td>
+                              <td data-label="Size" className="mono">
+                                {t.lots ? `${t.lots} lot` : `$${t.amount?.toFixed(2)}`}
+                              </td>
+                              <td data-label="SL / TP" className="mono" style={{ fontSize: '.75rem', color: 'var(--text3)' }}>
+                                {editingSltpId === t._id ? (
+                                  <div className="rt-edit" style={{ display: 'flex', gap: '.35rem', alignItems: 'center' }}>
+                                    <input className="input mono" value={editSl} onChange={e => setEditSl(e.target.value)} placeholder="SL" aria-label="Stop loss" style={{ width: 84, minHeight: 30, padding: '.3rem .5rem', fontSize: '.75rem' }} />
+                                    <input className="input mono" value={editTp} onChange={e => setEditTp(e.target.value)} placeholder="TP" aria-label="Take profit" style={{ width: 84, minHeight: 30, padding: '.3rem .5rem', fontSize: '.75rem' }} />
+                                    <button className="btn btn-primary btn-sm" disabled={savingSltp} onClick={() => saveSltp(t._id)}>{savingSltp ? '...' : 'Save'}</button>
+                                    <button className="icon-btn" aria-label="Cancel" onClick={() => setEditingSltpId('')}><Icon name="close" size={16} /></button>
+                                  </div>
+                                ) : (
+                                  <span>
+                                    {t.stopLoss ? `SL $${t.stopLoss}` : '— SL'} / {t.takeProfit ? `TP $${t.takeProfit}` : '— TP'}{' '}
+                                    <button type="button" className="link-btn" style={{ fontSize: '.75rem', marginLeft: '.25rem' }} onClick={() => startEditSltp(t)}>Edit</button>
+                                  </span>
+                                )}
+                              </td>
+                              <td data-label="P&L" className={`mono ${pnl >= 0 ? 'green' : 'red'}`}>
+                                <div>{pnl >= 0 ? '+' : '-'}${Math.abs(pnl).toFixed(2)}</div>
+                                <div style={{ fontSize: '.65rem', opacity: .75 }}>{pnlPct >= 0 ? '+' : ''}{pnlPct.toFixed(2)}%</div>
+                              </td>
+                              <td data-label="" className="rt-action">
+                                <button className="btn btn-secondary btn-sm"
+                                  onClick={() => closePosition(t._id)} disabled={closingId === t._id}>
+                                  {closingId === t._id ? '...' : 'Close'}
+                                </button>
+                              </td>
+                            </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  {/* Binary positions */}
+                  {binaryPositions.length > 0 && (
+                    <div className="table-wrap">
+                      <div style={{ padding: '.5rem .75rem', fontSize: '.72rem', fontWeight: 600, color: 'var(--warning)', textTransform: 'uppercase', letterSpacing: '.05em', background: 'var(--surface2)', borderBottom: '1px solid var(--border)', borderTop: forexPositions.length > 0 ? '1px solid var(--border)' : 'none' }}>
+                        Binary Trades ({binaryPositions.length})
+                      </div>
+                      <table className="rt">
+                        <thead><tr><th>Asset</th><th>Dir</th><th>Strike</th><th>Current</th><th>Investment</th><th>Countdown</th><th>Potential</th><th></th></tr></thead>
+                        <tbody>
+                          {binaryPositions.map(t => {
+                            const currentPx = t.currentPrice || assets[t.symbol]?.price || t.strikePrice;
+                            const isWinning = (t.direction === 'buy' && currentPx > t.strikePrice) || (t.direction === 'sell' && currentPx < t.strikePrice);
+                            const payout = t.payoutPercent || binaryPayoutPercent;
+                            return (
+                            <tr key={t._id}>
+                              <td data-label="Asset" style={{ fontWeight: 600 }}>{t.symbol}</td>
+                              <td data-label="Dir"><span className={`badge ${t.direction === 'buy' ? 'badge-green' : 'badge-red'}`}>{t.direction === 'buy' ? 'UP' : 'DOWN'}</span></td>
+                              <td data-label="Strike" className="mono">${fmtPrice(t.strikePrice || t.entryPrice, assets[t.symbol]?.category)}</td>
+                              <td data-label="Current" className="mono" style={{ color: isWinning ? 'var(--accent)' : 'var(--danger)' }}>${fmtPrice(currentPx, assets[t.symbol]?.category)}</td>
+                              <td data-label="Investment" className="mono">${t.investment?.toFixed(2)}</td>
+                              <td data-label="Countdown">
+                                {t.expiresAt ? <BinaryCountdown expiresAt={t.expiresAt} /> : '—'}
+                              </td>
+                              <td data-label="Potential" className="mono">
+                                <div style={{ color: 'var(--accent)', fontSize: '.8rem' }}>+${(t.investment * (payout / 100)).toFixed(2)}</div>
+                                <div style={{ fontSize: '.65rem', color: 'var(--text3)' }}>{payout}% payout</div>
+                              </td>
+                              <td data-label="" className="rt-action">
+                                <span className={`badge ${isWinning ? 'badge-green' : 'badge-red'}`} style={{ fontSize: '.7rem' }}>
+                                  {isWinning ? 'Winning' : 'Losing'}
+                                </span>
+                              </td>
+                            </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </>
               )}
               {openPositions.length > 0 && (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '1px', background: 'var(--border)', borderTop: '1px solid var(--border)' }}>
@@ -963,8 +1063,63 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
               )}
             </>
           )}
+
+          {posTab === 'history' && (
+            <>
+              {allHistoryTrades.length === 0 ? (
+                <div className="empty-state" style={{ padding: '2rem 1rem' }}>
+                  <div className="empty-icon"><Icon name="inbox" size={20} /></div>
+                  No completed trades yet{demoMode ? ' in demo' : ''}.
+                </div>
+              ) : (
+                <div className="table-wrap">
+                  <table className="rt">
+                    <thead><tr><th>Asset</th><th>Type</th><th>Dir</th><th>Entry</th><th>Exit</th><th>Size</th><th>P&L</th><th>Closed</th></tr></thead>
+                    <tbody>
+                      {allHistoryTrades.map(t => {
+                        const isBinary = t.tradeType === 'binary';
+                        const pnl = t.pnl || 0;
+                        const basis = isBinary ? t.investment : t.amount;
+                        const pnlPct = basis > 0 ? (pnl / basis) * 100 : 0;
+                        return (
+                        <tr key={t._id}>
+                          <td data-label="Asset" style={{ fontWeight: 600 }}>{t.symbol}</td>
+                          <td data-label="Type">
+                            <span className={`badge ${isBinary ? 'badge-yellow' : 'badge-neutral'}`} style={{ fontSize: '.68rem' }}>
+                              {isBinary ? 'Binary' : 'Forex'}
+                            </span>
+                          </td>
+                          <td data-label="Dir">
+                            <span className={`badge ${t.direction === 'buy' ? 'badge-green' : 'badge-red'}`}>
+                              {isBinary ? (t.direction === 'buy' ? 'UP' : 'DOWN') : t.direction?.toUpperCase()}
+                            </span>
+                          </td>
+                          <td data-label="Entry" className="mono">${fmtPrice(t.entryPrice || t.strikePrice, assets[t.symbol]?.category)}</td>
+                          <td data-label="Exit" className="mono">${fmtPrice(t.exitPrice, assets[t.symbol]?.category)}</td>
+                          <td data-label="Size" className="mono">
+                            {isBinary ? `$${t.investment?.toFixed(2)}` : (t.lots ? `${t.lots} lot` : `$${t.amount?.toFixed(2)}`)}
+                          </td>
+                          <td data-label="P&L" className={`mono ${pnl >= 0 ? 'green' : 'red'}`}>
+                            <div>{pnl >= 0 ? '+' : '-'}${Math.abs(pnl).toFixed(2)}</div>
+                            <div style={{ fontSize: '.65rem', opacity: .75 }}>
+                              {isBinary ? (t.result === 'win' ? 'Won' : 'Lost') : `${pnlPct >= 0 ? '+' : ''}${pnlPct.toFixed(2)}%`}
+                            </div>
+                          </td>
+                          <td data-label="Closed" style={{ fontSize: '.75rem', color: 'var(--text3)' }}>
+                            {t.closedAt ? new Date(t.closedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'}
+                          </td>
+                        </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </>
+          )}
         </div>
-      )}
+        );
+      })()}
 
       {/* Demo guide (collapsed) */}
       {demoMode && walletConnected && !guideDismissed && (() => {
@@ -1028,15 +1183,45 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
               <button className="icon-btn" onClick={() => setConfirmOpen(false)}><Icon name="close" size={18} /></button>
             </div>
             <div className="modal-body">
-              <div className="input-label">Amount (USDT)</div>
-              <input className="input mono" type="number" placeholder="Min $5" value={amount} onChange={e => setAmount(e.target.value)} min="5" />
-              {isForexPair && derivedLots > 0 && (
-                <div style={{ fontSize: '.75rem', color: 'var(--accent)', marginTop: '.25rem' }}>= {derivedLots} lot</div>
+              {isForexPair ? (
+                <>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem', marginBottom: '.35rem' }}>
+                    <div className="input-label" style={{ margin: 0 }}>Trade Size</div>
+                    <div className="seg seg-xs" role="group" aria-label="Input mode">
+                      <button type="button" className={lotInputMode === 'usd' ? 'active' : ''} onClick={() => setLotInputMode('usd')}>USD</button>
+                      <button type="button" className={lotInputMode === 'lots' ? 'active' : ''} onClick={() => setLotInputMode('lots')}>Lots</button>
+                    </div>
+                  </div>
+                  {lotInputMode === 'usd' ? (
+                    <>
+                      <input className="input mono" type="number" placeholder="Min $5" value={amount} onChange={e => { setAmount(e.target.value); setLotSize(''); }} min="5" />
+                      {derivedLots > 0 && <div style={{ fontSize: '.75rem', color: 'var(--accent)', marginTop: '.25rem' }}>= {derivedLots} lot</div>}
+                    </>
+                  ) : (
+                    <>
+                      <input className="input mono" type="number" placeholder="0.01" step="0.01" value={lotSize}
+                        onChange={e => { setLotSize(e.target.value); const l = parseFloat(e.target.value) || 0; setAmount(l > 0 ? String(Math.round(l * 100 * 5)) : ''); }} min="0.01" />
+                      <div style={{ display: 'flex', gap: '.35rem', marginTop: '.4rem' }}>
+                        {LOT_PRESETS.map(l => (
+                          <button key={l} type="button" className="chip pct-btn" onClick={() => { setLotSize(String(l)); setAmount(String(Math.round(l * 100 * 5))); }}>
+                            {l}
+                          </button>
+                        ))}
+                      </div>
+                      {parseFloat(amount) > 0 && <div style={{ fontSize: '.75rem', color: 'var(--text3)', marginTop: '.25rem' }}>= ${amount} USDT margin</div>}
+                    </>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="input-label">Amount (USDT)</div>
+                  <input className="input mono" type="number" placeholder="Min $5" value={amount} onChange={e => setAmount(e.target.value)} min="5" />
+                </>
               )}
               {walletConnected && (
                 <div style={{ display: 'flex', gap: '.35rem', marginTop: '.4rem', marginBottom: '.75rem' }}>
                   {[25, 50, 75, 100].map(pct => (
-                    <button key={pct} type="button" onClick={() => setAmount(((currentBalance * pct) / 100).toFixed(2))} className="chip pct-btn">
+                    <button key={pct} type="button" onClick={() => { setAmount(((currentBalance * pct) / 100).toFixed(2)); setLotSize(''); setLotInputMode('usd'); }} className="chip pct-btn">
                       {pct === 100 ? 'Max' : `${pct}%`}
                     </button>
                   ))}
@@ -1143,11 +1328,15 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
                       </div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '.3rem' }}>
                         <span className="muted">Payout</span>
-                        <span className="mono" style={{ color: 'var(--accent)' }}>85%</span>
+                        <span className="mono" style={{ color: 'var(--accent)' }}>{binaryPayoutPercent}%</span>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '.3rem' }}>
+                        <span className="muted">If correct</span>
+                        <span className="mono" style={{ color: 'var(--accent)' }}>+${(parseFloat(binaryInvestment) * (binaryPayoutPercent / 100)).toFixed(2)} profit (total ${(parseFloat(binaryInvestment) * (1 + binaryPayoutPercent / 100)).toFixed(2)})</span>
                       </div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: '.3rem', borderTop: '1px solid var(--border)' }}>
-                        <span className="muted">Potential profit</span>
-                        <span className="mono" style={{ color: 'var(--accent)' }}>+${(parseFloat(binaryInvestment) * 0.85).toFixed(2)}</span>
+                        <span className="muted">If incorrect</span>
+                        <span className="mono" style={{ color: 'var(--danger)' }}>-${parseFloat(binaryInvestment).toFixed(2)} (lose stake)</span>
                       </div>
                     </div>
                   )}
@@ -1155,7 +1344,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
                   <button className={`btn ${direction === 'buy' ? 'btn-buy' : 'btn-sell'} btn-full`} onClick={openTrade} disabled={loading}>
                     {loading ? 'Placing...' : `${direction === 'buy' ? '▲ UP' : '▼ DOWN'} ${selected}`}
                   </button>
-                  <div style={{ textAlign: 'center', fontSize: '.72rem', color: 'var(--text3)', marginTop: '.4rem' }}>85% payout · Fixed risk</div>
+                  <div style={{ textAlign: 'center', fontSize: '.72rem', color: 'var(--text3)', marginTop: '.4rem' }}>{binaryPayoutPercent}% payout · Fixed risk</div>
                 </>
               ) : (
                 <>

@@ -2,9 +2,9 @@ import { connectToDatabase } from '../../lib/mongodb';
 import { getFreshExecutionPrice, ASSETS } from '../../lib/prices';
 import { isRateLimited } from '../../lib/security';
 import { getSessionWallet } from '../../lib/userAuth';
+import { getConfig } from '../../lib/platformConfig';
 
 const ALLOWED_DURATIONS = [30, 60, 300, 900, 1800, 3600];
-const PAYOUT_PERCENT = 85;
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -62,6 +62,8 @@ export default async function handler(req, res) {
     const marketPrice = await getFreshExecutionPrice(db, symbol);
     if (!marketPrice) return res.status(503).json({ error: 'Price unavailable for this asset. Please try again.' });
 
+    const { binary_payout_percent } = await getConfig(db, 'binary_payout_percent');
+
     // --- Conditional balance debit (race-safe) ---
     const debit = await db.collection('users').updateOne(
       { walletAddress, [balanceField]: { $gte: inv } },
@@ -80,7 +82,7 @@ export default async function handler(req, res) {
       direction,
       investment: inv,
       strikePrice: marketPrice,
-      payoutPercent: PAYOUT_PERCENT,
+      payoutPercent: binary_payout_percent,
       durationSeconds: duration,
       tradeType: 'binary',
       status: 'open',

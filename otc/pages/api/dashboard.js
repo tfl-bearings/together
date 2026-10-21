@@ -88,6 +88,14 @@ export default async function handler(req, res) {
       .toArray();
     const binaryWithMeta = openBinary.map(t => ({ ...t, tradeType: 'binary', pnl: 0 }));
 
+    // Settled binary trades for history (last 50)
+    const settledBinary = await db.collection('binary_trades')
+      .find({ walletAddress: wallet, status: 'settled' })
+      .sort({ closedAt: -1 })
+      .limit(50)
+      .toArray();
+    const settledBinaryWithMeta = settledBinary.map(t => ({ ...t, tradeType: 'binary' }));
+
     // Pending orders
     const pendingOrders = await db.collection('pending_orders')
       .find({ walletAddress: wallet, status: 'pending' })
@@ -112,6 +120,7 @@ export default async function handler(req, res) {
       openTrades: allOpen,
       pendingOrders,
       closedTrades: closedWithFees,
+      settledBinaryTrades: settledBinaryWithMeta,
       tradesToday,
       maxTradesPerDay: max_trades_per_day,
       stats: {
