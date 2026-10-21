@@ -463,6 +463,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
       const res = await fetch('/api/prices');
       const data = await res.json();
       if (data.assets) setAssets(data.assets);
+      if (typeof data.spreadPercent === 'number') setSpreadPercent(data.spreadPercent);
     } catch (_) {}
     setRefreshing(false);
   }, []);
@@ -498,10 +499,15 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
 
   const asset = assets[selected];
   const price = (isChartable(asset?.category) && livePrice) || asset?.price || 0;
-  const bidPrice = asset?.bid || price * (1 - spreadPercent / 100);
-  const askPrice = asset?.ask || price * (1 + spreadPercent / 100);
+  const spreadFrac = spreadPercent / 100;
+  const bidPrice = price * (1 - spreadFrac);
+  const askPrice = price * (1 + spreadFrac);
   const displayPrice = direction === 'buy' ? askPrice : bidPrice;
   const isStale = asset?.stale === true;
+  const closingPrice = (t) => {
+    const mid = (t.symbol === selected && price) || assets[t.symbol]?.price || t.currentPrice || t.entryPrice;
+    return t.direction === 'buy' ? mid * (1 - spreadFrac) : mid * (1 + spreadFrac);
+  };
   const isForexPair = isForex(selected);
   const forexSpec = isForexPair ? FOREX_SPECS[selected] : null;
   const derivedLots = isForexPair ? amountToLots(parseFloat(amount) || 0) : 0;
@@ -511,9 +517,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
   const openPositions = demoMode ? (demoData?.openTrades || []) : userTrades.filter(t => t.status === 'open');
   const unrealizedPnl = openPositions.reduce((sum, t) => {
     if (t.tradeType === 'binary') return sum;
-    const a = assets[t.symbol];
-    const midPx = t.currentPrice || a?.price || t.entryPrice;
-    const closePx = t.direction === 'buy' ? (a?.bid || midPx) : (a?.ask || midPx);
+    const closePx = closingPrice(t);
     if (!closePx || !t.entryPrice) return sum;
     if (t.lots && isForex(t.symbol)) {
       return sum + calculateForexPnL(t.symbol, t.direction, t.lots, t.entryPrice, closePx);
@@ -922,9 +926,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
                         <thead><tr><th>Asset</th><th>Dir</th><th>Entry</th><th>Current</th><th>Size</th><th>SL / TP</th><th>P&L</th><th></th></tr></thead>
                         <tbody>
                           {forexPositions.map(t => {
-                            const ta = assets[t.symbol];
-                            const midPx = t.currentPrice || ta?.price || t.entryPrice;
-                            const currentPx = t.direction === 'buy' ? (ta?.bid || midPx) : (ta?.ask || midPx);
+                            const currentPx = closingPrice(t);
                             let pnl;
                             if (t.lots && isForex(t.symbol) && currentPx && t.entryPrice) {
                               try { pnl = calculateForexPnL(t.symbol, t.direction, t.lots, t.entryPrice, currentPx); } catch (_) { pnl = t.pnl || 0; }
