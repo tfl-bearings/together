@@ -29,11 +29,13 @@ export const INTERNAL_COPY = {
   ],
   riskExecAlgobot:
     'AlgoBot is different. Trades placed automatically by AlgoBot are routed to the Binance exchange and executed on its live market. Bitget FX Markets is not the counterparty to those trades and, like any trade on a live market, they can be affected by slippage and partial fills.',
-  homeBadge: 'INSTANT EXECUTION, NO SLIPPAGE',
+  // Not "no slippage": orders fill at the live price when they reach the
+  // server, which can differ from the price that was on screen.
+  homeBadge: 'INSTANT EXECUTION AT LIVE PRICES',
   homeHero: 'Live prices and instant execution. No volatility surprises — trade in stable USDT.',
   homeExecTitle: 'Trades execute against Bitget FX Markets, not a public order book.',
   homeExecBody:
-    'We quote you a price (market price plus a spread) and take the other side of your trade. This is how we offer instant execution with no slippage — but it also means your gains and losses are settled directly against our pool, not matched with another trader. AlgoBot trades are the exception: they are placed on the real exchange, where Bitget FX Markets is not your counterparty.',
+    'We quote you a price (market price plus a spread) and take the other side of your trade. This is how we offer instant execution — but it also means your gains and losses are settled directly against our pool, not matched with another trader. AlgoBot trades are the exception: they are placed on the real exchange, where Bitget FX Markets is not your counterparty.',
 };
 
 export const LIVE_COPY = {

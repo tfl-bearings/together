@@ -1,5 +1,6 @@
 import PublicLayout from '../components/PublicLayout';
 import Link from 'next/link';
+import { SUPPORT_EMAIL } from '../lib/siteInfo';
 
 export default function RefundPolicy(props) {
   return (
@@ -26,7 +27,7 @@ export default function RefundPolicy(props) {
         <p>If you believe you were charged in error (for example a duplicate subscription charge), contact support with details and we will investigate and correct genuine errors. [Insert the window and process for raising a billing dispute.]</p>
 
         <h2>6. Contact</h2>
-        <p>For refund or billing questions, contact [support@bitgetfxmarkets.com].</p>
+        <p>For refund or billing questions, contact <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.</p>
 
         <p style={{ marginTop:'2rem', fontSize:'.85rem' }}>See also our <Link href="/terms">Terms of Service</Link> and <Link href="/privacy">Privacy Policy</Link>.</p>
       </div>

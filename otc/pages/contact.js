@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import PublicLayout, { PageHero } from '../components/PublicLayout';
 import Icon from '../components/Icon';
+import { SUPPORT_EMAIL } from '../lib/siteInfo';
 
 // Sends a support ticket through /api/support. When the visitor is logged in,
 // the server links the ticket to their account (from the session cookie) and
@@ -83,7 +84,7 @@ export default function Contact(props) {
                 ) : (
                   <p style={{ color: 'var(--text2)', marginTop: '.75rem' }}>
                     You weren&apos;t logged in, so this message isn&apos;t linked to an account and our reply can&apos;t appear on a Support page.
-                    If you have an account, you can also log in and message us from Support.
+                    If you have an account, you can also log in and message us from Support, or email {SUPPORT_EMAIL}.
                   </p>
                 )}
                 <div className="ct-actions" style={{ justifyContent: 'center' }}>
@@ -150,6 +151,14 @@ export default function Contact(props) {
                   </div>
                 </>
               )}
+            </div>
+
+            <div className="pub-card flat">
+              <h3><Icon name="mail" size={18} /> Email us</h3>
+              <p>
+                <a href={`mailto:${SUPPORT_EMAIL}`} className="pub-link" style={{ display: 'inline', wordBreak: 'break-all' }}>{SUPPORT_EMAIL}</a>
+              </p>
+              <p>For questions about an account, write from the email address you registered with.</p>
             </div>
 
             <div className="pub-card flat">

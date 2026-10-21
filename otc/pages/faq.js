@@ -4,6 +4,7 @@ import PublicLayout, { PageHero } from '../components/PublicLayout';
 import Icon from '../components/Icon';
 import { useTradingConfig, Val, usd, pct, spreadGap } from '../components/publicData';
 import { COPY } from '../lib/siteCopy';
+import { SUPPORT_EMAIL } from '../lib/siteInfo';
 import { MARGIN_PER_MICRO_LOT } from '../lib/forexSpecs';
 import { DEMO_BALANCE_MIN, DEMO_BALANCE_MAX, BINARY_DURATIONS_SECONDS, ALGOBOT_SUBSCRIPTION_DAYS } from '../lib/limits';
 
@@ -134,7 +135,7 @@ const FAQ = [
         </ul>
       ) },
       { q: 'How do I contact support?', a: () => (
-        <p>If you have an account, log in and open <strong>Support</strong>: your conversation and our replies stay there. You can also send us a message from the <Link href="/contact">Contact</Link> page.</p>
+        <p>If you have an account, log in and open <strong>Support</strong>: your conversation and our replies stay there. You can also send us a message from the <Link href="/contact">Contact</Link> page, or email <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.</p>
       ) },
     ],
   },

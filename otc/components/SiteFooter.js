@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import Icon from './Icon';
 import { COPY } from '../lib/siteCopy';
+import { SUPPORT_EMAIL } from '../lib/siteInfo';
 import { MARKET_LINKS } from './SiteHeader';
 
 const COLUMNS = [
@@ -37,6 +38,7 @@ export default function SiteFooter() {
               <span>Bitget FX <span className="brand-accent">Markets</span></span>
             </Link>
             <p>Trade forex, gold, silver, crypto and US stocks from one USDT balance, in your browser.</p>
+            <a href={`mailto:${SUPPORT_EMAIL}`} className="site-footer-mail"><Icon name="mail" size={15} /> {SUPPORT_EMAIL}</a>
           </div>
           {COLUMNS.map(col => (
             <div key={col.title} className="site-footer-col">
@@ -74,6 +76,8 @@ const FOOTER_CSS = `
   .site-footer-inner { max-width: 1200px; margin: 0 auto; padding: 3.5rem 2rem 2rem; }
   .site-footer-top { display: grid; grid-template-columns: 1.5fr repeat(4, 1fr); gap: 2.5rem; margin-bottom: 2.5rem; }
   .site-footer-brand p { font-size: .85rem; color: var(--text3); line-height: 1.65; margin-top: .85rem; max-width: 300px; }
+  .site-footer-mail { display: inline-flex; align-items: center; gap: .45rem; margin-top: .9rem; font-size: .85rem; color: var(--text2); transition: color .15s; word-break: break-all; }
+  .site-footer-mail:hover { color: var(--accent); }
   .site-footer-col h2 { font-size: .75rem; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--text2); margin-bottom: .85rem; }
   .site-footer-col a { display: block; font-size: .875rem; color: var(--text3); padding: .3rem 0; transition: color .15s; }
   .site-footer-col a:hover { color: var(--accent); }

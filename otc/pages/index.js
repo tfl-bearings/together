@@ -13,7 +13,7 @@ const SHOWCASE = ['BTC', 'ETH', 'SOL', 'BNB', 'XRP', 'GOLD', 'SILVER', 'AAPL', '
 const STEPS = [
   { num: '01', title: 'Register', desc: 'Create your free account in under a minute. No complex verification needed to get started.', icon: 'shield' },
   { num: '02', title: 'Fund Your Account', desc: 'Deposit USDT via BEP-20 or TRC-20 network. Verified deposits are credited instantly.', icon: 'wallet' },
-  { num: '03', title: 'Begin Trading', desc: 'Access all 17+ instruments from a single USDT balance. Trade crypto, metals, stocks and forex.', icon: 'chart' },
+  { num: '03', title: 'Begin Trading', desc: 'Access all 17 instruments from a single USDT balance. Trade crypto, metals, stocks and forex.', icon: 'chart' },
 ];
 
 const INSTRUMENTS = [
@@ -24,12 +24,12 @@ const INSTRUMENTS = [
 ];
 
 const FEATURES = [
-  { icon: 'bolt', title: 'Instant Execution', desc: 'No slippage, no requotes. Your trades execute at the price you see on screen.' },
+  { icon: 'bolt', title: 'Instant Execution', desc: 'Market orders fill straight away at the live price when they reach our server. With no live price, an order is refused rather than filled at an old one.' },
   { icon: 'shield', title: 'Secure Platform', desc: 'All balances held in USDT with company-controlled custodial wallets and multi-layer security.' },
   { icon: 'chart', title: 'All Markets, One Place', desc: 'Crypto, gold, silver, stocks and forex — trade them all from a single unified balance.' },
   { icon: 'sliders', title: 'Risk Management', desc: 'Set stop loss and take profit on any position — at entry or any time while it is open.' },
   { icon: 'refresh', title: 'Real-Time Data', desc: 'Live prices from multiple top-tier data providers with updates every 30 seconds.' },
-  { icon: 'chat', title: '24/7 Support', desc: 'A dedicated support team is available around the clock to assist you with any questions.' },
+  { icon: 'chat', title: 'Real Support', desc: 'Message our team from the Support page in your account or the Contact page, and keep the whole conversation in one place.' },
 ];
 
 const PAYMENTS = [
@@ -39,16 +39,10 @@ const PAYMENTS = [
   { icon: 'shield', title: 'Security First', desc: 'Rate limiting, encrypted sessions and manual withdrawal review protect your funds.' },
 ];
 
-const REVIEWS = [
-  { name: 'Rahul M.', role: 'Day Trader', text: 'The instant execution is exactly what I needed. No slippage on my forex trades and the USDT settlement keeps things simple and predictable.' },
-  { name: 'Sarah K.', role: 'Crypto Investor', text: 'I can trade gold and stocks from the same USDT balance as my crypto. The interface is clean, professional and easy to navigate.' },
-  { name: 'James L.', role: 'Swing Trader', text: 'Stop loss and take profit work perfectly. I set my levels and the platform handles the rest. Very responsive support team.' },
-];
-
 const FAQS = [
-  { q: 'What assets can I trade?', a: '17+ instruments across four categories: 5 cryptocurrencies (BTC, ETH, SOL, BNB, XRP), 2 precious metals (Gold, Silver), 4 US stocks (AAPL, TSLA, AMZN, NVDA), and 6 forex pairs (EUR/USD, GBP/USD, USD/JPY, AUD/USD, USD/CAD, USD/CHF).' },
+  { q: 'What assets can I trade?', a: '17 instruments across four categories: 5 cryptocurrencies (BTC, ETH, SOL, BNB, XRP), 2 precious metals (Gold, Silver), 4 US stocks (AAPL, TSLA, AMZN, NVDA), and 6 forex pairs (EUR/USD, GBP/USD, USD/JPY, AUD/USD, USD/CAD, USD/CHF).' },
   { q: 'How do deposits work?', a: 'Send USDT to our deposit address via BEP-20 (BSC) or TRC-20 (TRON) network. BEP-20 deposits are auto-verified and credited instantly. TRC-20 deposits go through manual verification, typically within 30 minutes.' },
-  { q: 'What are the trading fees?', a: (s) => `We charge a spread: ${s.lot}% on gold, silver and forex, and ${s.base}% on crypto and stocks. There are no commissions, no account fees, and no hidden charges. Overnight positions may incur a small holding fee.` },
+  { q: 'What are the trading fees?', a: (s) => `We charge a spread: ${s.lot}% on gold, silver and forex, and ${s.base}% on crypto and stocks. There are no commissions and no account fees. Positions held past 00:00 UTC pay a small overnight fee, and each withdrawal has a small fixed fee. The FAQ page lists the current amounts.` },
   { q: 'Is my money safe?', a: 'Your USDT is held in company-controlled custodial wallets. All withdrawals are manually reviewed for security. The platform uses rate limiting, session encryption and multi-layer protection to safeguard your funds.' },
 ];
 
@@ -73,18 +67,6 @@ function AssetIcon({ symbol, icon, category, size = 36 }) {
   return (
     <span className="lp-mkt-icon" style={{ width: size, height: size, fontSize: icon?.length > 2 ? size * 0.28 : icon?.length > 1 ? size * 0.34 : size * 0.48 }}>
       {icon || symbol?.slice(0, 2)}
-    </span>
-  );
-}
-
-function Stars() {
-  return (
-    <span className="lp-stars">
-      {[...Array(5)].map((_, i) => (
-        <svg key={i} width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="none">
-          <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
-        </svg>
-      ))}
     </span>
   );
 }
@@ -171,7 +153,7 @@ export default function Landing({ theme, onToggleTheme, walletConnected, onLogin
       <Head>
         <title>Bitget FX Markets — Trade Crypto, Metals, Stocks & Forex with USDT</title>
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-        <meta name="description" content="Trade 17+ instruments across crypto, precious metals, US stocks, and forex from a single USDT balance. Instant execution, no slippage." />
+        <meta name="description" content="Trade 17 instruments across forex, gold and silver, crypto and US stocks from a single USDT balance, with instant execution at live prices." />
       </Head>
 
       <style>{`
@@ -289,17 +271,6 @@ export default function Landing({ theme, onToggleTheme, walletConnected, onLogin
         .lp-pay h3 { font-size: 1rem; font-weight: 700; margin-bottom: .4rem; }
         .lp-pay p { font-size: .84rem; color: var(--text2); line-height: 1.6; }
 
-        /* ========== REVIEWS ========== */
-        .lp-rev-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; }
-        .lp-rev { padding: 1.75rem 1.5rem; border-radius: 20px; background: var(--surface2); border: 1px solid var(--border); }
-        .lp-stars { display: inline-flex; gap: 2px; color: var(--gold); margin-bottom: .85rem; }
-        .lp-rev-text { font-size: .9rem; color: var(--text2); line-height: 1.7; margin-bottom: 1.25rem; font-style: italic; }
-        .lp-rev-author { display: flex; align-items: center; gap: .65rem; }
-        .lp-rev-avatar { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-size: .8rem; font-weight: 700;
-          background: linear-gradient(135deg, var(--accent), var(--blue)); color: var(--on-accent); }
-        .lp-rev-name { font-size: .875rem; font-weight: 600; }
-        .lp-rev-role { font-size: .75rem; color: var(--text3); }
-
         /* ========== FAQ ========== */
         .lp-faq-list { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: .5rem; }
         .lp-faq-item { border-radius: 16px; background: var(--surface2); border: 1px solid var(--border); overflow: hidden; transition: border-color .2s; }
@@ -344,7 +315,6 @@ export default function Landing({ theme, onToggleTheme, walletConnected, onLogin
           .lp-inst-grid { grid-template-columns: 1fr; }
           .lp-feat-grid { grid-template-columns: 1fr; }
           .lp-pay-grid { grid-template-columns: 1fr; gap: 1rem; }
-          .lp-rev-grid { grid-template-columns: 1fr; }
           .lp-hero-stats { gap: 1.5rem; padding-top: 2rem; }
           .lp-stats-row { gap: 2rem; }
           .lp-hero-ctas .btn { width: 100%; }
@@ -377,7 +347,7 @@ export default function Landing({ theme, onToggleTheme, walletConnected, onLogin
           <div className="lp-hero-inner">
             <div className="lp-badge"><Icon name="bolt" size={13} /> {COPY.homeBadge}</div>
             <h1 className="lp-h1">Trade With <span className="lp-cyan">Trust</span>,<br />Grow With <span className="lp-grad">Confidence</span></h1>
-            <p className="lp-hero-sub">Access 17+ global instruments — crypto, precious metals, US stocks, and forex — all from a single USDT balance with instant execution and no slippage.</p>
+            <p className="lp-hero-sub">Trade 17 global instruments — forex, gold and silver, crypto and US stocks — all from a single USDT balance, with instant execution at live prices.</p>
             <div className="lp-hero-ctas">
               <AccountCta walletConnected={walletConnected} onSignup={onSignup} />
               <Link href="/markets" className="btn btn-secondary">View Markets</Link>
@@ -394,9 +364,9 @@ export default function Landing({ theme, onToggleTheme, walletConnected, onLogin
 
           {/* Stats */}
           <div className="lp-hero-stats">
-            <div className="lp-hero-stat"><div className="lp-hero-stat-val">17+</div><div className="lp-hero-stat-label">Trading Instruments</div></div>
+            <div className="lp-hero-stat"><div className="lp-hero-stat-val">17</div><div className="lp-hero-stat-label">Trading Instruments</div></div>
             <div className="lp-hero-stat"><div className="lp-hero-stat-val">{spreads.lot}%</div><div className="lp-hero-stat-label">Gold &amp; FX Spreads</div></div>
-            <div className="lp-hero-stat"><div className="lp-hero-stat-val">24/7</div><div className="lp-hero-stat-label">Trading Access</div></div>
+            <div className="lp-hero-stat"><div className="lp-hero-stat-val">24/7</div><div className="lp-hero-stat-label">Crypto Trading</div></div>
             <div className="lp-hero-stat"><div className="lp-hero-stat-val">USDT</div><div className="lp-hero-stat-label">Stable Settlement</div></div>
           </div>
         </section>
@@ -446,7 +416,10 @@ export default function Landing({ theme, onToggleTheme, walletConnected, onLogin
           <div className="lp-mkt-grid">
             {filtered.map(sym => {
               const a = prices[sym];
-              const priceFmt = a ? fmtPrice(a.price, a.category) : null;
+              // Same rule as the trade page: a non-crypto instrument without an
+              // executable price is paused there, so no price is shown here either.
+              const paused = !!a && a.category !== 'crypto' && a.executable === false;
+              const priceFmt = a && !paused ? fmtPrice(a.price, a.category) : null;
               const up = (a?.change24h || 0) >= 0;
               return (
                 <Link key={sym} href={`/trade?asset=${sym}`} className="lp-mkt-card">
@@ -471,6 +444,8 @@ export default function Landing({ theme, onToggleTheme, walletConnected, onLogin
                         )}
                       </div>
                     </>
+                  ) : paused ? (
+                    <div className="lp-mkt-unavail" title="The live price feed for this instrument is unavailable, so trading on it is paused.">Paused: live price unavailable</div>
                   ) : a && !priceFmt ? (
                     <div className="lp-mkt-unavail">Price unavailable</div>
                   ) : (
@@ -543,32 +518,8 @@ export default function Landing({ theme, onToggleTheme, walletConnected, onLogin
           </div>
         </section>
 
-        {/* ===== REVIEWS ===== */}
-        <div className="lp-section">
-          <div className="lp-section-head">
-            <div className="lp-tag"><Stars /> Trusted by Traders</div>
-            <h2 className="lp-section-title">What Our Traders Say</h2>
-            <p className="lp-section-desc">Real feedback from real traders using our platform every day.</p>
-          </div>
-          <div className="lp-rev-grid">
-            {REVIEWS.map(r => (
-              <div key={r.name} className="lp-rev">
-                <Stars />
-                <p className="lp-rev-text">&ldquo;{r.text}&rdquo;</p>
-                <div className="lp-rev-author">
-                  <div className="lp-rev-avatar">{r.name.charAt(0)}</div>
-                  <div>
-                    <div className="lp-rev-name">{r.name}</div>
-                    <div className="lp-rev-role">{r.role}</div>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
         {/* ===== FAQ ===== */}
-        <section className="lp-section-alt">
+        <section>
           <div className="lp-section">
             <div className="lp-section-head">
               <div className="lp-tag"><Icon name="chat" size={13} /> FAQ</div>
@@ -589,13 +540,13 @@ export default function Landing({ theme, onToggleTheme, walletConnected, onLogin
           </div>
         </section>
 
-        {/* ===== STATS ===== */}
+        {/* ===== STATS (facts about the platform, not claims about users) ===== */}
         <section className="lp-section-alt lp-stats-section">
           <div className="lp-stats-row">
-            <div className="lp-stat"><div className="lp-stat-val">5+</div><div className="lp-stat-label">Years Experience</div></div>
-            <div className="lp-stat"><div className="lp-stat-val">10K+</div><div className="lp-stat-label">Active Traders</div></div>
-            <div className="lp-stat"><div className="lp-stat-val">17+</div><div className="lp-stat-label">Instruments</div></div>
-            <div className="lp-stat"><div className="lp-stat-val">100%</div><div className="lp-stat-label">Secure Platform</div></div>
+            <div className="lp-stat"><div className="lp-stat-val">17</div><div className="lp-stat-label">Instruments</div></div>
+            <div className="lp-stat"><div className="lp-stat-val">4</div><div className="lp-stat-label">Markets</div></div>
+            <div className="lp-stat"><div className="lp-stat-val">0.01</div><div className="lp-stat-label">Smallest lot</div></div>
+            <div className="lp-stat"><div className="lp-stat-val">USDT</div><div className="lp-stat-label">One account currency</div></div>
           </div>
         </section>
 
@@ -603,7 +554,7 @@ export default function Landing({ theme, onToggleTheme, walletConnected, onLogin
         <section className="lp-cta">
           <div className="lp-cta-inner">
             <h2>Ready to Start Trading?</h2>
-            <p>Join thousands of traders and access global markets with USDT.</p>
+            <p>Trade forex, gold, crypto and US stocks from one USDT balance.</p>
             <Link href="/trade" className="btn btn-primary" style={{ fontSize: '1rem', padding: '1rem 2.5rem' }}>Start Trading Now <Icon name="arrow" size={16} /></Link>
           </div>
         </section>
