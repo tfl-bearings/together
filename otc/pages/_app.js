@@ -216,7 +216,7 @@ export default function App({ Component, pageProps }) {
 
   if (maintenance && !isPublicPage) {
     return (
-      <div style={{ minHeight:'100vh', background:'#0D0D0D', display:'flex', alignItems:'center', justifyContent:'center', padding:'2rem', fontFamily: geistSans.style.fontFamily }}>
+      <div style={{ minHeight:'100vh', background:'#06091a', display:'flex', alignItems:'center', justifyContent:'center', padding:'2rem', fontFamily: geistSans.style.fontFamily }}>
         <div style={{ textAlign:'center', maxWidth:'480px' }}>
           <div style={{ fontSize:'1.6rem', fontWeight:700, letterSpacing:'-.02em', color:'#ECEFF4', marginBottom:'1.25rem' }}>
             Bitget FX <span style={{ color:'#00D4AA' }}>Markets</span>
@@ -243,9 +243,9 @@ export default function App({ Component, pageProps }) {
           color-scheme: dark;
           --font-sans: ${geistSans.style.fontFamily}, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
           --font-mono: ${geistMono.style.fontFamily}, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-          --bg: #0D0D0D; --surface: #141414; --surface2: #1A1A1A; --surface3: #222222; --raised: #262626;
-          --border: #2A2A2A; --border-strong: #363636;
-          --text: #EAEAEA; --text2: #9B9B9B; --text3: #6B6B6B;
+          --bg: #06091a; --surface: #0c1225; --surface2: #111a2e; --surface3: #182440; --raised: #1c2845;
+          --border: #1e2e4c; --border-strong: #2a4065;
+          --text: #e4e8f1; --text2: #8494b2; --text3: #5a6d8e;
           --accent: #00D4AA; --accent-hover: #00E8BB; --accent-bg: rgba(0,212,170,0.10); --on-accent: #00201A;
           --danger: #F75467; --danger-bg: rgba(247,84,103,0.10); --on-danger: #23060D;
           --warning: #F5B544; --warning-bg: rgba(245,181,68,0.10);
@@ -259,9 +259,9 @@ export default function App({ Component, pageProps }) {
         }
         [data-theme="light"] {
           color-scheme: light;
-          --bg: #F5F5F5; --surface: #F0F0F0; --surface2: #FFFFFF; --surface3: #E8E8E8; --raised: #FFFFFF;
-          --border: #E0E0E0; --border-strong: #CCCCCC;
-          --text: #111111; --text2: #555555; --text3: #888888;
+          --bg: #f3f5f9; --surface: #ebeef4; --surface2: #FFFFFF; --surface3: #e2e6ef; --raised: #FFFFFF;
+          --border: #d8dce6; --border-strong: #c4cad8;
+          --text: #0c1325; --text2: #4a5568; --text3: #7a8599;
           --accent: #00A882; --accent-hover: #009070; --accent-bg: rgba(0,168,130,0.08); --on-accent: #FFFFFF;
           --danger: #D42D4E; --danger-bg: rgba(212,45,78,0.08); --on-danger: #FFFFFF;
           --warning: #B36800; --warning-bg: rgba(179,104,0,0.10);

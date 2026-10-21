@@ -1,7 +1,7 @@
 import { connectToDatabase } from '../../../lib/mongodb';
 import { getFreshExecutionPrice, applySpread, ASSETS } from '../../../lib/prices';
 import { getConfig } from '../../../lib/platformConfig';
-import { isForex, lotSizeToMargin } from '../../../lib/forexSpecs';
+import { isForex, amountToLots } from '../../../lib/forexSpecs';
 
 // Checks all pending orders and triggers them when their price condition is met.
 // When triggered, the order is executed as a market trade at the current price
@@ -116,14 +116,9 @@ export default async function handler(req, res) {
       const entryPrice = applySpread(marketPrice, direction, spread_percent);
 
       const forexPair = isForex(order.symbol);
-      let margin, totalExposure;
-      if (forexPair && order.lots) {
-        margin = lotSizeToMargin(order.symbol, order.lots, marketPrice, effectiveLeverage);
-        totalExposure = margin * effectiveLeverage;
-      } else {
-        margin = order.amount || 0;
-        totalExposure = margin * effectiveLeverage;
-      }
+      const margin = order.amount || 0;
+      const totalExposure = margin * effectiveLeverage;
+      const lotSize = forexPair ? amountToLots(margin) : null;
 
       // Atomic balance debit
       const debit = await db.collection('users').updateOne(
@@ -151,7 +146,7 @@ export default async function handler(req, res) {
         symbol: order.symbol,
         direction,
         amount: margin,
-        lots: forexPair && order.lots ? order.lots : undefined,
+        lots: lotSize || undefined,
         leverage: effectiveLeverage,
         exposure: totalExposure,
         entryPrice,

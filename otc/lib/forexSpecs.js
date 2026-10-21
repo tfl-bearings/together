@@ -86,3 +86,8 @@ export function isForex(symbol) {
 
 /** Common lot-size presets for the UI. */
 export const LOT_PRESETS = [0.01, 0.02, 0.03, 0.05, 0.1, 0.5, 1.0];
+
+/** Derive lot size from a dollar trade amount ($5 per 0.01 lot). */
+export function amountToLots(amount) {
+  return Math.floor(amount / 5) / 100;
+}

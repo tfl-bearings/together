@@ -4,7 +4,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { ChartToolsStyles, DrawingToolbar, DrawingCanvas, useDrawings } from '../components/ChartDrawingTools';
 import Icon from '../components/Icon';
-import { isForex, FOREX_SPECS, LOT_PRESETS, lotSizeToMargin, calculateForexPnL } from '../lib/forexSpecs';
+import { isForex, FOREX_SPECS, calculateForexPnL, amountToLots } from '../lib/forexSpecs';
 
 const DEMO_GUIDE_KEY = 'bfxm_demo_guide_dismissed';
 import { PALETTE, intervalToSeconds } from '../lib/chartDrawings';
@@ -35,7 +35,7 @@ function readChartTheme() {
   const v = (name, fallback) => s.getPropertyValue(name).trim() || fallback;
   return {
     text: v('--text3', '#7C8597'), grid: v('--chart-grid', 'rgba(255,255,255,0.045)'), border: v('--border', '#1D232D'),
-    up: v('--accent', '#00D4AA'), down: v('--danger', '#F75467'), label: v('--raised', '#262626'), font: v('--font-mono', 'monospace'),
+    up: v('--accent', '#00D4AA'), down: v('--danger', '#F75467'), label: v('--raised', '#1c2845'), font: v('--font-mono', 'monospace'),
   };
 }
 
@@ -90,7 +90,7 @@ function TradingViewChart({ symbol, tvSymbol }) {
         theme: isDark ? 'dark' : 'light',
         style: '1',
         locale: 'en',
-        toolbar_bg: isDark ? '#0D0D0D' : '#F5F5F5',
+        toolbar_bg: isDark ? '#06091a' : '#f3f5f9',
         enable_publishing: false,
         hide_side_toolbar: true,
         allow_symbol_change: false,
@@ -359,7 +359,6 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
   const [guideDismissed, setGuideDismissed] = useState(true);
   const [chartFullscreen, setChartFullscreen] = useState(false);
   const [tradeMode, setTradeMode] = useState('standard');
-  const [lots, setLots] = useState('0.01');
   const [binaryDuration, setBinaryDuration] = useState(60);
   const [binaryInvestment, setBinaryInvestment] = useState('');
   const [orderType, setOrderType] = useState('market');
@@ -471,8 +470,8 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
   const displayPrice = direction === 'buy' ? askPrice : bidPrice;
   const isForexPair = isForex(selected);
   const forexSpec = isForexPair ? FOREX_SPECS[selected] : null;
-  const forexMargin = isForexPair && price > 0 ? lotSizeToMargin(selected, parseFloat(lots) || 0, price) : 0;
-  const exposure = isForexPair ? forexMargin : parseFloat(amount || 0);
+  const derivedLots = isForexPair ? amountToLots(parseFloat(amount) || 0) : 0;
+  const exposure = parseFloat(amount || 0);
   const estimatedPnl1Pct = exposure * 0.01;
 
   const openPositions = demoMode ? (demoData?.openTrades || []) : userTrades.filter(t => t.status === 'open');
@@ -544,14 +543,14 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
       return openPendingOrder();
     }
 
-    const tradeAmount = isForexPair ? forexMargin : parseFloat(amount);
-    if (!tradeAmount || tradeAmount <= 0) { setError(isForexPair ? 'Select a lot size' : 'Enter an amount'); return; }
+    const tradeAmount = parseFloat(amount);
+    if (!tradeAmount || tradeAmount < 5) { setError('Minimum trade amount is $5'); return; }
     setLoading(true); setError(''); setSuccess('');
     try {
       const endpoint = demoMode ? '/api/demo-trade' : '/api/open-trade';
       const body = demoMode
-        ? { action: 'open', walletAddress, symbol: selected, direction, amount: tradeAmount, lots: isForexPair ? parseFloat(lots) : undefined, stopLoss: stopLoss || undefined, takeProfit: takeProfit || undefined }
-        : { walletAddress, symbol: selected, direction, amount: tradeAmount, lots: isForexPair ? parseFloat(lots) : undefined, stopLoss: stopLoss || undefined, takeProfit: takeProfit || undefined };
+        ? { action: 'open', walletAddress, symbol: selected, direction, amount: tradeAmount, stopLoss: stopLoss || undefined, takeProfit: takeProfit || undefined }
+        : { walletAddress, symbol: selected, direction, amount: tradeAmount, stopLoss: stopLoss || undefined, takeProfit: takeProfit || undefined };
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -559,7 +558,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
       });
       const data = await res.json();
       if (data.success) {
-        const lotLabel = isForexPair ? ` (${lots} lot)` : '';
+        const lotLabel = isForexPair && derivedLots > 0 ? ` (${derivedLots} lot)` : '';
         setSuccess(`${demoMode ? '[DEMO] ' : ''}${direction.toUpperCase()} ${selected}${lotLabel} opened at $${data.entryPrice?.toFixed(4)} ✓`);
         setAmount(''); setStopLoss(''); setTakeProfit('');
         setConfirmOpen(false);
@@ -585,8 +584,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
           symbol: selected,
           orderType,
           triggerPrice: trigger,
-          lots: isForexPair ? parseFloat(lots) : undefined,
-          amount: !isForexPair ? parseFloat(amount) : undefined,
+          amount: parseFloat(amount),
           stopLoss: stopLoss || undefined,
           takeProfit: takeProfit || undefined,
         }),
@@ -761,19 +759,14 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
               {ORDER_TYPES.map(ot => <option key={ot.value} value={ot.value}>{ot.label}</option>)}
             </select>
           )}
-          {tradeMode === 'standard' && isForexPair && (
-            <div className="lot-input-row">
-              <span style={{ fontSize: '.72rem', color: 'var(--text3)' }}>Lots</span>
-              <input className="input mono lot-mini-input" type="number" step={forexSpec?.lotStep || 0.01}
-                min={forexSpec?.minLot || 0.01} max={forexSpec?.maxLot || 10}
-                value={lots} onChange={e => setLots(e.target.value)} />
-            </div>
-          )}
-          {tradeMode === 'standard' && !isForexPair && (
+          {tradeMode === 'standard' && (
             <div className="lot-input-row">
               <span style={{ fontSize: '.72rem', color: 'var(--text3)' }}>USDT</span>
-              <input className="input mono lot-mini-input" type="number" placeholder="Amount"
-                value={amount} onChange={e => setAmount(e.target.value)} min="10" />
+              <input className="input mono lot-mini-input" type="number" placeholder="Min $5"
+                value={amount} onChange={e => setAmount(e.target.value)} min="5" />
+              {isForexPair && derivedLots > 0 && (
+                <span className="mono" style={{ fontSize: '.65rem', color: 'var(--accent)', whiteSpace: 'nowrap' }}>{derivedLots} lot</span>
+              )}
             </div>
           )}
         </div>
@@ -782,11 +775,11 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
             <>
               <button className="btn btn-sell trade-btn" onClick={() => handleTradeClick('sell')} disabled={loading || !price}>
                 <span className="trade-btn-label">{'▼'} DOWN</span>
-                <span className="trade-btn-price mono">${fmtPrice(bidPrice, asset?.category)}</span>
+                <span className="trade-btn-price mono">${fmtPrice(price, asset?.category)}</span>
               </button>
               <button className="btn btn-buy trade-btn" onClick={() => handleTradeClick('buy')} disabled={loading || !price}>
                 <span className="trade-btn-label">{'▲'} UP</span>
-                <span className="trade-btn-price mono">${fmtPrice(askPrice, asset?.category)}</span>
+                <span className="trade-btn-price mono">${fmtPrice(price, asset?.category)}</span>
               </button>
             </>
           ) : (
@@ -1035,32 +1028,19 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
               <button className="icon-btn" onClick={() => setConfirmOpen(false)}><Icon name="close" size={18} /></button>
             </div>
             <div className="modal-body">
-              {isForexPair ? (
-                <>
-                  <div className="input-label">Lot size</div>
-                  <input className="input mono" type="number" step={forexSpec?.lotStep || 0.01} min={forexSpec?.minLot || 0.01}
-                    max={forexSpec?.maxLot || 10} value={lots} onChange={e => setLots(e.target.value)} />
-                  <div style={{ display: 'flex', gap: '.35rem', marginTop: '.4rem', marginBottom: '.75rem', flexWrap: 'wrap' }}>
-                    {LOT_PRESETS.map(l => (
-                      <button key={l} type="button" className={`chip${parseFloat(lots) === l ? ' chip-active' : ''}`}
-                        onClick={() => setLots(String(l))}>{l}</button>
-                    ))}
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="input-label">Amount (USDT)</div>
-                  <input className="input mono" type="number" placeholder="Min $10" value={amount} onChange={e => setAmount(e.target.value)} min="10" />
-                  {walletConnected && (
-                    <div style={{ display: 'flex', gap: '.35rem', marginTop: '.4rem', marginBottom: '.75rem' }}>
-                      {[25, 50, 75, 100].map(pct => (
-                        <button key={pct} type="button" onClick={() => setAmount(((currentBalance * pct) / 100).toFixed(2))} className="chip pct-btn">
-                          {pct === 100 ? 'Max' : `${pct}%`}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </>
+              <div className="input-label">Amount (USDT)</div>
+              <input className="input mono" type="number" placeholder="Min $5" value={amount} onChange={e => setAmount(e.target.value)} min="5" />
+              {isForexPair && derivedLots > 0 && (
+                <div style={{ fontSize: '.75rem', color: 'var(--accent)', marginTop: '.25rem' }}>= {derivedLots} lot</div>
+              )}
+              {walletConnected && (
+                <div style={{ display: 'flex', gap: '.35rem', marginTop: '.4rem', marginBottom: '.75rem' }}>
+                  {[25, 50, 75, 100].map(pct => (
+                    <button key={pct} type="button" onClick={() => setAmount(((currentBalance * pct) / 100).toFixed(2))} className="chip pct-btn">
+                      {pct === 100 ? 'Max' : `${pct}%`}
+                    </button>
+                  ))}
+                </div>
               )}
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '.5rem', marginBottom: '.75rem' }}>
@@ -1080,38 +1060,34 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
                   <span className="muted">Entry price</span>
                   <span className="mono">${fmtPrice(displayPrice, asset?.category)}</span>
                 </div>
-                {isForexPair ? (
-                  <>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '.3rem' }}>
-                      <span className="muted">Lot size</span>
-                      <span className="mono">{lots} ({((parseFloat(lots)||0) * (forexSpec?.contractSize||100000)).toLocaleString()} units)</span>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '.3rem' }}>
-                      <span className="muted">Margin</span>
-                      <span className="mono">${forexMargin.toFixed(2)} USDT</span>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: '.3rem', borderTop: '1px solid var(--border)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '.3rem' }}>
+                  <span className="muted">Margin</span>
+                  <span className="mono">${parseFloat(amount || 0).toFixed(2)} USDT</span>
+                </div>
+                {isForexPair && derivedLots > 0 && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '.3rem' }}>
+                    <span className="muted">Lot size</span>
+                    <span className="mono">{derivedLots} ({(derivedLots * (forexSpec?.contractSize||100000)).toLocaleString()} units)</span>
+                  </div>
+                )}
+                <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: '.3rem', borderTop: '1px solid var(--border)' }}>
+                  {isForexPair && derivedLots > 0 ? (
+                    <>
                       <span className="muted">{asset?.category === 'metals' ? 'P&L per $1 move' : 'Pip value'}</span>
                       <span className="mono" style={{ color: 'var(--accent)' }}>
                         {asset?.category === 'metals'
-                          ? `$${((parseFloat(lots)||0) * (forexSpec?.contractSize||100)).toFixed(2)}`
-                          : `$${forexSpec?.pipValue ? ((parseFloat(lots)||0) * forexSpec.pipValue).toFixed(2) : '~' + ((parseFloat(lots)||0) * 100000 * (forexSpec?.pipSize||0.0001) / price).toFixed(2)} /pip`
+                          ? `$${(derivedLots * (forexSpec?.contractSize||100)).toFixed(2)}`
+                          : `$${forexSpec?.pipValue ? (derivedLots * forexSpec.pipValue).toFixed(2) : '~' + (derivedLots * 100000 * (forexSpec?.pipSize||0.0001) / price).toFixed(2)} /pip`
                         }
                       </span>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '.3rem' }}>
-                      <span className="muted">Margin</span>
-                      <span className="mono">${parseFloat(amount || 0).toFixed(2)} USDT</span>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: '.3rem', borderTop: '1px solid var(--border)' }}>
+                    </>
+                  ) : (
+                    <>
                       <span className="muted">Est. P&L per 1%</span>
                       <span className="mono" style={{ color: 'var(--accent)' }}>+${estimatedPnl1Pct.toFixed(2)}</span>
-                    </div>
-                  </>
-                )}
+                    </>
+                  )}
+                </div>
               </div>
 
               {error && <div className="alert alert-danger" role="alert" style={{ marginBottom: '.5rem' }}><Icon name="alert" size={16} /><div className="alert-body">{error}</div></div>}
@@ -1196,24 +1172,13 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
                     </div>
                   </div>
 
-                  {isForexPair ? (
-                    <div style={{ marginBottom: '.75rem' }}>
-                      <div className="input-label">Lot size</div>
-                      <input className="input mono" type="number" step={forexSpec?.lotStep || 0.01} min={forexSpec?.minLot || 0.01}
-                        max={forexSpec?.maxLot || 10} value={lots} onChange={e => setLots(e.target.value)} />
-                      <div style={{ display: 'flex', gap: '.35rem', marginTop: '.4rem', flexWrap: 'wrap' }}>
-                        {LOT_PRESETS.map(l => (
-                          <button key={l} type="button" className={`chip${parseFloat(lots) === l ? ' chip-active' : ''}`}
-                            onClick={() => setLots(String(l))}>{l}</button>
-                        ))}
-                      </div>
-                    </div>
-                  ) : (
-                    <div style={{ marginBottom: '.75rem' }}>
-                      <div className="input-label">Amount (USDT)</div>
-                      <input className="input mono" type="number" placeholder="Min $10" value={amount} onChange={e => setAmount(e.target.value)} min="10" />
-                    </div>
-                  )}
+                  <div style={{ marginBottom: '.75rem' }}>
+                    <div className="input-label">Amount (USDT)</div>
+                    <input className="input mono" type="number" placeholder="Min $5" value={amount} onChange={e => setAmount(e.target.value)} min="5" />
+                    {isForexPair && derivedLots > 0 && (
+                      <div style={{ fontSize: '.75rem', color: 'var(--accent)', marginTop: '.25rem' }}>= {derivedLots} lot</div>
+                    )}
+                  </div>
 
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '.5rem', marginBottom: '.75rem' }}>
                     <div>

@@ -3,7 +3,7 @@ import { getFreshExecutionPrice, applySpread, ASSETS } from '../../lib/prices';
 import { isRateLimited } from '../../lib/security';
 import { getSessionWallet } from '../../lib/userAuth';
 import { getConfig } from '../../lib/platformConfig';
-import { isForex, lotSizeToMargin, FOREX_SPECS } from '../../lib/forexSpecs';
+import { isForex, amountToLots, FOREX_SPECS } from '../../lib/forexSpecs';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -12,10 +12,10 @@ export default async function handler(req, res) {
   // walletAddress is NEVER taken from the body — it's resolved from the
   // session cookie below, once the DB is connected. Trusting the body here
   // would let anyone trade any account they know the id of.
-  const { symbol, direction, amount, lots, leverage = 1, viaAiSignal = false, stopLoss, takeProfit } = req.body;
+  const { symbol, direction, amount, leverage = 1, viaAiSignal = false, stopLoss, takeProfit } = req.body;
 
-  if (!symbol || !direction || (!amount && !lots))
-    return res.status(400).json({ error: 'symbol, direction, amount (or lots for forex) required' });
+  if (!symbol || !direction || !amount)
+    return res.status(400).json({ error: 'symbol, direction, and amount are required' });
 
   if (!['buy', 'sell'].includes(direction))
     return res.status(400).json({ error: 'direction must be buy or sell' });
@@ -30,16 +30,12 @@ export default async function handler(req, res) {
   if (sl !== null && (isNaN(sl) || sl <= 0)) return res.status(400).json({ error: 'Invalid stop loss price.' });
   if (tp !== null && (isNaN(tp) || tp <= 0)) return res.status(400).json({ error: 'Invalid take profit price.' });
 
-  const forexPair = isForex(symbol);
-  const lotSize = forexPair && lots ? parseFloat(lots) : null;
-  if (forexPair && lotSize !== null) {
-    const spec = FOREX_SPECS[symbol];
-    if (isNaN(lotSize) || lotSize < spec.minLot || lotSize > spec.maxLot)
-      return res.status(400).json({ error: `Lot size must be between ${spec.minLot} and ${spec.maxLot}` });
-  }
   const amt = parseFloat(amount);
-  if (!forexPair && (isNaN(amt) || amt <= 0))
-    return res.status(400).json({ error: 'Invalid trade amount.' });
+  if (isNaN(amt) || amt < 5)
+    return res.status(400).json({ error: 'Minimum trade amount is $5 USDT.' });
+
+  const forexPair = isForex(symbol);
+  const lotSize = forexPair ? amountToLots(amt) : null;
 
   try {
     const { db } = await connectToDatabase();
@@ -56,13 +52,10 @@ export default async function handler(req, res) {
     // Leverage is clamped to the configured cap (1 = spot only, the default), so
     // a leveraged position can't be opened even by posting leverage>1 directly.
     const lev = Math.min(Math.max(Number(leverage) || 1, 1), max_leverage);
-    // For forex lot trades, min/max checks are deferred until margin is computed from live price.
-    if (!forexPair || lotSize === null) {
-      if (amt < min_trade_usdt)
-        return res.status(400).json({ error: `Minimum trade is $${min_trade_usdt} USDT` });
-      if (amt > max_trade_usdt)
-        return res.status(400).json({ error: `Maximum trade is $${max_trade_usdt} USDT per order` });
-    }
+    if (amt < min_trade_usdt)
+      return res.status(400).json({ error: `Minimum trade is $${min_trade_usdt} USDT` });
+    if (amt > max_trade_usdt)
+      return res.status(400).json({ error: `Maximum trade is $${max_trade_usdt} USDT per order` });
 
     // --- Platform-wide risk controls (enforced server-side, not just hidden in the UI) ---
     const configs = await db.collection('platform_config')
@@ -127,20 +120,10 @@ export default async function handler(req, res) {
     const marketPrice = await getFreshExecutionPrice(db, symbol);
     if (!marketPrice) return res.status(503).json({ error: 'Price unavailable for this asset. Please try again.' });
 
-    // Compute margin: for standard trades amount IS the margin; for forex
-    // lot-based trades it's derived from lots + live price, never the client.
-    let margin, totalExposure;
-    if (forexPair && lotSize !== null) {
-      margin = lotSizeToMargin(symbol, lotSize, marketPrice, effectiveLeverage);
-      totalExposure = margin * effectiveLeverage;
-      if (margin < min_trade_usdt)
-        return res.status(400).json({ error: `Minimum trade is $${min_trade_usdt} USDT (margin for ${lotSize} lot = $${margin.toFixed(2)})` });
-      if (margin > max_trade_usdt)
-        return res.status(400).json({ error: `Maximum trade is $${max_trade_usdt} USDT per order (margin for ${lotSize} lot = $${margin.toFixed(2)})` });
-    } else {
-      margin = amt;
-      totalExposure = amt * effectiveLeverage;
-    }
+    // Margin = entered amount for all trades. Forex lot sizes are derived from
+    // amount ($5 per 0.01 lot) and stored for P&L calculation, not for margin.
+    const margin = amt;
+    const totalExposure = amt * effectiveLeverage;
 
     // --- Exposure limits ---
     if (!viaAiSignal && (max_symbol_exposure_usdt > 0 || max_user_exposure_usdt > 0)) {

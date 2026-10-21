@@ -1,7 +1,7 @@
 import { connectToDatabase } from '../../lib/mongodb';
 import { getFreshExecutionPrice, ASSETS } from '../../lib/prices';
 import { getSessionWallet } from '../../lib/userAuth';
-import { isForex, lotSizeToMargin, FOREX_SPECS } from '../../lib/forexSpecs';
+import { isForex, amountToLots } from '../../lib/forexSpecs';
 import { isRateLimited } from '../../lib/security';
 
 const ORDER_TYPES = ['buy_stop', 'sell_stop', 'buy_limit', 'sell_limit'];
@@ -40,10 +40,10 @@ export default async function handler(req, res) {
   }
 
   if (action === 'create') {
-    const { symbol, orderType, triggerPrice, lots, amount, leverage = 1, stopLoss, takeProfit } = req.body;
+    const { symbol, orderType, triggerPrice, amount, leverage = 1, stopLoss, takeProfit } = req.body;
 
-    if (!symbol || !orderType || !triggerPrice)
-      return res.status(400).json({ error: 'symbol, orderType, triggerPrice required' });
+    if (!symbol || !orderType || !triggerPrice || !amount)
+      return res.status(400).json({ error: 'symbol, orderType, triggerPrice, amount required' });
     if (!ORDER_TYPES.includes(orderType))
       return res.status(400).json({ error: `orderType must be one of: ${ORDER_TYPES.join(', ')}` });
     if (!ASSETS[symbol])
@@ -53,16 +53,12 @@ export default async function handler(req, res) {
     if (isNaN(trigger) || trigger <= 0)
       return res.status(400).json({ error: 'Invalid trigger price.' });
 
-    const forexPair = isForex(symbol);
-    const lotSize = forexPair && lots ? parseFloat(lots) : null;
-    if (forexPair && lotSize !== null) {
-      const spec = FOREX_SPECS[symbol];
-      if (isNaN(lotSize) || lotSize < spec.minLot || lotSize > spec.maxLot)
-        return res.status(400).json({ error: `Lot size must be between ${spec.minLot} and ${spec.maxLot}` });
-    }
     const amt = parseFloat(amount);
-    if (!forexPair && (isNaN(amt) || amt <= 0))
-      return res.status(400).json({ error: 'Invalid trade amount.' });
+    if (isNaN(amt) || amt < 5)
+      return res.status(400).json({ error: 'Minimum trade amount is $5 USDT.' });
+
+    const forexPair = isForex(symbol);
+    const lotSize = forexPair ? amountToLots(amt) : null;
 
     const sl = stopLoss ? parseFloat(stopLoss) : null;
     const tp = takeProfit ? parseFloat(takeProfit) : null;
@@ -95,12 +91,7 @@ export default async function handler(req, res) {
     if (!user) return res.status(404).json({ error: 'User not found.' });
     if (user.frozen || user.tradingFrozen) return res.status(403).json({ error: 'Trading restricted on your account.' });
 
-    let estimatedMargin;
-    if (forexPair && lotSize !== null) {
-      estimatedMargin = lotSizeToMargin(symbol, lotSize, trigger, Math.min(Math.max(Number(leverage) || 1, 1), 500));
-    } else {
-      estimatedMargin = amt;
-    }
+    const estimatedMargin = amt;
 
     const pendingCount = await db.collection('pending_orders').countDocuments({ walletAddress, status: 'pending' });
     if (pendingCount >= 20)
@@ -112,8 +103,8 @@ export default async function handler(req, res) {
       orderType,
       direction,
       triggerPrice: trigger,
-      lots: forexPair && lotSize !== null ? lotSize : undefined,
-      amount: !forexPair ? amt : undefined,
+      lots: lotSize || undefined,
+      amount: amt,
       leverage: Math.min(Math.max(Number(leverage) || 1, 1), 500),
       stopLoss: sl,
       takeProfit: tp,

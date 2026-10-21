@@ -60,7 +60,7 @@ export default function Login() {
       <Head><title>Admin Login | Bitget FX Markets</title></Head>
       <style>{`
         *, *::before, *::after { box-sizing:border-box; margin:0; padding:0; }
-        body { background:#060810; color:#fff; font-family:'Space Grotesk',sans-serif; }
+        body { background:#06091a; color:#fff; font-family:'Space Grotesk',sans-serif; }
         @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700;800&display=swap');
         .input { background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1); border-radius:8px; padding:.65rem .9rem; color:#fff; font-family:inherit; font-size:.9rem; outline:none; width:100%; transition:border .15s; }
         .input:focus { border-color:rgba(0,212,170,0.4); }

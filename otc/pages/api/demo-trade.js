@@ -5,7 +5,7 @@ import { getSessionWallet } from '../../lib/userAuth';
 import { closeInternalTrade } from '../../lib/settleTrade';
 import { getConfig } from '../../lib/platformConfig';
 import { ObjectId } from 'mongodb';
-import { isForex, FOREX_SPECS, lotSizeToMargin, calculateForexPnL } from '../../lib/forexSpecs';
+import { isForex, amountToLots, calculateForexPnL } from '../../lib/forexSpecs';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -25,17 +25,15 @@ export default async function handler(req, res) {
     const { spread_percent, min_trade_usdt, max_leverage } = await getConfig(db, ['spread_percent', 'min_trade_usdt', 'max_leverage']);
 
     if (action === 'open') {
-      const { symbol, direction, amount, lots, leverage = 1, stopLoss, takeProfit } = req.body;
+      const { symbol, direction, amount, leverage = 1, stopLoss, takeProfit } = req.body;
       const lev = Math.min(Math.max(parseInt(leverage) || 1, 1), max_leverage);
-      if (!symbol || !direction || (!amount && !lots)) return res.status(400).json({ error: 'Missing required fields' });
+      if (!symbol || !direction || !amount) return res.status(400).json({ error: 'Missing required fields' });
+
+      const amt = parseFloat(amount);
+      if (isNaN(amt) || amt < 5) return res.status(400).json({ error: 'Minimum trade amount is $5 USDT.' });
 
       const forexPair = isForex(symbol);
-      const lotSize = forexPair && lots ? parseFloat(lots) : null;
-      if (forexPair && lotSize !== null) {
-        const spec = FOREX_SPECS[symbol];
-        if (isNaN(lotSize) || lotSize < spec.minLot || lotSize > spec.maxLot)
-          return res.status(400).json({ error: `Lot size must be between ${spec.minLot} and ${spec.maxLot}` });
-      }
+      const lotSize = forexPair ? amountToLots(amt) : null;
 
       const sl = stopLoss ? parseFloat(stopLoss) : null;
       const tp = takeProfit ? parseFloat(takeProfit) : null;
@@ -49,13 +47,7 @@ export default async function handler(req, res) {
       const marketPrice = await getFreshExecutionPrice(db, symbol);
       if (!marketPrice) return res.status(503).json({ error: 'Price unavailable. Please try again.' });
 
-      let margin;
-      if (forexPair && lotSize !== null) {
-        margin = lotSizeToMargin(symbol, lotSize, marketPrice, lev);
-      } else {
-        margin = parseFloat(amount);
-        if (isNaN(margin) || margin <= 0) return res.status(400).json({ error: 'Invalid trade amount.' });
-      }
+      const margin = amt;
       if (margin < min_trade_usdt) return res.status(400).json({ error: `Minimum demo trade is $${min_trade_usdt}` });
 
       if ((user.demoBalance || 0) < margin)

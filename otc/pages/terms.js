@@ -11,14 +11,14 @@ export default function Terms() {
       </Head>
       <style>{`
         *, *::before, *::after { box-sizing:border-box; margin:0; padding:0; }
-        body { background:#060810; color:#fff; font-family:'Space Grotesk',sans-serif; }
-        a { color:#00d4ff; }
+        body { background:var(--bg); color:var(--text); font-family:var(--font-sans); }
+        a { color:var(--info); }
         h1 { font-size:2rem; margin-bottom:1.5rem; }
-        h2 { font-size:1.2rem; margin:2rem 0 .75rem; color:#00D4AA; }
-        p, li { color:rgba(255,255,255,0.75); line-height:1.75; font-size:.95rem; margin-bottom:.75rem; }
+        h2 { font-size:1.2rem; margin:2rem 0 .75rem; color:var(--accent); }
+        p, li { color:var(--text2); line-height:1.75; font-size:.95rem; margin-bottom:.75rem; }
         ul { padding-left:1.25rem; margin-bottom:1rem; }
         .wrap { max-width:760px; margin:0 auto; padding:5rem 2rem 4rem; }
-        .note { background:rgba(255,170,0,0.06); border:1px solid rgba(255,170,0,0.2); border-radius:10px; padding:1rem; margin-bottom:2rem; font-size:.85rem; color:rgba(255,200,120,0.9); }
+        .note { background:var(--warning-bg); border:1px solid color-mix(in srgb, var(--warning) 25%, transparent); border-radius:10px; padding:1rem; margin-bottom:2rem; font-size:.85rem; color:var(--warning); }
       `}</style>
       <div className="wrap">
         <Link href="/">&larr; Back</Link>

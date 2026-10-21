@@ -80,7 +80,7 @@ export default function App({ Component, pageProps }) {
   if (checking) return (
     <>
       <GlobalStyles />
-      <div style={{ minHeight:'100vh', display:'flex', alignItems:'center', justifyContent:'center', background:'#060810' }}>
+      <div style={{ minHeight:'100vh', display:'flex', alignItems:'center', justifyContent:'center', background:'#06091a' }}>
         <div className="spinner" />
       </div>
     </>
@@ -94,7 +94,7 @@ export default function App({ Component, pageProps }) {
       </Head>
       <GlobalStyles />
 
-      <div style={{ display:'flex', minHeight:'100vh', background:'#060810' }}>
+      <div style={{ display:'flex', minHeight:'100vh', background:'#06091a' }}>
         {/* Phone top bar (hidden on desktop) */}
         <div className="adm-topbar">
           <button onClick={() => setNavOpen(true)} aria-label={totalPending > 0 ? `Open menu, ${totalPending} items need attention` : 'Open menu'} aria-expanded={navOpen}
@@ -162,7 +162,7 @@ function GlobalStyles() {
   return (
     <style global jsx>{`
       *, *::before, *::after { box-sizing:border-box; margin:0; padding:0; }
-      html, body { background:#060810; color:#fff; font-family:'Space Grotesk',sans-serif; }
+      html, body { background:#06091a; color:#fff; font-family:'Space Grotesk',sans-serif; }
       a { color:inherit; text-decoration:none; }
       @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&display=swap');
 
