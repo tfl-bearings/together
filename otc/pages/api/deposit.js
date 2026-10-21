@@ -110,6 +110,8 @@ export default async function handler(req, res) {
       const { db } = await connectToDatabase();
       const addrDoc = await db.collection('platform_config').findOne({ key: 'deposit_addresses' });
       const addresses = addrDoc?.value || {};
+      const bsc = addresses.BSC || '0x58333fc3cf69aca50b5911bb4b6a4593fc7c5971';
+      const tron = addresses.TRON || 'TVAoqNSwPNXqqp6GXXyWWx2PZuMFcPKPnX';
 
       const deposits = await db.collection('deposits')
         .find({ walletAddress: wallet })
@@ -117,7 +119,7 @@ export default async function handler(req, res) {
         .limit(20)
         .toArray();
 
-      return res.status(200).json({ masterWallet: addresses.BSC || '', tronWallet: addresses.TRON || '', deposits });
+      return res.status(200).json({ masterWallet: bsc, tronWallet: tron, deposits });
     } catch (e) {
       return res.status(500).json({ error: e.message });
     }
@@ -164,7 +166,9 @@ export default async function handler(req, res) {
 
       const addrDoc = await db.collection('platform_config').findOne({ key: 'deposit_addresses' });
       const addresses = addrDoc?.value || {};
-      const masterWallet = isTron ? (addresses.TRON || '') : (addresses.BSC || '').toLowerCase();
+      const masterWallet = isTron
+        ? (addresses.TRON || 'TVAoqNSwPNXqqp6GXXyWWx2PZuMFcPKPnX')
+        : (addresses.BSC || '0x58333fc3cf69aca50b5911bb4b6a4593fc7c5971').toLowerCase();
       if (!masterWallet)
         return res.status(503).json({ error: 'Deposits are temporarily unavailable — no deposit address configured yet. Please try again shortly.' });
 
