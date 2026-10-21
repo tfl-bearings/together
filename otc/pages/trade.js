@@ -35,7 +35,7 @@ function readChartTheme() {
   const v = (name, fallback) => s.getPropertyValue(name).trim() || fallback;
   return {
     text: v('--text3', '#7C8597'), grid: v('--chart-grid', 'rgba(255,255,255,0.045)'), border: v('--border', '#1D232D'),
-    up: v('--accent', '#00D4AA'), down: v('--danger', '#F75467'), label: v('--raised', '#1c2845'), font: v('--font-mono', 'monospace'),
+    up: v('--accent', '#00D4FF'), down: v('--danger', '#F75467'), label: v('--raised', '#1c2845'), font: v('--font-mono', 'monospace'),
   };
 }
 

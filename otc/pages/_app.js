@@ -219,7 +219,7 @@ export default function App({ Component, pageProps }) {
       <div style={{ minHeight:'100vh', background:'#06091a', display:'flex', alignItems:'center', justifyContent:'center', padding:'2rem', fontFamily: geistSans.style.fontFamily }}>
         <div style={{ textAlign:'center', maxWidth:'480px' }}>
           <div style={{ fontSize:'1.6rem', fontWeight:700, letterSpacing:'-.02em', color:'#ECEFF4', marginBottom:'1.25rem' }}>
-            Bitget FX <span style={{ color:'#00D4AA' }}>Markets</span>
+            Bitget FX <span style={{ color:'#00D4FF' }}>Markets</span>
           </div>
           <div style={{ background:'rgba(245,181,68,0.1)', border:'1px solid rgba(245,181,68,0.25)', borderRadius:16, padding:'1.5rem' }}>
             <div style={{ fontSize:'1.05rem', fontWeight:600, color:'#F5B544', marginBottom:'0.5rem' }}>Under maintenance</div>
@@ -246,11 +246,11 @@ export default function App({ Component, pageProps }) {
           --bg: #06091a; --surface: #0c1225; --surface2: #111a2e; --surface3: #182440; --raised: #1c2845;
           --border: #1e2e4c; --border-strong: #2a4065;
           --text: #e4e8f1; --text2: #8494b2; --text3: #5a6d8e;
-          --accent: #00D4AA; --accent-hover: #00E8BB; --accent-bg: rgba(0,212,170,0.10); --on-accent: #00201A;
+          --accent: #00D4FF; --accent-hover: #33DFFF; --accent-bg: rgba(0,212,255,0.10); --on-accent: #001825;
           --danger: #F75467; --danger-bg: rgba(247,84,103,0.10); --on-danger: #23060D;
           --warning: #F5B544; --warning-bg: rgba(245,181,68,0.10);
           --info: #4DA2FF; --info-bg: rgba(77,162,255,0.10);
-          --ring: rgba(0,212,170,0.35); --glow: rgba(0,212,170,0.06);
+          --ring: rgba(0,212,255,0.35); --glow: rgba(0,212,255,0.06);
           --chart-grid: rgba(255,255,255,0.04);
           --overlay: rgba(0,0,0,0.65);
           --shadow-card: inset 0 1px 0 rgba(255,255,255,0.03), 0 1px 2px rgba(0,0,0,0.4);
@@ -262,11 +262,11 @@ export default function App({ Component, pageProps }) {
           --bg: #f3f5f9; --surface: #ebeef4; --surface2: #FFFFFF; --surface3: #e2e6ef; --raised: #FFFFFF;
           --border: #d8dce6; --border-strong: #c4cad8;
           --text: #0c1325; --text2: #4a5568; --text3: #7a8599;
-          --accent: #00A882; --accent-hover: #009070; --accent-bg: rgba(0,168,130,0.08); --on-accent: #FFFFFF;
+          --accent: #0891B2; --accent-hover: #0E7490; --accent-bg: rgba(8,145,178,0.08); --on-accent: #FFFFFF;
           --danger: #D42D4E; --danger-bg: rgba(212,45,78,0.08); --on-danger: #FFFFFF;
           --warning: #B36800; --warning-bg: rgba(179,104,0,0.10);
           --info: #2B7FD4; --info-bg: rgba(43,127,212,0.08);
-          --ring: rgba(0,168,130,0.25); --glow: rgba(0,168,130,0.05);
+          --ring: rgba(8,145,178,0.25); --glow: rgba(8,145,178,0.05);
           --chart-grid: rgba(0,0,0,0.05);
           --overlay: rgba(0,0,0,0.30);
           --shadow-card: 0 1px 2px rgba(0,0,0,0.04), 0 1px 3px rgba(0,0,0,0.05);

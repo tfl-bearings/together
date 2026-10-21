@@ -116,9 +116,17 @@ export default async function handler(req, res) {
       const entryPrice = applySpread(marketPrice, direction, spread_percent);
 
       const forexPair = isForex(order.symbol);
-      const margin = order.amount || 0;
+      const margin = order.amount || order.estimatedMargin || 0;
+      if (margin <= 0) {
+        await db.collection('pending_orders').updateOne(
+          { _id: order._id, status: 'executing' },
+          { $set: { status: 'failed', failReason: 'Missing trade amount', updatedAt: new Date() } }
+        );
+        failed++;
+        continue;
+      }
       const totalExposure = margin * effectiveLeverage;
-      const lotSize = forexPair ? amountToLots(margin) : null;
+      const lotSize = forexPair ? amountToLots(margin) : (order.lots || null);
 
       // Atomic balance debit
       const debit = await db.collection('users').updateOne(

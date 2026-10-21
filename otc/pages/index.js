@@ -103,6 +103,38 @@ function Stars() {
   );
 }
 
+function HeroChart() {
+  return (
+    <svg viewBox="0 0 900 280" preserveAspectRatio="none" className="lp-chart-svg">
+      <defs>
+        <linearGradient id="cf" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.18" />
+          <stop offset="100%" stopColor="var(--accent)" stopOpacity="0" />
+        </linearGradient>
+        <linearGradient id="cl" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.08" />
+          <stop offset="40%" stopColor="var(--accent)" stopOpacity="0.5" />
+          <stop offset="100%" stopColor="var(--accent)" stopOpacity="1" />
+        </linearGradient>
+        <filter id="glow"><feGaussianBlur stdDeviation="4" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
+      </defs>
+      {[70, 120, 170, 220].map(y => (
+        <line key={y} x1="0" y1={y} x2="900" y2={y} stroke="var(--border)" strokeWidth="0.5" opacity="0.5" strokeDasharray="6,6" />
+      ))}
+      {[180, 360, 540, 720].map(x => (
+        <line key={x} x1={x} y1="20" x2={x} y2="270" stroke="var(--border)" strokeWidth="0.5" opacity="0.3" />
+      ))}
+      <path d="M0,240 L45,235 L90,228 L135,232 L180,218 L225,222 L270,205 L315,210 L360,192 L405,198 L450,175 L495,180 L540,158 L585,165 L630,140 L675,148 L720,118 L765,125 L810,95 L855,80 L900,55 L900,280 L0,280 Z" fill="url(#cf)" />
+      <path d="M0,240 L45,235 L90,228 L135,232 L180,218 L225,222 L270,205 L315,210 L360,192 L405,198 L450,175 L495,180 L540,158 L585,165 L630,140 L675,148 L720,118 L765,125 L810,95 L855,80 L900,55" fill="none" stroke="url(#cl)" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+      <circle cx="900" cy="55" r="5" fill="var(--accent)" filter="url(#glow)" />
+      <circle cx="900" cy="55" r="14" fill="var(--accent)" opacity="0.08">
+        <animate attributeName="r" values="10;18;10" dur="2.5s" repeatCount="indefinite" />
+        <animate attributeName="opacity" values="0.12;0.03;0.12" dur="2.5s" repeatCount="indefinite" />
+      </circle>
+    </svg>
+  );
+}
+
 export default function Landing() {
   const [prices, setPrices] = useState({});
   const [theme, setTheme] = useState('dark');
@@ -160,6 +192,7 @@ export default function Landing() {
       <style>{`
         .lp { --gold: #E8B73E; --blue: #4D8EFF; }
 
+        /* ========== NAV ========== */
         .lp-nav { position: fixed; top: 0; left: 0; right: 0; height: 64px; z-index: 100; display: flex; align-items: center; justify-content: space-between; padding: 0 2rem;
           background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: saturate(160%) blur(20px); -webkit-backdrop-filter: saturate(160%) blur(20px); border-bottom: 1px solid var(--border); }
         .lp-nav-center { display: flex; align-items: center; gap: 2rem; }
@@ -167,40 +200,74 @@ export default function Landing() {
         .lp-nav-link:hover { color: var(--text); }
         .lp-nav-right { display: flex; align-items: center; gap: .6rem; }
 
-        .lp-hero { position: relative; overflow: hidden; padding: 10rem 2rem 5rem; text-align: center; }
-        .lp-hero-glow { position: absolute; top: -180px; left: 50%; transform: translateX(-50%); width: 900px; max-width: 160vw; height: 700px; pointer-events: none; z-index: 0;
-          background: radial-gradient(ellipse at 50% 30%, color-mix(in srgb, var(--accent) 12%, transparent) 0%, color-mix(in srgb, var(--blue) 6%, transparent) 40%, transparent 70%); filter: blur(60px); }
-        .lp-hero-glow2 { position: absolute; top: 60px; right: 10%; width: 400px; height: 400px; pointer-events: none; z-index: 0;
-          background: radial-gradient(circle, color-mix(in srgb, var(--blue) 8%, transparent), transparent 70%); filter: blur(50px); }
-        .lp-hero-inner { position: relative; z-index: 1; max-width: 800px; margin: 0 auto; }
-        .lp-badge { display: inline-flex; align-items: center; gap: .5rem; padding: .4rem 1rem; border-radius: 999px; font-size: .75rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
-          background: var(--accent-bg); border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); color: var(--accent); margin-bottom: 2rem; }
-        .lp-h1 { font-size: clamp(2.5rem, 6vw, 4rem); font-weight: 800; letter-spacing: -.045em; line-height: 1.08; margin-bottom: 1.5rem; }
+        /* ========== HERO ========== */
+        .lp-hero { position: relative; overflow: hidden; padding: 9rem 2rem 0; text-align: center; }
+        .lp-hero-bg { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
+        .lp-hero-glow { position: absolute; top: -200px; left: 50%; transform: translateX(-50%); width: 1000px; max-width: 180vw; height: 750px;
+          background: radial-gradient(ellipse at 50% 30%, color-mix(in srgb, var(--accent) 14%, transparent) 0%, color-mix(in srgb, var(--blue) 6%, transparent) 40%, transparent 70%); filter: blur(80px); }
+        .lp-hero-glow2 { position: absolute; top: 80px; right: 5%; width: 500px; height: 500px;
+          background: radial-gradient(circle, color-mix(in srgb, var(--blue) 10%, transparent), transparent 70%); filter: blur(60px); }
+        .lp-hero-glow3 { position: absolute; top: 200px; left: 5%; width: 400px; height: 400px;
+          background: radial-gradient(circle, color-mix(in srgb, var(--accent) 6%, transparent), transparent 70%); filter: blur(50px); }
+        .lp-hero-mesh { position: absolute; inset: 0; opacity: 0.035;
+          background-image: linear-gradient(var(--text) 1px, transparent 1px), linear-gradient(90deg, var(--text) 1px, transparent 1px);
+          background-size: 60px 60px; mask-image: radial-gradient(ellipse 80% 60% at 50% 30%, black 20%, transparent 70%); -webkit-mask-image: radial-gradient(ellipse 80% 60% at 50% 30%, black 20%, transparent 70%); }
+        .lp-hero-inner { position: relative; z-index: 1; max-width: 850px; margin: 0 auto; }
+        .lp-badge { display: inline-flex; align-items: center; gap: .5rem; padding: .45rem 1.1rem; border-radius: 999px; font-size: .72rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+          background: var(--accent-bg); border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent); margin-bottom: 2.5rem; }
+        .lp-h1 { font-size: clamp(2.8rem, 7vw, 4.5rem); font-weight: 800; letter-spacing: -.05em; line-height: 1.05; margin-bottom: 1.75rem; }
+        .lp-cyan { color: var(--accent); }
         .lp-grad { background: linear-gradient(135deg, var(--accent), var(--blue)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
         .lp-hero-sub { font-size: clamp(1rem, 2.2vw, 1.2rem); color: var(--text2); line-height: 1.7; max-width: 560px; margin: 0 auto 2.5rem; }
         .lp-hero-ctas { display: flex; gap: .75rem; justify-content: center; flex-wrap: wrap; }
-        .lp-hero-stats { display: flex; justify-content: center; gap: 3rem; flex-wrap: wrap; margin-top: 3.5rem; padding-top: 2.5rem; border-top: 1px solid var(--border); }
-        .lp-hero-stat { text-align: center; }
-        .lp-hero-stat-val { font-size: 1.75rem; font-weight: 800; letter-spacing: -.03em; color: var(--text); }
-        .lp-hero-stat-val .hl { color: var(--accent); }
-        .lp-hero-stat-label { font-size: .8rem; color: var(--text3); margin-top: .2rem; }
 
+        /* ========== HERO CHART ========== */
+        .lp-chart-section { position: relative; z-index: 1; max-width: 1000px; margin: 4rem auto 0; }
+        .lp-chart-frame { position: relative; border-radius: 20px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
+          background: linear-gradient(180deg, color-mix(in srgb, var(--surface2) 80%, transparent), color-mix(in srgb, var(--bg) 90%, transparent));
+          box-shadow: 0 20px 60px -20px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.04); }
+        .lp-chart-bar { display: flex; align-items: center; justify-content: space-between; padding: .65rem 1.25rem; border-bottom: 1px solid var(--border); }
+        .lp-chart-bar-left { display: flex; align-items: center; gap: .75rem; }
+        .lp-chart-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+        .lp-chart-asset { font-weight: 700; font-size: .9rem; }
+        .lp-chart-price { font-family: var(--font-mono); font-weight: 700; font-size: .9rem; color: var(--accent); }
+        .lp-chart-change { font-size: .75rem; font-weight: 600; padding: .15rem .5rem; border-radius: 6px; }
+        .lp-chart-change.up { color: var(--accent); background: var(--accent-bg); }
+        .lp-chart-change.down { color: var(--danger); background: var(--danger-bg); }
+        .lp-chart-svg { display: block; width: 100%; height: auto; }
+        .lp-chart-tooltip { position: absolute; right: 2rem; top: 50%; transform: translateY(-50%); padding: .65rem 1rem; border-radius: 12px;
+          background: color-mix(in srgb, var(--surface2) 90%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--border));
+          backdrop-filter: blur(12px); box-shadow: 0 8px 24px -8px rgba(0,0,0,0.5); }
+        .lp-chart-tooltip-date { font-size: .65rem; color: var(--text3); margin-bottom: .15rem; }
+        .lp-chart-tooltip-price { font-family: var(--font-mono); font-weight: 700; font-size: 1rem; color: var(--text); }
+
+        /* ========== HERO STATS ========== */
+        .lp-hero-stats { display: flex; justify-content: center; gap: 3.5rem; flex-wrap: wrap; max-width: 800px; margin: 3.5rem auto 0; padding: 2.5rem 0; border-top: 1px solid var(--border); }
+        .lp-hero-stat { text-align: center; }
+        .lp-hero-stat-val { font-size: 2rem; font-weight: 800; letter-spacing: -.03em; color: var(--accent); }
+        .lp-hero-stat-label { font-size: .8rem; color: var(--text3); margin-top: .25rem; }
+
+        /* ========== SECTIONS ========== */
         .lp-section { max-width: 1200px; margin: 0 auto; padding: 5rem 2rem; }
         .lp-section-alt { background: var(--surface); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
         .lp-section-head { text-align: center; margin-bottom: 3rem; }
-        .lp-tag { display: inline-flex; align-items: center; gap: .4rem; font-size: .75rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); margin-bottom: .75rem; }
-        .lp-section-title { font-size: clamp(1.5rem, 3.5vw, 2.25rem); font-weight: 700; letter-spacing: -.035em; line-height: 1.15; margin-bottom: .75rem; }
+        .lp-tag { display: inline-flex; align-items: center; gap: .4rem; font-size: .72rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin-bottom: .75rem; }
+        .lp-section-title { font-size: clamp(1.6rem, 3.5vw, 2.25rem); font-weight: 700; letter-spacing: -.035em; line-height: 1.15; margin-bottom: .75rem; }
         .lp-section-desc { font-size: 1rem; color: var(--text2); max-width: 560px; margin: 0 auto; line-height: 1.6; }
 
+        /* ========== STEPS ========== */
         .lp-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; }
-        .lp-step { position: relative; padding: 2rem 1.5rem; border-radius: 20px; background: var(--surface2); border: 1px solid var(--border); transition: border-color .2s, transform .2s, box-shadow .2s; }
-        .lp-step:hover { border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); transform: translateY(-3px); box-shadow: 0 12px 40px -16px rgba(0,212,170,0.12); }
+        .lp-step { position: relative; padding: 2rem 1.5rem; border-radius: 20px; background: var(--surface2); border: 1px solid var(--border);
+          transition: border-color .25s, transform .25s, box-shadow .25s; }
+        .lp-step:hover { border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); transform: translateY(-4px);
+          box-shadow: 0 16px 48px -16px color-mix(in srgb, var(--accent) 15%, transparent); }
         .lp-step-num { display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 14px; font-size: 1.1rem; font-weight: 800; letter-spacing: -.02em; margin-bottom: 1.25rem;
-          background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 60%, var(--blue))); color: var(--on-accent); }
+          background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 50%, var(--blue))); color: var(--on-accent); }
         .lp-step h3 { font-size: 1.1rem; font-weight: 700; margin-bottom: .5rem; letter-spacing: -.02em; }
         .lp-step p { font-size: .875rem; color: var(--text2); line-height: 1.65; }
         .lp-step-arrow { display: none; position: absolute; right: -1.5rem; top: 50%; transform: translateY(-50%); color: var(--text3); z-index: 2; }
 
+        /* ========== MARKETS ========== */
         .lp-mkt-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap; }
         .lp-mkt-fresh { display: flex; align-items: center; gap: .35rem; font-size: .75rem; color: var(--text3); }
         .lp-mkt-fresh .live-dot { width: 6px; height: 6px; }
@@ -211,8 +278,10 @@ export default function Landing() {
         .lp-cat.active { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 
         .lp-mkt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: .75rem; margin-top: 1rem; }
-        .lp-mkt-card { display: flex; flex-direction: column; padding: 1rem; border-radius: 16px; background: var(--surface2); border: 1px solid var(--border); cursor: pointer; transition: border-color .2s, box-shadow .2s, transform .2s; text-decoration: none; color: inherit; }
-        .lp-mkt-card:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); box-shadow: 0 8px 24px -10px rgba(0,212,170,0.1); transform: translateY(-2px); }
+        .lp-mkt-card { display: flex; flex-direction: column; padding: 1rem; border-radius: 16px; background: var(--surface2); border: 1px solid var(--border); cursor: pointer;
+          transition: border-color .25s, box-shadow .25s, transform .25s; text-decoration: none; color: inherit; }
+        .lp-mkt-card:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+          box-shadow: 0 8px 32px -12px color-mix(in srgb, var(--accent) 12%, transparent); transform: translateY(-2px); }
         .lp-mkt-card-top { display: flex; align-items: center; gap: .6rem; margin-bottom: .7rem; }
         .lp-mkt-icon { border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; background: var(--accent-bg); color: var(--accent); font-weight: 700; letter-spacing: -.02em; }
         .lp-mkt-icon-metals { color: var(--accent); }
@@ -225,30 +294,38 @@ export default function Landing() {
         .lp-mkt-loading { color: var(--text3); font-size: .78rem; padding: .3rem 0; }
         .lp-mkt-unavail { color: var(--text3); font-size: .78rem; font-style: italic; }
 
+        /* ========== INSTRUMENTS ========== */
         .lp-inst-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.25rem; }
-        .lp-inst { padding: 1.75rem 1.5rem; border-radius: 20px; background: var(--surface2); border: 1px solid var(--border); transition: border-color .2s, transform .2s, box-shadow .2s; }
-        .lp-inst:hover { border-color: color-mix(in srgb, var(--accent) 30%, var(--border)); transform: translateY(-3px); box-shadow: 0 12px 40px -16px rgba(0,212,170,0.1); }
+        .lp-inst { padding: 1.75rem 1.5rem; border-radius: 20px; background: var(--surface2); border: 1px solid var(--border);
+          transition: border-color .25s, transform .25s, box-shadow .25s; }
+        .lp-inst:hover { border-color: color-mix(in srgb, var(--accent) 30%, var(--border)); transform: translateY(-3px);
+          box-shadow: 0 16px 48px -16px color-mix(in srgb, var(--accent) 12%, transparent); }
         .lp-inst-icon { width: 52px; height: 52px; border-radius: 16px; display: flex; align-items: center; justify-content: center; font-size: 1.25rem; font-weight: 800; margin-bottom: 1.25rem;
           background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 15%, transparent), color-mix(in srgb, var(--blue) 10%, transparent)); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent); }
         .lp-inst h3 { font-size: 1.1rem; font-weight: 700; margin-bottom: .4rem; letter-spacing: -.02em; }
         .lp-inst p { font-size: .84rem; color: var(--text2); line-height: 1.6; margin-bottom: 1rem; }
         .lp-inst-count { display: inline-flex; align-items: center; gap: .3rem; font-size: .75rem; font-weight: 600; color: var(--accent); padding: .3rem .7rem; border-radius: 8px; background: var(--accent-bg); }
 
+        /* ========== FEATURES ========== */
         .lp-feat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; }
-        .lp-feat { display: flex; gap: 1rem; padding: 1.5rem; border-radius: 18px; background: var(--surface2); border: 1px solid var(--border); transition: border-color .2s, transform .2s; }
+        .lp-feat { display: flex; gap: 1rem; padding: 1.5rem; border-radius: 18px; background: var(--surface2); border: 1px solid var(--border);
+          transition: border-color .25s, transform .25s; }
         .lp-feat:hover { border-color: color-mix(in srgb, var(--accent) 25%, var(--border)); transform: translateY(-2px); }
         .lp-feat-icon { width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center; flex-shrink: 0; background: var(--accent-bg); color: var(--accent); }
         .lp-feat h3 { font-size: .95rem; font-weight: 700; margin-bottom: .35rem; letter-spacing: -.01em; }
         .lp-feat p { font-size: .84rem; color: var(--text2); line-height: 1.6; margin: 0; }
 
+        /* ========== PAYMENTS ========== */
         .lp-pay-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.25rem; }
-        .lp-pay { text-align: center; padding: 2rem 1.25rem; border-radius: 20px; background: var(--surface2); border: 1px solid var(--border); transition: border-color .2s, transform .2s; }
+        .lp-pay { text-align: center; padding: 2rem 1.25rem; border-radius: 20px; background: var(--surface2); border: 1px solid var(--border);
+          transition: border-color .25s, transform .25s; }
         .lp-pay:hover { border-color: color-mix(in srgb, var(--accent) 25%, var(--border)); transform: translateY(-2px); }
         .lp-pay-icon { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; margin: 0 auto 1.25rem;
           background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 12%, transparent), color-mix(in srgb, var(--blue) 8%, transparent)); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 14%, transparent); }
         .lp-pay h3 { font-size: 1rem; font-weight: 700; margin-bottom: .4rem; }
         .lp-pay p { font-size: .84rem; color: var(--text2); line-height: 1.6; }
 
+        /* ========== REVIEWS ========== */
         .lp-rev-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; }
         .lp-rev { padding: 1.75rem 1.5rem; border-radius: 20px; background: var(--surface2); border: 1px solid var(--border); }
         .lp-stars { display: inline-flex; gap: 2px; color: var(--gold); margin-bottom: .85rem; }
@@ -259,6 +336,7 @@ export default function Landing() {
         .lp-rev-name { font-size: .875rem; font-weight: 600; }
         .lp-rev-role { font-size: .75rem; color: var(--text3); }
 
+        /* ========== FAQ ========== */
         .lp-faq-list { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: .5rem; }
         .lp-faq-item { border-radius: 16px; background: var(--surface2); border: 1px solid var(--border); overflow: hidden; transition: border-color .2s; }
         .lp-faq-item.open { border-color: color-mix(in srgb, var(--accent) 30%, var(--border)); }
@@ -268,6 +346,7 @@ export default function Landing() {
         .lp-faq-item.open .lp-faq-chevron { transform: rotate(180deg); color: var(--accent); }
         .lp-faq-a { padding: 0 1.5rem 1.25rem; font-size: .875rem; color: var(--text2); line-height: 1.7; }
 
+        /* ========== STATS BANNER ========== */
         .lp-stats-section { position: relative; overflow: hidden; }
         .lp-stats-section::before { content: ''; position: absolute; inset: 0; opacity: .5;
           background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 6%, transparent), color-mix(in srgb, var(--blue) 4%, transparent)); }
@@ -276,13 +355,15 @@ export default function Landing() {
         .lp-stat-val { font-size: 2.25rem; font-weight: 800; letter-spacing: -.03em; color: var(--accent); }
         .lp-stat-label { font-size: .85rem; color: var(--text2); margin-top: .2rem; }
 
+        /* ========== CTA ========== */
         .lp-cta { position: relative; overflow: hidden; text-align: center; padding: 5rem 2rem; }
         .lp-cta::before { content: ''; position: absolute; inset: 0;
-          background: radial-gradient(ellipse at 50% 50%, color-mix(in srgb, var(--accent) 6%, transparent), transparent 70%); }
+          background: radial-gradient(ellipse at 50% 50%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 70%); }
         .lp-cta-inner { position: relative; z-index: 1; }
         .lp-cta h2 { font-size: clamp(1.6rem, 4vw, 2.5rem); font-weight: 800; letter-spacing: -.04em; margin-bottom: .75rem; }
         .lp-cta p { color: var(--text2); font-size: 1.05rem; margin-bottom: 2rem; }
 
+        /* ========== FOOTER ========== */
         .lp-footer { border-top: 1px solid var(--border); background: var(--surface); }
         .lp-footer-inner { max-width: 1200px; margin: 0 auto; padding: 3.5rem 2rem 2rem; }
         .lp-footer-top { display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 3rem; margin-bottom: 2.5rem; }
@@ -298,6 +379,7 @@ export default function Landing() {
         .lp-footer-links a { color: var(--text3); transition: color .15s; }
         .lp-footer-links a:hover { color: var(--text); }
 
+        /* ========== RESPONSIVE ========== */
         @media (min-width: 769px) { .lp-step-arrow { display: block; } }
         @media (max-width: 1024px) {
           .lp-inst-grid { grid-template-columns: repeat(2, 1fr); }
@@ -306,7 +388,7 @@ export default function Landing() {
         @media (max-width: 768px) {
           .lp-nav { padding: 0 1rem; height: 56px; }
           .lp-nav-center { display: none; }
-          .lp-hero { padding: 7rem 1rem 3.5rem; }
+          .lp-hero { padding: 7rem 1rem 0; }
           .lp-section { padding: 3.5rem 1rem; }
           .lp-steps { grid-template-columns: 1fr; gap: 1rem; }
           .lp-step-arrow { display: none !important; }
@@ -317,12 +399,14 @@ export default function Landing() {
           .lp-feat-grid { grid-template-columns: 1fr; }
           .lp-pay-grid { grid-template-columns: 1fr; gap: 1rem; }
           .lp-rev-grid { grid-template-columns: 1fr; }
-          .lp-hero-stats { gap: 1.5rem; }
+          .lp-hero-stats { gap: 1.5rem; padding-top: 2rem; }
           .lp-stats-row { gap: 2rem; }
           .lp-footer-top { grid-template-columns: 1fr; gap: 2rem; }
           .lp-footer-brand { max-width: 100%; }
           .lp-hero-ctas .btn { width: 100%; }
           .lp-mkt-head { flex-direction: column; align-items: flex-start; gap: .75rem; }
+          .lp-chart-section { margin-top: 2.5rem; }
+          .lp-chart-tooltip { display: none; }
         }
         @media (max-width: 400px) {
           .lp-mkt-grid { grid-template-columns: repeat(2, 1fr); gap: .4rem; }
@@ -334,6 +418,7 @@ export default function Landing() {
       `}</style>
 
       <div className="lp">
+        {/* ===== NAV ===== */}
         <nav className="lp-nav">
           <Link href="/" className="nav-logo" aria-label="Bitget FX Markets home">
             <span className="logo-mark"><Icon name="logo" size={16} strokeWidth={2.4} /></span>
@@ -353,26 +438,68 @@ export default function Landing() {
           </div>
         </nav>
 
+        {/* ===== HERO ===== */}
         <section className="lp-hero">
-          <div className="lp-hero-glow" />
-          <div className="lp-hero-glow2" />
+          <div className="lp-hero-bg">
+            <div className="lp-hero-glow" />
+            <div className="lp-hero-glow2" />
+            <div className="lp-hero-glow3" />
+            <div className="lp-hero-mesh" />
+          </div>
+
           <div className="lp-hero-inner">
             <div className="lp-badge"><Icon name="bolt" size={13} /> {COPY.homeBadge}</div>
-            <h1 className="lp-h1">Trade With Trust,<br />Grow With <span className="lp-grad">Confidence</span></h1>
+            <h1 className="lp-h1">Trade With <span className="lp-cyan">Trust</span>,<br />Grow With <span className="lp-grad">Confidence</span></h1>
             <p className="lp-hero-sub">Access 17+ global instruments — crypto, precious metals, US stocks, and forex — all from a single USDT balance with instant execution and no slippage.</p>
             <div className="lp-hero-ctas">
               <Link href="/trade" className="btn btn-primary" style={{ fontSize: '.95rem', padding: '.85rem 2rem' }}>Open Account <Icon name="arrow" size={16} /></Link>
               <Link href="/trade" className="btn btn-secondary" style={{ fontSize: '.95rem', padding: '.85rem 2rem' }}>Start Trading</Link>
             </div>
-            <div className="lp-hero-stats">
-              <div className="lp-hero-stat"><div className="lp-hero-stat-val"><span className="hl">17+</span></div><div className="lp-hero-stat-label">Trading Instruments</div></div>
-              <div className="lp-hero-stat"><div className="lp-hero-stat-val"><span className="hl">0.3%</span></div><div className="lp-hero-stat-label">Tight Spreads</div></div>
-              <div className="lp-hero-stat"><div className="lp-hero-stat-val"><span className="hl">24/7</span></div><div className="lp-hero-stat-label">Trading Access</div></div>
-              <div className="lp-hero-stat"><div className="lp-hero-stat-val"><span className="hl">USDT</span></div><div className="lp-hero-stat-label">Stable Settlement</div></div>
+          </div>
+
+          {/* Chart visualization */}
+          <div className="lp-chart-section">
+            <div className="lp-chart-frame">
+              <div className="lp-chart-bar">
+                <div className="lp-chart-bar-left">
+                  <span className="lp-chart-dot" />
+                  <span className="lp-chart-asset">
+                    {prices.BTC ? 'BTC / USDT' : 'Live Market'}
+                  </span>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '.6rem' }}>
+                  {prices.BTC && (
+                    <>
+                      <span className="lp-chart-price">${fmtPrice(prices.BTC.price, 'crypto')}</span>
+                      {prices.BTC.change24h != null && (
+                        <span className={`lp-chart-change ${prices.BTC.change24h >= 0 ? 'up' : 'down'}`}>
+                          {prices.BTC.change24h >= 0 ? '+' : ''}{prices.BTC.change24h.toFixed(2)}%
+                        </span>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+              <HeroChart />
+              {prices.GOLD && (
+                <div className="lp-chart-tooltip">
+                  <div className="lp-chart-tooltip-date">GOLD / USDT</div>
+                  <div className="lp-chart-tooltip-price">${fmtPrice(prices.GOLD.price, 'metals')}</div>
+                </div>
+              )}
             </div>
+          </div>
+
+          {/* Stats */}
+          <div className="lp-hero-stats">
+            <div className="lp-hero-stat"><div className="lp-hero-stat-val">17+</div><div className="lp-hero-stat-label">Trading Instruments</div></div>
+            <div className="lp-hero-stat"><div className="lp-hero-stat-val">0.3%</div><div className="lp-hero-stat-label">Tight Spreads</div></div>
+            <div className="lp-hero-stat"><div className="lp-hero-stat-val">24/7</div><div className="lp-hero-stat-label">Trading Access</div></div>
+            <div className="lp-hero-stat"><div className="lp-hero-stat-val">USDT</div><div className="lp-hero-stat-label">Stable Settlement</div></div>
           </div>
         </section>
 
+        {/* ===== STEPS ===== */}
         <section className="lp-section-alt">
           <div className="lp-section">
             <div className="lp-section-head">
@@ -397,6 +524,7 @@ export default function Landing() {
           </div>
         </section>
 
+        {/* ===== LIVE PRICES ===== */}
         <div className="lp-section">
           <div className="lp-section-head">
             <div className="lp-tag"><Icon name="chart" size={13} /> Live Prices</div>
@@ -452,6 +580,7 @@ export default function Landing() {
           </div>
         </div>
 
+        {/* ===== INSTRUMENTS ===== */}
         <section className="lp-section-alt">
           <div className="lp-section">
             <div className="lp-section-head">
@@ -472,6 +601,7 @@ export default function Landing() {
           </div>
         </section>
 
+        {/* ===== FEATURES ===== */}
         <div className="lp-section">
           <div className="lp-section-head">
             <div className="lp-tag"><Icon name="shield" size={13} /> Platform</div>
@@ -491,6 +621,7 @@ export default function Landing() {
           </div>
         </div>
 
+        {/* ===== PAYMENTS ===== */}
         <section className="lp-section-alt">
           <div className="lp-section">
             <div className="lp-section-head">
@@ -510,6 +641,7 @@ export default function Landing() {
           </div>
         </section>
 
+        {/* ===== REVIEWS ===== */}
         <div className="lp-section">
           <div className="lp-section-head">
             <div className="lp-tag"><Stars /> Trusted by Traders</div>
@@ -533,6 +665,7 @@ export default function Landing() {
           </div>
         </div>
 
+        {/* ===== FAQ ===== */}
         <section className="lp-section-alt">
           <div className="lp-section">
             <div className="lp-section-head">
@@ -554,6 +687,7 @@ export default function Landing() {
           </div>
         </section>
 
+        {/* ===== STATS ===== */}
         <section className="lp-section-alt lp-stats-section">
           <div className="lp-stats-row">
             <div className="lp-stat"><div className="lp-stat-val">5+</div><div className="lp-stat-label">Years Experience</div></div>
@@ -563,6 +697,7 @@ export default function Landing() {
           </div>
         </section>
 
+        {/* ===== CTA ===== */}
         <section className="lp-cta">
           <div className="lp-cta-inner">
             <h2>Ready to Start Trading?</h2>
@@ -571,6 +706,7 @@ export default function Landing() {
           </div>
         </section>
 
+        {/* ===== FOOTER ===== */}
         <footer className="lp-footer">
           <div className="lp-footer-inner">
             <div className="lp-footer-top">

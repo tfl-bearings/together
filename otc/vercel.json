@@ -7,6 +7,7 @@
     { "path": "/api/cron/fetch-metal-candles", "schedule": "*/5 * * * *" },
     { "path": "/api/cron/check-stop-loss", "schedule": "*/2 * * * *" },
     { "path": "/api/cron/check-pending-orders", "schedule": "*/2 * * * *" },
+    { "path": "/api/binary-expire", "schedule": "*/1 * * * *" },
     { "path": "/api/cron/referral-commissions", "schedule": "0 3 * * *" }
   ]
 }
