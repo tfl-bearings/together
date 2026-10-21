@@ -1,11 +1,13 @@
 import { connectToDatabase } from '../../lib/mongodb';
-import { getFreshExecutionPrice, applySpread, calculatePnL } from '../../lib/prices';
+import { getFreshExecutionPrice, applySpread, positionPnl, spreadPercentFor } from '../../lib/prices';
 import { isRateLimited } from '../../lib/security';
 import { getSessionWallet } from '../../lib/userAuth';
 import { closeInternalTrade } from '../../lib/settleTrade';
 import { getConfig } from '../../lib/platformConfig';
 import { ObjectId } from 'mongodb';
-import { isForex, amountToLots, calculateForexPnL } from '../../lib/forexSpecs';
+import { isForex, amountToLots, lotSizeToMargin } from '../../lib/forexSpecs';
+import { lotGate } from '../../lib/tradingGates';
+import { spendFreeMargin, spendRefusal } from '../../lib/accountMargin';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -22,7 +24,8 @@ export default async function handler(req, res) {
 
     // Demo mirrors the real internal book — same spread, minimum, and leverage
     // cap (1 = spot only, the default) from config.
-    const { spread_percent, min_trade_usdt, max_leverage } = await getConfig(db, ['spread_percent', 'min_trade_usdt', 'max_leverage']);
+    const { spread_percent, lot_spread_percent, min_trade_usdt, max_leverage } = await getConfig(db, ['spread_percent', 'lot_spread_percent', 'min_trade_usdt', 'max_leverage']);
+    const spreads = { spread_percent, lot_spread_percent };
 
     if (action === 'open') {
       const { symbol, direction, amount, leverage = 1, stopLoss, takeProfit } = req.body;
@@ -34,6 +37,8 @@ export default async function handler(req, res) {
 
       const forexPair = isForex(symbol);
       const lotSize = forexPair ? amountToLots(amt) : null;
+      const lotBlocked = forexPair && lotGate(symbol, lotSize);
+      if (lotBlocked) return res.status(lotBlocked.status).json({ error: lotBlocked.error });
 
       const sl = stopLoss ? parseFloat(stopLoss) : null;
       const tp = takeProfit ? parseFloat(takeProfit) : null;
@@ -48,12 +53,11 @@ export default async function handler(req, res) {
       if (!marketPrice) return res.status(503).json({ error: 'Price unavailable. Please try again.' });
 
       const margin = amt;
-      if (margin < min_trade_usdt) return res.status(400).json({ error: `Minimum demo trade is $${min_trade_usdt}` });
+      // Gold/forex minimum is the instrument's 0.01 lot (lotGate above).
+      if (!forexPair && margin < min_trade_usdt) return res.status(400).json({ error: `Minimum demo trade is $${min_trade_usdt}` });
 
-      if ((user.demoBalance || 0) < margin)
-        return res.status(400).json({ error: `Insufficient demo balance. You have $${(user.demoBalance || 0).toFixed(2)}, need $${margin.toFixed(2)}.` });
-
-      const entryPrice = applySpread(marketPrice, direction, spread_percent);
+      const spread = spreadPercentFor(symbol, spreads);
+      const entryPrice = applySpread(marketPrice, direction, spread);
 
       if (sl !== null || tp !== null) {
         const badSl = sl !== null && ((direction === 'buy' && sl >= entryPrice) || (direction === 'sell' && sl <= entryPrice));
@@ -63,19 +67,27 @@ export default async function handler(req, res) {
       }
 
       const exposure = margin * lev;
+      const notional = forexPair ? lotSizeToMargin(symbol, lotSize, marketPrice, 1) : exposure;
       const now = new Date();
 
-      await db.collection('users').updateOne({ walletAddress }, { $inc: { demoBalance: -margin } });
-      const result = await db.collection('demo_trades').insertOne({
-        walletAddress, symbol, direction, amount: margin,
-        lots: forexPair && lotSize !== null ? lotSize : undefined,
-        leverage: lev, exposure,
-        entryPrice, marketPriceAtEntry: marketPrice, spreadPercent: spread_percent,
-        stopLoss: sl, takeProfit: tp,
-        botManaged: false, status: 'open', pnl: 0, openedAt: now, updatedAt: now,
+      // Same Exness-style free-margin spend as real trades, atomic with the insert.
+      const spent = await spendFreeMargin(db, {
+        walletAddress, amount: margin, balanceField: 'demoBalance', collection: 'demo_trades',
+        after: async (session) => (await db.collection('demo_trades').insertOne({
+          walletAddress, symbol, direction, amount: margin,
+          lots: forexPair && lotSize !== null ? lotSize : undefined,
+          leverage: lev, exposure, notional,
+          entryPrice, marketPriceAtEntry: marketPrice, spreadPercent: spread,
+          stopLoss: sl, takeProfit: tp,
+          botManaged: false, status: 'open', pnl: 0, openedAt: now, updatedAt: now,
+        }, { session })).insertedId,
       });
+      if (!spent.ok) {
+        const refusal = spendRefusal(spent, 'This demo trade');
+        return res.status(refusal.status).json({ error: refusal.error });
+      }
 
-      return res.status(200).json({ success: true, tradeId: result.insertedId, entryPrice, message: `[DEMO] ${direction.toUpperCase()} ${symbol} opened at $${entryPrice.toFixed(4)}` });
+      return res.status(200).json({ success: true, tradeId: spent.extra, entryPrice, message: `[DEMO] ${direction.toUpperCase()} ${symbol} opened at $${entryPrice.toFixed(4)}` });
     }
 
     if (action === 'close') {
@@ -89,15 +101,13 @@ export default async function handler(req, res) {
       if (!marketPrice) return res.status(503).json({ error: 'Price unavailable. Please try again.' });
 
       const closeDirection = trade.direction === 'buy' ? 'sell' : 'buy';
-      const exitPrice = applySpread(marketPrice, closeDirection, spread_percent);
-      const pnl = (trade.lots && isForex(trade.symbol))
-        ? calculateForexPnL(trade.symbol, trade.direction, trade.lots, trade.entryPrice, exitPrice)
-        : calculatePnL(trade, exitPrice);
+      const exitPrice = applySpread(marketPrice, closeDirection, spreadPercentFor(trade.symbol, spreads));
+      const pnl = positionPnl(trade, exitPrice);
 
       const r = await closeInternalTrade({ db, collection: 'demo_trades', trade, exitPrice, pnl, marketPrice, closeReason: 'manual', balanceField: 'demoBalance' });
       if (!r.closed) return res.status(409).json({ error: 'Demo trade is already closed.' });
 
-      return res.status(200).json({ success: true, exitPrice, pnl, message: `[DEMO] Closed ${trade.symbol} — ${pnl >= 0 ? '+' : ''}$${pnl.toFixed(2)}` });
+      return res.status(200).json({ success: true, exitPrice, pnl: r.pnl, message: `[DEMO] Closed ${trade.symbol} — ${r.pnl >= 0 ? '+' : ''}$${r.pnl.toFixed(2)}` });
     }
 
     if (action === 'update_sltp') {

@@ -1,5 +1,5 @@
 import { connectToDatabase } from '../../lib/mongodb';
-import { getAllPrices } from '../../lib/prices';
+import { getAllPrices, isExecutableEntry } from '../../lib/prices';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
@@ -31,11 +31,14 @@ export default async function handler(req, res) {
     // block the rest of the batch.
     async function settleTrade(trade, collection, balanceField) {
       try {
-        const currentPrice = prices[trade.symbol]?.price;
-        if (!currentPrice) {
-          console.error(`[binary-expire] No price available for ${trade.symbol}, skipping trade ${trade._id}`);
+        // Only settle on a price trades could execute at (e.g. never on the
+        // delayed COMEX fallback for gold); otherwise retry on the next run.
+        const entry = prices[trade.symbol];
+        if (!isExecutableEntry(trade.symbol, entry)) {
+          console.error(`[binary-expire] No executable price for ${trade.symbol}, retrying trade ${trade._id} next run`);
           return;
         }
+        const currentPrice = entry.price;
 
         // Determine win/lose
         const isWin =

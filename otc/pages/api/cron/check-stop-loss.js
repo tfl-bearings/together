@@ -1,31 +1,90 @@
 import { connectToDatabase } from '../../../lib/mongodb';
-import { getFreshExecutionPrice, applySpread, calculatePnL } from '../../../lib/prices';
+import { getFreshExecutionPrice, positionPnl } from '../../../lib/prices';
 import { closeInternalTrade } from '../../../lib/settleTrade';
 import { getConfig } from '../../../lib/platformConfig';
-import { isForex, calculateForexPnL } from '../../../lib/forexSpecs';
+import { closingSidePrice, marginLevelPercent } from '../../../lib/accountMargin';
 
-// Position monitor for open manual trades (real and demo). Two jobs:
-//   1. Stop loss / take profit — close the moment price crosses the level.
-//   2. Liquidation — close once unrealized loss reaches the configured % of
-//      margin (liquidation_threshold_percent, default 100), so a leveraged
-//      position can't run past its margin into a loss the user never funded.
-// Runs frequently so the gap between "hit" and "closed" stays small. Does not
-// touch AlgoBot's own trades — those exit on signal flips, handled in
-// bot-trader.js.
+// Position monitor for open internal-book positions (real and demo). Two jobs:
+//   1. Stop loss / take profit, triggered and filled on the closing side (bid
+//      for a buy, ask for a sell), like MT5.
+//   2. Exness-style stop-out: positions are backed by the whole account, so a
+//      single trade is never closed just because its own margin is used up.
+//      When the account's margin level (equity / used margin) falls to
+//      stop_out_level_percent, its most-losing position is closed, repeatedly,
+//      until the level is back above it.
+// An account is only evaluated when every one of its positions has a live
+// price; otherwise it is skipped this run rather than judged on a guess.
 //
-// vercel.json: { "path": "/api/cron/check-stop-loss", "schedule": "*/2 * * * *" }
+// vercel.json: { "path": "/api/cron/check-stop-loss", "schedule": "* * * * *" }
 
 const CRON_SECRET = process.env.CRON_SECRET || '';
 
-function checkTrigger(trade, currentPrice) {
+function checkTrigger(trade, closePrice) {
   if (trade.direction === 'buy') {
-    if (trade.stopLoss && currentPrice <= trade.stopLoss) return 'stop_loss';
-    if (trade.takeProfit && currentPrice >= trade.takeProfit) return 'take_profit';
+    if (trade.stopLoss && closePrice <= trade.stopLoss) return 'stop_loss';
+    if (trade.takeProfit && closePrice >= trade.takeProfit) return 'take_profit';
   } else {
-    if (trade.stopLoss && currentPrice >= trade.stopLoss) return 'stop_loss';
-    if (trade.takeProfit && currentPrice <= trade.takeProfit) return 'take_profit';
+    if (trade.stopLoss && closePrice >= trade.stopLoss) return 'stop_loss';
+    if (trade.takeProfit && closePrice <= trade.takeProfit) return 'take_profit';
   }
   return null;
+}
+
+async function monitorBook(db, { collection, balanceField, cfg, getPrice, now }) {
+  const counts = { closed: 0, stoppedOut: 0, errors: 0 };
+  const open = await db.collection(collection).find({
+    status: 'open', viaAiSignal: { $ne: true }, tradeType: { $ne: 'binary' },
+  }).toArray();
+
+  const byWallet = new Map();
+  for (const trade of open) {
+    const marketPrice = await getPrice(trade.symbol);
+    const pos = { trade, marketPrice, exitPrice: null, pnl: null };
+    if (marketPrice) {
+      pos.exitPrice = closingSidePrice(trade, marketPrice, cfg);
+      pos.pnl = positionPnl(trade, pos.exitPrice);
+      const reason = checkTrigger(trade, pos.exitPrice);
+      if (reason) {
+        try {
+          const r = await closeInternalTrade({ db, collection, trade, exitPrice: pos.exitPrice, pnl: pos.pnl, marketPrice, closeReason: reason, balanceField, now });
+          if (r.closed) { counts.closed++; continue; }
+        } catch (e) {
+          counts.errors++;
+          console.error(`[check-stop-loss] ${collection} ${trade._id} ${reason}:`, e.message);
+          continue;
+        }
+      }
+    }
+    if (!byWallet.has(trade.walletAddress)) byWallet.set(trade.walletAddress, []);
+    byWallet.get(trade.walletAddress).push(pos);
+  }
+
+  for (const [walletAddress, positions] of byWallet) {
+    if (positions.some(p => !Number.isFinite(p.pnl))) continue;
+    try {
+      const remaining = positions.slice();
+      while (remaining.length) {
+        const user = await db.collection('users').findOne({ walletAddress });
+        const cash = user?.[balanceField] || 0;
+        const usedMargin = remaining.reduce((s, p) => s + (p.trade.amount || 0), 0);
+        const floating = remaining.reduce((s, p) => s + p.pnl, 0);
+        const level = marginLevelPercent(cash, usedMargin, floating);
+        if (level > cfg.stop_out_level_percent) break;
+
+        remaining.sort((a, b) => a.pnl - b.pnl);
+        const worst = remaining.shift();
+        const r = await closeInternalTrade({
+          db, collection, trade: worst.trade, exitPrice: worst.exitPrice, pnl: worst.pnl, marketPrice: worst.marketPrice,
+          closeReason: 'stop_out', balanceField, now, extraSet: { marginLevelAtClose: Number.isFinite(level) ? level : null },
+        });
+        if (r.closed) counts.stoppedOut++;
+      }
+    } catch (e) {
+      counts.errors++;
+      console.error(`[check-stop-loss] ${collection} stop-out ${walletAddress}:`, e.message);
+    }
+  }
+  return counts;
 }
 
 export default async function handler(req, res) {
@@ -35,81 +94,25 @@ export default async function handler(req, res) {
 
   const { db } = await connectToDatabase();
   const now = new Date();
-  let closed = 0;
-  let demoClosed = 0;
 
   try {
-    // Spread + liquidation threshold, once per run.
-    const { spread_percent, liquidation_threshold_percent } = await getConfig(db, ['spread_percent', 'liquidation_threshold_percent']);
-    const liqFraction = liquidation_threshold_percent / 100;
-    // Fresh per symbol, fetched once per run (not once per trade) — avoids
-    // redundant calls for the same symbol while still using genuinely
-    // current prices, not the 30s display cache.
+    const cfg = await getConfig(db, ['spread_percent', 'lot_spread_percent', 'stop_out_level_percent']);
+    // Fresh per symbol, fetched once per run and shared by real and demo books.
     const priceCache = {};
     const getPrice = async (symbol) => {
       if (!(symbol in priceCache)) priceCache[symbol] = await getFreshExecutionPrice(db, symbol);
       return priceCache[symbol];
     };
 
-    // Decide why (if at all) a position should close this pass: an SL/TP level
-    // crossing, or liquidation once the loss reaches the margin threshold.
-    const closeReasonFor = (trade, marketPrice, pnl) => {
-      const triggered = checkTrigger(trade, marketPrice);
-      if (triggered) return triggered;
-      if (pnl <= -(trade.amount * liqFraction)) return 'liquidation';
-      return null;
-    };
+    const real = await monitorBook(db, { collection: 'trades', balanceField: 'balanceUsdt', cfg, getPrice, now });
+    const demo = await monitorBook(db, { collection: 'demo_trades', balanceField: 'demoBalance', cfg, getPrice, now });
 
-    // --- Real manual trades (every open internal position, so liquidation is
-    // checked even on trades with no SL/TP set) ---
-    const openReal = await db.collection('trades').find({
-      status: 'open', viaAiSignal: { $ne: true },
-    }).toArray();
-
-    for (const trade of openReal) {
-      const marketPrice = await getPrice(trade.symbol);
-      if (!marketPrice) continue;
-
-      const closeDirection = trade.direction === 'buy' ? 'sell' : 'buy';
-      const exitPrice = applySpread(marketPrice, closeDirection, spread_percent);
-      const pnl = (trade.lots && isForex(trade.symbol))
-        ? calculateForexPnL(trade.symbol, trade.direction, trade.lots, trade.entryPrice, exitPrice)
-        : calculatePnL(trade, exitPrice);
-
-      const reason = closeReasonFor(trade, marketPrice, pnl);
-      if (!reason) continue;
-
-      // Atomic close — if a manual close (or a duplicate cron run) already
-      // settled this trade, closeInternalTrade sees status != 'open' and does
-      // NOT credit again. Credit is floored at 0 so a gap past the stop can't
-      // drive the balance negative.
-      const r = await closeInternalTrade({ db, collection: 'trades', trade, exitPrice, pnl, marketPrice, closeReason: reason, now });
-      if (r.closed) closed++;
-    }
-
-    // --- Demo trades ---
-    const openDemo = await db.collection('demo_trades').find({ status: 'open' }).toArray();
-
-    for (const trade of openDemo) {
-      if (trade.tradeType === 'binary') continue;
-      const marketPrice = await getPrice(trade.symbol);
-      if (!marketPrice) continue;
-
-      const closeDirection = trade.direction === 'buy' ? 'sell' : 'buy';
-      const exitPrice = applySpread(marketPrice, closeDirection, spread_percent);
-      const pnl = (trade.lots && isForex(trade.symbol))
-        ? calculateForexPnL(trade.symbol, trade.direction, trade.lots, trade.entryPrice, exitPrice)
-        : calculatePnL(trade, exitPrice);
-
-      const reason = closeReasonFor(trade, marketPrice, pnl);
-      if (!reason) continue;
-
-      const r = await closeInternalTrade({ db, collection: 'demo_trades', trade, exitPrice, pnl, marketPrice, closeReason: reason, balanceField: 'demoBalance', now });
-      if (r.closed) demoClosed++;
-    }
-
-    return res.status(200).json({ success: true, closed, demoClosed });
-
+    return res.status(200).json({
+      success: true,
+      closed: real.closed, stoppedOut: real.stoppedOut,
+      demoClosed: demo.closed, demoStoppedOut: demo.stoppedOut,
+      errors: real.errors + demo.errors,
+    });
   } catch (e) {
     console.error('[check-stop-loss]', e.message);
     return res.status(500).json({ error: e.message });

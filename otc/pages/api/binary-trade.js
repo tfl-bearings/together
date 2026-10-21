@@ -3,6 +3,8 @@ import { getFreshExecutionPrice, ASSETS } from '../../lib/prices';
 import { isRateLimited } from '../../lib/security';
 import { getSessionWallet } from '../../lib/userAuth';
 import { getConfig } from '../../lib/platformConfig';
+import { spendFreeMargin, spendRefusal } from '../../lib/accountMargin';
+import { loadGateConfig, platformGate, userGate } from '../../lib/tradingGates';
 
 const ALLOWED_DURATIONS = [30, 60, 300, 900, 1800, 3600];
 
@@ -43,38 +45,22 @@ export default async function handler(req, res) {
     if (!user) return res.status(404).json({ error: 'User not found. Please connect your wallet first.' });
 
     const isDemo = !!demoMode;
+    const { binary_payout_percent, max_trade_usdt } = await getConfig(db, ['binary_payout_percent', 'max_trade_usdt']);
 
-    // Frozen/banned checks apply only to real trades.
+    // Real binaries obey the same platform/account gates and size cap as any
+    // other new position; demo uses virtual funds and skips them.
     if (!isDemo) {
-      if (user.frozen) return res.status(403).json({ error: 'Your account has been frozen. Please contact support.' });
-      if (user.banned) return res.status(403).json({ error: 'Your account has been banned for a Terms of Service violation. Contact support if you believe this is a mistake.' });
+      const blocked = platformGate(await loadGateConfig(db), symbol) || userGate(user);
+      if (blocked) return res.status(blocked.status).json({ error: blocked.error });
+      if (inv > max_trade_usdt) return res.status(400).json({ error: `Maximum stake is $${max_trade_usdt} USDT per trade` });
     }
-
-    // --- Balance check ---
-    const balanceField = isDemo ? 'demoBalance' : 'balanceUsdt';
-    const currentBalance = user[balanceField] || 0;
-    if (currentBalance < inv)
-      return res.status(400).json({
-        error: `Insufficient ${isDemo ? 'demo ' : ''}balance. You have $${currentBalance.toFixed(2)} USDT, need $${inv.toFixed(2)} USDT.`,
-      });
 
     // --- Get fresh execution price ---
     const marketPrice = await getFreshExecutionPrice(db, symbol);
     if (!marketPrice) return res.status(503).json({ error: 'Price unavailable for this asset. Please try again.' });
 
-    const { binary_payout_percent } = await getConfig(db, 'binary_payout_percent');
-
-    // --- Conditional balance debit (race-safe) ---
-    const debit = await db.collection('users').updateOne(
-      { walletAddress, [balanceField]: { $gte: inv } },
-      { $inc: { [balanceField]: -inv }, $set: { updatedAt: new Date() } }
-    );
-    if (debit.modifiedCount !== 1)
-      return res.status(400).json({
-        error: `Insufficient ${isDemo ? 'demo ' : ''}balance. You have $${currentBalance.toFixed(2)} USDT, need $${inv.toFixed(2)} USDT.`,
-      });
-
     // --- Create trade document ---
+    const balanceField = isDemo ? 'demoBalance' : 'balanceUsdt';
     const expiresAt = new Date(Date.now() + duration * 1000);
     const trade = {
       walletAddress,
@@ -90,12 +76,20 @@ export default async function handler(req, res) {
       openedAt: new Date(),
     };
 
+    // Stake spent from free margin and the trade recorded in one transaction.
     const collection = isDemo ? 'demo_trades' : 'binary_trades';
-    const result = await db.collection(collection).insertOne(trade);
+    const spent = await spendFreeMargin(db, {
+      walletAddress, amount: inv, balanceField, collection: isDemo ? 'demo_trades' : 'trades',
+      after: async (session) => (await db.collection(collection).insertOne(trade, { session })).insertedId,
+    });
+    if (!spent.ok) {
+      const refusal = spendRefusal(spent, 'This stake');
+      return res.status(refusal.status).json({ error: refusal.error });
+    }
 
     return res.status(200).json({
       success: true,
-      tradeId: result.insertedId,
+      tradeId: spent.extra,
       strikePrice: marketPrice,
       expiresAt,
       message: `Binary ${direction.toUpperCase()} on ${symbol} opened at strike $${marketPrice.toFixed(4)} — expires in ${duration}s`,

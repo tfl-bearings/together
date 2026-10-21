@@ -1,7 +1,12 @@
 import { METAL_FUTURES, fetchFuturesTicker24h, fetchFuturesLastPrice } from './metalsSource';
+import { isForex, calculateForexPnL } from './forexSpecs';
 
 const CACHE_TTL_MS = 30 * 1000;
 const STALE_THRESHOLD_MS = 5 * 60 * 1000; // price older than 5 minutes is stale
+// Yahoo keeps serving Friday's FX close all weekend (and a stalled quote looks
+// just as "fetched"), so forex only trades on a quote the market itself
+// printed within this window.
+const FX_MAX_QUOTE_AGE_MS = 5 * 60 * 1000;
 
 export const ASSETS = {
   BTC:  { id: 'bitcoin',      symbol: 'BTC',  name: 'Bitcoin',       category: 'crypto',  icon: '₿' },
@@ -42,11 +47,23 @@ export async function fetchYahooV8Price(yfSymbol) {
   const change24h = meta.chartPreviousClose > 0
     ? ((meta.regularMarketPrice - meta.chartPreviousClose) / meta.chartPreviousClose) * 100
     : null;
-  return { price: meta.regularMarketPrice, change24h };
+  const marketTime = meta.regularMarketTime > 0 ? new Date(meta.regularMarketTime * 1000).toISOString() : null;
+  return { price: meta.regularMarketPrice, change24h, marketTime };
 }
 
-function priceEntry(price, change24h, source) {
-  return { price, change24h: change24h ?? null, source, fetchedAt: new Date().toISOString() };
+function isQuoteCurrent(marketTime) {
+  const age = Date.now() - new Date(marketTime).getTime();
+  return marketTime != null && age >= -60 * 1000 && age <= FX_MAX_QUOTE_AGE_MS;
+}
+
+// fallback marks a stand-in feed (delayed COMEX futures, daily ECB rates,
+// hardcoded stock prices): shown as stale, and never traded on for gold/forex.
+// marketTime is when the market printed the quote (forex only).
+function priceEntry(price, change24h, source, fallback = false, marketTime = null) {
+  const entry = { price, change24h: change24h ?? null, source, fetchedAt: new Date().toISOString() };
+  if (fallback) entry.fallback = true;
+  if (marketTime) entry.marketTime = marketTime;
+  return entry;
 }
 
 async function fetchCryptoPrices() {
@@ -91,7 +108,7 @@ async function fetchMetalPrices() {
     await Promise.all(missing.map(async ([sym, yfSym]) => {
       try {
         const result = await fetchYahooV8Price(yfSym);
-        if (result) out[sym] = priceEntry(result.price, result.change24h, 'yahoo_v8');
+        if (result) out[sym] = priceEntry(result.price, result.change24h, 'yahoo_v8', true);
       } catch (e) {
         console.error(`[prices] ${sym} Yahoo v8 unavailable: ${e.message}`);
       }
@@ -111,14 +128,7 @@ async function fetchStockPrices() {
     } catch (_) {}
   }));
 
-  if (Object.keys(prices).length === stockAssets.length) return prices;
-
-  const fallback = { AAPL: 195, TSLA: 250, AMZN: 185, NVDA: 875 };
-  for (const [sym] of stockAssets) {
-    if (!prices[sym] && fallback[sym]) {
-      prices[sym] = priceEntry(fallback[sym], null, 'static_fallback');
-    }
-  }
+  // No hardcoded stand-in prices: a stock Yahoo can't price has no price.
   return prices;
 }
 
@@ -130,7 +140,7 @@ async function fetchForexPrices() {
     try {
       const result = await fetchYahooV8Price(yfSym);
       if (result && result.price > 0) {
-        prices[symbol] = priceEntry(result.price, result.change24h, 'yahoo_v8');
+        prices[symbol] = priceEntry(result.price, result.change24h, 'yahoo_v8', false, result.marketTime);
       }
     } catch (_) {}
   }));
@@ -147,7 +157,7 @@ async function fetchForexPrices() {
           if (asset.category !== 'forex' || prices[symbol]) continue;
           const rate = data.rates?.[asset.id];
           if (!rate || rate <= 0) continue;
-          prices[symbol] = priceEntry(asset.invert ? 1 / rate : rate, null, 'exchangerate_api');
+          prices[symbol] = priceEntry(asset.invert ? 1 / rate : rate, null, 'exchangerate_api', true);
         }
       }
     }
@@ -190,6 +200,19 @@ export function isPriceFresh(priceEntry) {
   return priceEntry?.price > 0 && !isPriceStale(priceEntry);
 }
 
+// Whether trades may execute at this cached entry: only a live feed, never a
+// stand-in. Gold/silver need Binance futures, forex and stocks Yahoo (forex also
+// a quote the market printed recently).
+export function isExecutableEntry(symbol, entry) {
+  if (!isPriceFresh(entry) || entry.fallback) return false;
+  const category = ASSETS[symbol]?.category;
+  if (category === 'metals') return entry.source === 'binance_futures';
+  if (category === 'forex') return entry.source === 'yahoo_v8' && isQuoteCurrent(entry.marketTime);
+  if (category === 'stocks') return entry.source === 'yahoo_v8';
+  return true;
+}
+
+// Returns 0 when no executable price exists; every caller treats 0 as "refuse".
 export async function getFreshExecutionPrice(db, symbol) {
   const asset = ASSETS[symbol];
   if (asset?.category === 'crypto') {
@@ -206,45 +229,52 @@ export async function getFreshExecutionPrice(db, symbol) {
     } catch (_) {}
   }
   if (asset?.category === 'metals') {
-    if (METAL_FUTURES[symbol]) {
-      try {
-        return await fetchFuturesLastPrice(METAL_FUTURES[symbol]);
-      } catch (e) {
-        console.error(`[prices] fresh ${symbol} Binance unavailable: ${e.message}`);
-      }
-    }
-    const yfSym = YAHOO_METALS[symbol];
-    if (yfSym) {
-      try {
-        const result = await fetchYahooV8Price(yfSym);
-        if (result?.price > 0) return result.price;
-      } catch (e) {
-        console.error(`[prices] fresh ${symbol} Yahoo v8 unavailable: ${e.message}`);
-      }
+    // No Yahoo fallback here: GC=F is 10-minute-delayed COMEX futures, a
+    // different market from the chart, so executing on it is exploitable.
+    try {
+      return await fetchFuturesLastPrice(METAL_FUTURES[symbol]);
+    } catch (e) {
+      console.error(`[prices] fresh ${symbol} Binance unavailable: ${e.message}`);
+      return 0;
     }
   }
   if (asset?.category === 'stocks') {
+    // Live Yahoo price or nothing — never a hardcoded stand-in.
     try {
       const result = await fetchYahooV8Price(asset.id);
-      if (result?.price > 0) return result.price;
-    } catch (_) {}
-  }
-  if (asset?.category === 'forex') {
-    const yfSym = YAHOO_FOREX[symbol];
-    if (yfSym) {
-      try {
-        const result = await fetchYahooV8Price(yfSym);
-        if (result?.price > 0) return result.price;
-      } catch (_) {}
+      return result?.price > 0 ? result.price : 0;
+    } catch (_) {
+      return 0;
     }
   }
-  const prices = await getAllPrices(db);
-  return prices[symbol]?.price || 0;
+  if (asset?.category === 'forex') {
+    // No cache fallback: when Yahoo fails the cache may hold daily ECB rates.
+    // A quote the market hasn't updated recently (weekend, stalled feed) is not
+    // executable either.
+    try {
+      const result = await fetchYahooV8Price(YAHOO_FOREX[symbol]);
+      return result?.price > 0 && isQuoteCurrent(result.marketTime) ? result.price : 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+  // Crypto when the Binance ticker fails: the cached CoinGecko price, if fresh.
+  const entry = (await getAllPrices(db))[symbol];
+  return isExecutableEntry(symbol, entry) ? entry.price : 0;
 }
 
 export function applySpread(price, direction, spreadPercent = 0.3) {
   const spread = price * (spreadPercent / 100);
   return direction === 'buy' ? price + spread : price - spread;
+}
+
+// Forex and metals are lot-sized ($5 margin per 0.01 lot) and take their own,
+// much tighter spread. Throws rather than letting applySpread's 0.3% default
+// silently price a gold/forex trade if a caller forgot to load the key.
+export function spreadPercentFor(symbol, { spread_percent, lot_spread_percent }) {
+  const pct = isForex(symbol) ? lot_spread_percent : spread_percent;
+  if (typeof pct !== 'number') throw new Error(`Spread for ${symbol} was not loaded from config`);
+  return pct;
 }
 
 export function calculatePnL(position, currentPrice) {
@@ -253,4 +283,12 @@ export function calculatePnL(position, currentPrice) {
     ? currentPrice - entryPrice
     : entryPrice - currentPrice;
   return (priceDiff / entryPrice) * amount * leverage;
+}
+
+// The one P&L rule every settlement path uses: lot-sized trades settle by
+// contract size, everything else by % of margin.
+export function positionPnl(trade, exitPrice) {
+  return trade.lots && isForex(trade.symbol)
+    ? calculateForexPnL(trade.symbol, trade.direction, trade.lots, trade.entryPrice, exitPrice)
+    : calculatePnL(trade, exitPrice);
 }

@@ -1,4 +1,5 @@
 import { connectToDatabase } from '../../../lib/mongodb';
+import { spendFreeMargin } from '../../../lib/accountMargin';
 
 // Vercel Cron — runs daily, only acts on subscriptions actually due.
 // vercel.json: { "crons": [{ "path": "/api/cron/subscription-renewal", "schedule": "0 1 * * *" }] }
@@ -33,26 +34,31 @@ export default async function handler(req, res) {
     let expired = 0;
 
     for (const user of dueUsers) {
-      const balance = user.balanceUsdt || 0;
-
-      if (balance >= price) {
-        const newExpiry = new Date(now.getTime() + SUBSCRIPTION_DAYS * 24 * 60 * 60 * 1000);
-        await db.collection('users').updateOne(
-          { walletAddress: user.walletAddress },
-          { $inc: { balanceUsdt: -price }, $set: { aiSubscriptionExpiresAt: newExpiry, updatedAt: now } }
-        );
-        await db.collection('subscription_payments').insertOne({
+      // Charged from free margin atomically with the payment record.
+      const newExpiry = new Date(now.getTime() + SUBSCRIPTION_DAYS * 24 * 60 * 60 * 1000);
+      const spent = await spendFreeMargin(db, {
+        walletAddress: user.walletAddress, amount: price,
+        userFilter: { aiSubscriptionExpiresAt: { $lte: now } },
+        update: { $set: { aiSubscriptionExpiresAt: newExpiry } },
+        after: (session) => db.collection('subscription_payments').insertOne({
           walletAddress: user.walletAddress, amountUsdt: price,
           periodStart: now, periodEnd: newExpiry, createdAt: now, auto: true,
-        });
+        }, { session }),
+      });
+      // Renewed elsewhere in the meantime, or open positions can't be priced
+      // right now: leave it for the next run.
+      if (spent.reason === 'no_user' || spent.reason === 'unpriced') continue;
+
+      if (spent.ok) {
         renewed++;
       } else {
-        // Not enough balance — deactivate, don't silently overdraw the user
-        await db.collection('users').updateOne(
-          { walletAddress: user.walletAddress },
+        // Not enough free margin — deactivate (unless the user renewed in the
+        // meantime), don't silently overdraw the user
+        const off = await db.collection('users').updateOne(
+          { walletAddress: user.walletAddress, aiSubscriptionExpiresAt: { $lte: now } },
           { $set: { aiSubscriptionActive: false, updatedAt: now } }
         );
-        expired++;
+        if (off.modifiedCount === 1) expired++;
       }
     }
 

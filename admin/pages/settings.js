@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react';
 import Head from 'next/head';
 
 const SETTINGS = [
-  { key:'spread_percent', label:'Spread %', desc:'Buy/sell price difference. Default: 0.3', type:'number', default:0.3 },
+  { key:'spread_percent', label:'Spread % (crypto & stocks)', desc:'Buy/sell price difference. Default: 0.3', type:'number', default:0.3 },
+  { key:'lot_spread_percent', label:'Spread % (gold, silver & forex)', desc:'These trade in lots at $5 margin per 0.01 lot, so a small % is a big cost: a new 0.01-lot gold trade starts at about -$0.83 at 0.01 and -$4.14 at 0.05 (the maximum). Default: 0.01', type:'number', default:0.01 },
   { key:'max_leverage', label:'Max Leverage', desc:'Leverage cap. 1 = DISABLED (spot only) — the launch default. Raising it re-enables leverage platform-wide; the trade UI has no leverage selector.', type:'number', default:1 },
   { key:'bot_position_size_percent', label:'Bot Position Size %', desc:'% of a subscriber\'s balance the auto-trading bot risks per trade. Default: 10', type:'number', default:10 },
   { key:'bot_confidence_threshold', label:'Bot Confidence Threshold', desc:'Minimum signal confidence (0-1) required before the bot acts. Default: 0.6', type:'number', default:0.6 },

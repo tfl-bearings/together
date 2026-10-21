@@ -1,11 +1,14 @@
 {
+  "functions": {
+    "pages/api/metals-relay.js": { "regions": ["fra1"] }
+  },
   "crons": [
     { "path": "/api/cron/overnight-fees", "schedule": "0 0 * * *" },
     { "path": "/api/cron/subscription-renewal", "schedule": "0 1 * * *" },
     { "path": "/api/cron/bot-trader", "schedule": "*/30 * * * *" },
     { "path": "/api/cron/fetch-candles", "schedule": "*/5 * * * *" },
     { "path": "/api/cron/fetch-metal-candles", "schedule": "*/5 * * * *" },
-    { "path": "/api/cron/check-stop-loss", "schedule": "*/2 * * * *" },
+    { "path": "/api/cron/check-stop-loss", "schedule": "* * * * *" },
     { "path": "/api/cron/check-pending-orders", "schedule": "*/2 * * * *" },
     { "path": "/api/binary-expire", "schedule": "*/1 * * * *" },
     { "path": "/api/cron/referral-commissions", "schedule": "0 3 * * *" }

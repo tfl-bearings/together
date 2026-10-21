@@ -2,6 +2,16 @@ import { useState, useEffect } from 'react';
 import Head from 'next/head';
 import Icon from '../components/Icon';
 
+const CLOSE_REASONS = {
+  manual: 'Manual',
+  stop_loss: 'Stop loss',
+  take_profit: 'Take profit',
+  stop_out: 'Stop-out',
+  liquidation: 'Liquidated',
+  insufficient_balance_overnight_fee: 'Fee close',
+  bot_signal_flip: 'Bot',
+};
+
 export default function History({ walletAddress, walletConnected, onConnect }) {
   const [trades, setTrades] = useState([]);
   const [stats, setStats] = useState({});
@@ -66,7 +76,7 @@ export default function History({ walletAddress, walletConnected, onConnect }) {
           <div className="table-wrap">
             <table className="rt">
               <thead>
-                <tr><th>Date</th><th>Asset</th><th>Direction</th><th>Margin</th><th>Leverage</th><th>Entry</th><th>Exit</th><th>P&L</th><th>Reason</th></tr>
+                <tr><th>Date</th><th>Asset</th><th>Direction</th><th>Margin</th><th>Volume</th><th>Entry</th><th>Exit</th><th>P&L</th><th>Reason</th></tr>
               </thead>
               <tbody>
                 {trades.map(t => (
@@ -75,13 +85,15 @@ export default function History({ walletAddress, walletConnected, onConnect }) {
                     <td data-label="Asset"><strong>{t.symbol}</strong></td>
                     <td data-label="Direction"><span className={`badge ${t.direction==='buy' ? 'badge-green' : 'badge-red'}`}>{t.direction?.toUpperCase()}</span></td>
                     <td data-label="Margin" className="mono">${(t.amount||0).toFixed(2)}</td>
-                    <td data-label="Leverage"><span className="badge badge-neutral">{t.leverage}x</span></td>
+                    <td data-label="Volume"><span className="badge badge-neutral">{t.lots ? `${t.lots} lot` : `${t.leverage}x`}</span></td>
                     <td data-label="Entry" className="mono" style={{ fontSize:'.78rem' }}>${(t.entryPrice||0).toFixed(4)}</td>
                     <td data-label="Exit" className="mono" style={{ fontSize:'.78rem' }}>${(t.exitPrice||0).toFixed(4)}</td>
                     <td data-label="P&L" className="mono" style={{ fontWeight:600, color: (t.pnl||0) >= 0 ? 'var(--accent)' : 'var(--danger)' }}>
                       {(t.pnl||0) >= 0 ? '+' : '-'}${Math.abs(t.pnl||0).toFixed(2)}
                     </td>
-                    <td data-label="Reason">{t.closeReason === 'admin_force_close' ? <span className="badge badge-yellow">Admin</span> : <span className="badge badge-neutral">Manual</span>}</td>
+                    <td data-label="Reason">{String(t.closeReason || '').startsWith('admin_')
+                      ? <span className="badge badge-yellow">Admin</span>
+                      : <span className="badge badge-neutral">{CLOSE_REASONS[t.closeReason] || 'Manual'}</span>}</td>
                   </tr>
                 ))}
               </tbody>

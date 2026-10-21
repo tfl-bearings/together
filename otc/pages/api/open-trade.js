@@ -1,9 +1,11 @@
 import { connectToDatabase } from '../../lib/mongodb';
-import { getFreshExecutionPrice, applySpread, ASSETS } from '../../lib/prices';
+import { getFreshExecutionPrice, applySpread, spreadPercentFor, ASSETS } from '../../lib/prices';
 import { isRateLimited } from '../../lib/security';
 import { getSessionWallet } from '../../lib/userAuth';
 import { getConfig } from '../../lib/platformConfig';
-import { isForex, amountToLots, FOREX_SPECS } from '../../lib/forexSpecs';
+import { isForex, amountToLots, lotSizeToMargin } from '../../lib/forexSpecs';
+import { loadGateConfig, platformGate, userGate, lotGate, exposureGate } from '../../lib/tradingGates';
+import { spendFreeMargin, spendRefusal } from '../../lib/accountMargin';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -46,41 +48,27 @@ export default async function handler(req, res) {
 
     // Tunable limits from admin Settings — read through platformConfig so a
     // change in the panel actually takes effect (these used to be hardcoded).
-    const { spread_percent, max_leverage, min_trade_usdt, max_trade_usdt, max_symbol_exposure_usdt, max_user_exposure_usdt, max_trades_per_day, lot_equity_ratio } =
-      await getConfig(db, ['spread_percent', 'max_leverage', 'min_trade_usdt', 'max_trade_usdt', 'max_symbol_exposure_usdt', 'max_user_exposure_usdt', 'max_trades_per_day', 'lot_equity_ratio']);
+    const { spread_percent, lot_spread_percent, max_leverage, min_trade_usdt, max_trade_usdt, max_symbol_exposure_usdt, max_user_exposure_usdt, max_trades_per_day, lot_equity_ratio } =
+      await getConfig(db, ['spread_percent', 'lot_spread_percent', 'max_leverage', 'min_trade_usdt', 'max_trade_usdt', 'max_symbol_exposure_usdt', 'max_user_exposure_usdt', 'max_trades_per_day', 'lot_equity_ratio']);
 
     // Leverage is clamped to the configured cap (1 = spot only, the default), so
     // a leveraged position can't be opened even by posting leverage>1 directly.
     const lev = Math.min(Math.max(Number(leverage) || 1, 1), max_leverage);
-    if (amt < min_trade_usdt)
+    // Gold/forex minimum is the instrument's 0.01 lot (lotGate below);
+    // min_trade_usdt is the floor for everything else.
+    if (!forexPair && amt < min_trade_usdt)
       return res.status(400).json({ error: `Minimum trade is $${min_trade_usdt} USDT` });
     if (amt > max_trade_usdt)
       return res.status(400).json({ error: `Maximum trade is $${max_trade_usdt} USDT per order` });
 
     // --- Platform-wide risk controls (enforced server-side, not just hidden in the UI) ---
-    const configs = await db.collection('platform_config')
-      .find({ key: { $in: ['maintenance_mode', 'trading_halted', 'halted_symbols', 'min_buffer_percent'] } })
-      .toArray();
-    const cfg = {};
-    for (const c of configs) cfg[c.key] = c.value;
+    const cfg = await loadGateConfig(db);
+    const blocked = platformGate(cfg, symbol) || (forexPair && lotGate(symbol, lotSize));
+    if (blocked) return res.status(blocked.status).json({ error: blocked.error });
 
-    if (cfg.maintenance_mode) {
-      return res.status(503).json({ error: 'Platform is in maintenance mode. New trades are temporarily disabled.' });
-    }
-    if (cfg.trading_halted) {
-      return res.status(503).json({ error: 'New trade openings are currently halted by the platform. Existing positions can still be closed.' });
-    }
-    const haltedSymbols = Array.isArray(cfg.halted_symbols) ? cfg.halted_symbols : [];
-    if (haltedSymbols.includes(symbol)) {
-      return res.status(503).json({ error: `Trading on ${symbol} is currently halted. Other assets are unaffected.` });
-    }
-
-    // Check user exists and account is not frozen
     const user = await db.collection('users').findOne({ walletAddress });
-    if (!user) return res.status(404).json({ error: 'User not found. Please connect your wallet first.' });
-    if (user.frozen) return res.status(403).json({ error: 'Your account has been frozen. Please contact support.' });
-    if (user.banned) return res.status(403).json({ error: 'Your account has been banned for a Terms of Service violation. Contact support if you believe this is a mistake.' });
-    if (user.tradingFrozen) return res.status(403).json({ error: 'Trading is currently restricted on your account. Please contact support.' });
+    const userBlocked = userGate(user);
+    if (userBlocked) return res.status(userBlocked.status).json({ error: userBlocked.error });
 
     // --- Daily trade limit ---
     // A user may OPEN up to max_trades_per_day trades per UTC day (default 10).
@@ -120,70 +108,20 @@ export default async function handler(req, res) {
     const marketPrice = await getFreshExecutionPrice(db, symbol);
     if (!marketPrice) return res.status(503).json({ error: 'Price unavailable for this asset. Please try again.' });
 
-    // Margin = entered amount for all trades. Forex lot sizes are derived from
-    // amount ($5 per 0.01 lot) and stored for P&L calculation, not for margin.
+    // Margin = entered amount for all trades. Forex/metal lot sizes are derived
+    // from it ($5 per 0.01 lot). Exposure stays margin x leverage, the unit the
+    // caps and buffer are configured in; lot trades also record their USD
+    // notional for risk views.
     const margin = amt;
     const totalExposure = amt * effectiveLeverage;
+    const notional = forexPair ? lotSizeToMargin(symbol, lotSize, marketPrice, 1) : totalExposure;
 
-    // --- Exposure limits ---
-    if (!viaAiSignal && (max_symbol_exposure_usdt > 0 || max_user_exposure_usdt > 0)) {
-      const [symbolAgg, userAgg] = await Promise.all([
-        max_symbol_exposure_usdt > 0
-          ? db.collection('trades').aggregate([{ $match: { status: 'open', symbol, viaAiSignal: { $ne: true } } }, { $group: { _id: null, total: { $sum: '$exposure' } } }]).toArray()
-          : Promise.resolve([]),
-        max_user_exposure_usdt > 0
-          ? db.collection('trades').aggregate([{ $match: { status: 'open', walletAddress, viaAiSignal: { $ne: true } } }, { $group: { _id: null, total: { $sum: '$exposure' } } }]).toArray()
-          : Promise.resolve([]),
-      ]);
-      const symbolExposure = symbolAgg[0]?.total || 0;
-      const userExposure = userAgg[0]?.total || 0;
-
-      if (max_symbol_exposure_usdt > 0 && symbolExposure + totalExposure > max_symbol_exposure_usdt) {
-        console.log(`[open-trade] symbol exposure cap hit: ${symbol} current=$${symbolExposure.toFixed(2)} +$${totalExposure.toFixed(2)} cap=$${max_symbol_exposure_usdt}`);
-        return res.status(503).json({ error: `Trading limit reached for ${symbol}. Please try a smaller size or try again later.` });
-      }
-      if (max_user_exposure_usdt > 0 && userExposure + totalExposure > max_user_exposure_usdt) {
-        return res.status(400).json({ error: `This would exceed your maximum open position size of $${max_user_exposure_usdt} USDT. Close some positions or reduce the size.` });
-      }
-    }
-
-    const minBufferPercent = typeof cfg.min_buffer_percent === 'number' ? cfg.min_buffer_percent : null;
-    if (!viaAiSignal && minBufferPercent !== null) {
-      const [poolAgg, exposureAgg] = await Promise.all([
-        db.collection('users').aggregate([{ $group: { _id: null, total: { $sum: '$balanceUsdt' } } }]).toArray(),
-        db.collection('trades').aggregate([{ $match: { status: 'open' } }, { $group: { _id: null, total: { $sum: '$exposure' } } }]).toArray(),
-      ]);
-      const pool = poolAgg[0]?.total || 0;
-      const currentExposure = exposureAgg[0]?.total || 0;
-      const projectedExposure = currentExposure + totalExposure;
-      const projectedBufferPercent = pool > 0 ? ((pool - projectedExposure) / pool) * 100 : 100;
-
-      if (projectedBufferPercent < minBufferPercent) {
-        console.log(`[open-trade] buffer halt: pool=$${pool.toFixed(2)} exposure=$${projectedExposure.toFixed(2)} threshold=${minBufferPercent}%`);
-        return res.status(503).json({
-          error: 'New trades are temporarily unavailable for this asset. Please try again shortly.',
-        });
-      }
-    }
-
-    if ((user.balanceUsdt || 0) < margin)
-      return res.status(400).json({ error: `Insufficient balance. You have $${(user.balanceUsdt || 0).toFixed(2)} USDT, need $${margin.toFixed(2)} USDT.` });
-
-    if (forexPair && lotSize !== null && lot_equity_ratio > 0) {
-      const openAgg = await db.collection('trades').aggregate([
-        { $match: { walletAddress, status: 'open' } },
-        { $group: { _id: null, margin: { $sum: '$amount' } } },
-      ]).toArray();
-      const openMargin = openAgg[0]?.margin || 0;
-      const equity = (user.balanceUsdt || 0) + openMargin;
-      const maxLots = Math.floor(equity / lot_equity_ratio) * 0.01;
-      if (lotSize > maxLots) {
-        return res.status(400).json({
-          error: `Lot size ${lotSize} exceeds your max of ${maxLots.toFixed(2)} lots (equity $${equity.toFixed(2)}, $${lot_equity_ratio} per 0.01 lot).`,
-          maxLots,
-        });
-      }
-    }
+    // --- Exposure limits and buffer auto-halt ---
+    const overExposed = await exposureGate(db, {
+      symbol, walletAddress, addExposure: totalExposure,
+      maxSymbol: max_symbol_exposure_usdt, maxUser: max_user_exposure_usdt, minBufferPercent: cfg.min_buffer_percent,
+    });
+    if (overExposed) return res.status(overExposed.status).json({ error: overExposed.error });
 
     // Validate stop-loss / take-profit BEFORE any state change (margin debit or
     // external order). A level on the wrong side of entry would either never
@@ -192,9 +130,10 @@ export default async function handler(req, res) {
     // until the order is placed — the live market price. Rejecting here means we
     // never take the user's margin, or place a real order, only to bounce the
     // request afterwards (which is how margin used to silently vanish).
+    const spread = spreadPercentFor(symbol, { spread_percent, lot_spread_percent });
     const provisionalEntry = viaAiSignal
       ? marketPrice
-      : applySpread(marketPrice, direction, spread_percent);
+      : applySpread(marketPrice, direction, spread);
     if (sl !== null || tp !== null) {
       const badSl = sl !== null && ((direction === 'buy' && sl >= provisionalEntry) || (direction === 'sell' && sl <= provisionalEntry));
       const badTp = tp !== null && ((direction === 'buy' && tp <= provisionalEntry) || (direction === 'sell' && tp >= provisionalEntry));
@@ -202,23 +141,10 @@ export default async function handler(req, res) {
       if (badTp) return res.status(400).json({ error: `Take profit ($${tp}) must be ${direction === 'buy' ? 'above' : 'below'} your entry price ($${provisionalEntry.toFixed(4)}).` });
     }
 
-    // Reserve the margin with a CONDITIONAL debit ($gte: margin). Two opens
-    // firing at once can't both pass the balance read above and overdraw the
-    // account — only one conditional debit can win. If it doesn't apply, the
-    // balance moved under us; refuse rather than go negative.
-    const debit = await db.collection('users').updateOne(
-      { walletAddress, balanceUsdt: { $gte: margin } },
-      { $inc: { balanceUsdt: -margin }, $set: { updatedAt: new Date() } }
-    );
-    if (debit.modifiedCount !== 1)
-      return res.status(400).json({ error: `Insufficient balance. You have $${(user.balanceUsdt || 0).toFixed(2)} USDT, need $${margin.toFixed(2)} USDT.` });
-
     // Internal-book execution: the entry is the live price plus the standard spread.
     const entryPrice = provisionalEntry;
     const executionVenue = 'internal_book';
     const exchangeOrderId = null;
-
-    // Create trade record
 
     const trade = {
       walletAddress,
@@ -228,9 +154,10 @@ export default async function handler(req, res) {
       lots: forexPair && lotSize !== null ? lotSize : undefined,
       leverage: effectiveLeverage,
       exposure: totalExposure,
+      notional,
       entryPrice,
       marketPriceAtEntry: marketPrice,
-      spreadPercent: viaAiSignal ? 0 : spread_percent,
+      spreadPercent: viaAiSignal ? 0 : spread,
       executionVenue,
       exchangeOrderId,
       viaAiSignal: !!viaAiSignal,
@@ -242,11 +169,29 @@ export default async function handler(req, res) {
       updatedAt: new Date(),
     };
 
-    const result = await db.collection('trades').insertOne(trade);
+    // Exness-style free margin, decided and spent atomically with the trade
+    // insert: open positions are backed by the whole account, so the margin must
+    // come out of cash that isn't covering their floating loss. Two opens (or an
+    // open and a withdrawal) can't both spend the same free margin.
+    const spent = await spendFreeMargin(db, {
+      walletAddress, amount: margin,
+      check: (session, { equity }) => {
+        if (!forexPair || !(lot_equity_ratio > 0)) return null;
+        const maxLots = Math.floor(equity / lot_equity_ratio) / 100;
+        return lotSize > maxLots
+          ? { error: `Lot size ${lotSize} exceeds your max of ${maxLots.toFixed(2)} lots (equity $${equity.toFixed(2)}, $${lot_equity_ratio} per 0.01 lot).` }
+          : null;
+      },
+      after: async (session) => (await db.collection('trades').insertOne(trade, { session })).insertedId,
+    });
+    if (!spent.ok) {
+      const refusal = spendRefusal(spent, 'This trade');
+      return res.status(refusal.status).json({ error: refusal.error });
+    }
 
     return res.status(200).json({
       success: true,
-      tradeId: result.insertedId,
+      tradeId: spent.extra,
       entryPrice,
       marketPrice,
       margin,

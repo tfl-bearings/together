@@ -1,11 +1,10 @@
 import { connectToDatabase } from '../../lib/mongodb';
-import { getFreshExecutionPrice, applySpread, calculatePnL, ASSETS } from '../../lib/prices';
+import { getFreshExecutionPrice, applySpread, positionPnl, spreadPercentFor } from '../../lib/prices';
 import { isRateLimited } from '../../lib/security';
 import { getSessionWallet } from '../../lib/userAuth';
 import { closeInternalTrade } from '../../lib/settleTrade';
 import { getConfig } from '../../lib/platformConfig';
 import { ObjectId } from 'mongodb';
-import { isForex, calculateForexPnL } from '../../lib/forexSpecs';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -39,15 +38,13 @@ export default async function handler(req, res) {
     if (!marketPrice) return res.status(503).json({ error: 'Price unavailable. Please try again.' });
 
     // Close direction is opposite of open direction. All positions settle on the
-    // internal book — single atomic open->closed flip, credited only on the
-    // winning call and floored at 0, so a double-click or a manual close racing
-    // the stop-loss cron can never pay the trade out twice.
+    // internal book — the open->closed flip and the settlement commit together,
+    // only on the winning call, so a double-click or a manual close racing the
+    // stop-loss cron can never settle the trade twice.
     const closeDirection = trade.direction === 'buy' ? 'sell' : 'buy';
-    const { spread_percent } = await getConfig(db, 'spread_percent');
-    const exitPrice = applySpread(marketPrice, closeDirection, spread_percent);
-    const pnl = (isForex(trade.symbol) && trade.lots)
-      ? calculateForexPnL(trade.symbol, trade.direction, trade.lots, trade.entryPrice, exitPrice)
-      : calculatePnL(trade, exitPrice);
+    const spreads = await getConfig(db, ['spread_percent', 'lot_spread_percent']);
+    const exitPrice = applySpread(marketPrice, closeDirection, spreadPercentFor(trade.symbol, spreads));
+    const pnl = positionPnl(trade, exitPrice);
     const result = await closeInternalTrade({ db, collection: 'trades', trade, exitPrice, pnl, marketPrice, closeReason: 'manual' });
     if (!result.closed) return res.status(409).json({ error: 'Trade is already closed.' });
 
@@ -55,9 +52,9 @@ export default async function handler(req, res) {
       success: true,
       exitPrice,
       marketPrice,
-      pnl: parseFloat(pnl.toFixed(4)),
+      pnl: parseFloat(result.pnl.toFixed(4)),
       returned: parseFloat((result.credited || 0).toFixed(4)),
-      message: `${trade.symbol} closed at $${exitPrice.toFixed(4)} | P&L: ${pnl >= 0 ? '+' : ''}$${pnl.toFixed(2)}`,
+      message: `${trade.symbol} closed at $${exitPrice.toFixed(4)} | P&L: ${result.pnl >= 0 ? '+' : ''}$${result.pnl.toFixed(2)}`,
     });
 
   } catch (e) {

@@ -3,6 +3,7 @@ import { getAllPrices, getFreshExecutionPrice, applySpread, calculatePnL } from 
 import { generateAllSignals } from '../../../lib/aiSignals';
 import { getConfig } from '../../../lib/platformConfig';
 import { closeInternalTrade } from '../../../lib/settleTrade';
+import { spendFreeMargin } from '../../../lib/accountMargin';
 
 // The auto-trading bot for subscribers. It acts on the same real momentum signal
 // anyone can see on the signals endpoint, sized to a % of the user's balance,
@@ -68,6 +69,7 @@ export default async function handler(req, res) {
       aiSubscriptionActive: true,
       aiSubscriptionExpiresAt: { $gt: now },
       banned: { $ne: true },
+      frozen: { $ne: true },
       tradingFrozen: { $ne: true },
       botRunning: true, // manual start/stop — subscribed alone is not enough to trade
     }).toArray();
@@ -89,7 +91,7 @@ export default async function handler(req, res) {
         try {
           if (existingTrade && existingTrade.direction !== signal.direction) {
             // Signal flipped — close the bot's position on the internal book,
-            // atomically (closeInternalTrade floors payout at 0 and credits once).
+            // atomically (closeInternalTrade settles once, in one transaction).
             const closeDirection = existingTrade.direction === 'buy' ? 'sell' : 'buy';
             const exitPrice = applySpread(marketPrice, closeDirection, spread_percent);
             const pnl = calculatePnL(existingTrade, exitPrice);
@@ -106,22 +108,20 @@ export default async function handler(req, res) {
 
             const entryPrice = applySpread(marketPrice, signal.direction, spread_percent);
 
-            // Conditional debit so the bot can't overdraw a balance that changed
-            // since we read it (another trade, a withdrawal, a concurrent cycle).
-            const debit = await db.collection('users').updateOne(
-              { walletAddress: user.walletAddress, balanceUsdt: { $gte: amt } },
-              { $inc: { balanceUsdt: -amt }, $set: { updatedAt: now } }
-            );
-            if (debit.modifiedCount !== 1) continue;
-
-            await db.collection('trades').insertOne({
-              walletAddress: user.walletAddress, symbol, direction: signal.direction,
-              amount: amt, leverage: 1, exposure: amt, entryPrice, marketPriceAtEntry: marketPrice,
-              spreadPercent: spread_percent, executionVenue: 'internal_book',
-              viaAiSignal: false, botManaged: true, signalConfidence: signal.confidence, signalReason: signal.reason,
-              status: 'open', pnl: 0, openedAt: now, updatedAt: now,
+            // Spent from free margin atomically with the trade insert, so the bot
+            // can't overdraw a balance that changed since we read it or spend
+            // cash that is covering open positions' floating loss.
+            const spent = await spendFreeMargin(db, {
+              walletAddress: user.walletAddress, amount: amt, prices,
+              after: (session) => db.collection('trades').insertOne({
+                walletAddress: user.walletAddress, symbol, direction: signal.direction,
+                amount: amt, leverage: 1, exposure: amt, entryPrice, marketPriceAtEntry: marketPrice,
+                spreadPercent: spread_percent, executionVenue: 'internal_book',
+                viaAiSignal: false, botManaged: true, signalConfidence: signal.confidence, signalReason: signal.reason,
+                status: 'open', pnl: 0, openedAt: now, updatedAt: now,
+              }, { session }),
             });
-            summary.opened++;
+            if (spent.ok) summary.opened++;
           }
           // else: existing position already matches the signal direction — leave it.
         } catch (e) {
@@ -167,18 +167,17 @@ export default async function handler(req, res) {
             const amt = Math.min(balance, Math.max(MIN_TRADE_USDT, balance * (positionSizePercent / 100)));
             if (amt < MIN_TRADE_USDT || amt > balance) continue;
 
-            const demoDebit = await db.collection('users').updateOne(
-              { walletAddress: user.walletAddress, demoBalance: { $gte: amt } },
-              { $inc: { demoBalance: -amt } }
-            );
-            if (demoDebit.modifiedCount !== 1) continue;
-            await db.collection('demo_trades').insertOne({
-              walletAddress: user.walletAddress, symbol, direction: signal.direction,
-              amount: amt, leverage: 1, exposure: amt, entryPrice: marketPrice, marketPriceAtEntry: marketPrice,
-              spreadPercent: 0, botManaged: true, signalConfidence: signal.confidence, signalReason: signal.reason,
-              status: 'open', pnl: 0, openedAt: now, updatedAt: now,
+            const spent = await spendFreeMargin(db, {
+              walletAddress: user.walletAddress, amount: amt, prices,
+              balanceField: 'demoBalance', collection: 'demo_trades',
+              after: (session) => db.collection('demo_trades').insertOne({
+                walletAddress: user.walletAddress, symbol, direction: signal.direction,
+                amount: amt, leverage: 1, exposure: amt, entryPrice: marketPrice, marketPriceAtEntry: marketPrice,
+                spreadPercent: 0, botManaged: true, signalConfidence: signal.confidence, signalReason: signal.reason,
+                status: 'open', pnl: 0, openedAt: now, updatedAt: now,
+              }, { session }),
             });
-            summary.demoOpened++;
+            if (spent.ok) summary.demoOpened++;
           }
         } catch (e) {
           console.error(`[bot-trader demo] ${user.walletAddress} ${symbol}:`, e.message);

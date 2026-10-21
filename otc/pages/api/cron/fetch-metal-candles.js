@@ -11,7 +11,7 @@ import { collectMetalCandles } from '../../../lib/metalsSource';
 //
 // SELF-TEST: open this URL in a browser. {"success":true,...} = working.
 // A 502 with a message mentioning HTTP 451 means Binance is blocking this
-// server's region; move the Vercel function region outside the US (see README).
+// server's region; check /api/metals-relay?health and the relay region in vercel.json.
 
 const CRON_SECRET = process.env.CRON_SECRET || '';
 

@@ -1,6 +1,7 @@
 import { connectToDatabase } from '../../lib/mongodb';
 import { isRateLimited } from '../../lib/security';
 import { getSessionWallet } from '../../lib/userAuth';
+import { spendFreeMargin, spendRefusal } from '../../lib/accountMargin';
 
 const DEFAULT_WITHDRAWAL_FEE = 1; // USDT
 const MIN_WITHDRAWAL = 10; // USDT
@@ -64,27 +65,31 @@ export default async function handler(req, res) {
     // Count open trades for the record (informational for the admin reviewer).
     const openTrades = await db.collection('trades').countDocuments({ walletAddress, status: 'open' });
 
-    // Deduct with a CONDITIONAL debit so two concurrent withdrawals can't both
-    // pass the balance check above and overdraw the account.
-    const debit = await db.collection('users').updateOne(
-      { walletAddress, balanceUsdt: { $gte: total } },
-      { $inc: { balanceUsdt: -total }, $set: { updatedAt: new Date() } }
-    );
-    if (debit.modifiedCount !== 1)
-      return res.status(400).json({ error: `Insufficient balance. You have $${(user.balanceUsdt || 0).toFixed(2)} USDT, need $${total.toFixed(2)} USDT (includes $${fee} fee).` });
-
-    // Record withdrawal request
-    await db.collection('withdrawals').insertOne({
-      walletAddress,
-      destinationAddress: dest,
-      amountUsdt: withdrawAmt,
-      feeUsdt: fee,
-      totalDeducted: total,
-      status: 'pending', // admin releases actual USDT
-      openTradesAtRequest: openTrades,
-      createdAt: new Date(),
-      updatedAt: new Date(),
+    // Open positions are backed by the whole balance (Exness-style), so only free
+    // margin can leave. Decided, debited and recorded in one transaction, so a
+    // concurrent close, trade or second withdrawal can't slip in between.
+    const spent = await spendFreeMargin(db, {
+      walletAddress, amount: total,
+      after: (session) => db.collection('withdrawals').insertOne({
+        walletAddress,
+        destinationAddress: dest,
+        amountUsdt: withdrawAmt,
+        feeUsdt: fee,
+        totalDeducted: total,
+        status: 'pending', // admin releases actual USDT
+        openTradesAtRequest: openTrades,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      }, { session }),
     });
+    if (!spent.ok) {
+      if (spent.reason === 'insufficient') {
+        const withdrawable = Math.max(0, spent.spendable - fee);
+        return res.status(400).json({ error: `You can withdraw up to $${withdrawable.toFixed(2)} USDT right now (after the $${fee} fee). Open positions' losses must stay covered.` });
+      }
+      const refusal = spendRefusal(spent);
+      return res.status(refusal.status).json({ error: refusal.error });
+    }
 
     return res.status(200).json({
       success: true,

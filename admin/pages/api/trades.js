@@ -1,13 +1,15 @@
 import { connectToDatabase } from '../../lib/mongodb';
 import { requireAdmin } from '../../lib/middleware';
 import { getAdminExecutionPrice } from '../../lib/executionPrice';
+import { isLotSymbol, tradePnl } from '../../lib/lotPnl';
+import { closeTradeAndSettle } from '../../lib/settle';
 import { ObjectId } from 'mongodb';
 
 export default async function handler(req, res) {
   const session = await requireAdmin(req, res);
   if (!session) return;
 
-  const { db } = await connectToDatabase();
+  const { db, client } = await connectToDatabase();
 
   if (req.method === 'GET') {
     const { status = 'open', symbol, page = 1, limit = 50 } = req.query;
@@ -70,50 +72,52 @@ export default async function handler(req, res) {
       if (!marketPrice)
         return res.status(503).json({ error: 'Live price unavailable for this asset right now — refusing to settle against a stale price. Try again shortly.' });
 
-      // Same spread and P&L math as the user engine; spread from config (default 0.3).
-      const spreadDoc = await db.collection('platform_config').findOne({ key: 'spread_percent' });
-      const spreadPercent = typeof spreadDoc?.value === 'number' ? spreadDoc.value : 0.3;
+      // Same spread and P&L math as the user engine (otc/lib/prices): forex and
+      // metals use lot_spread_percent and settle by contract size.
+      const lotSymbol = isLotSymbol(trade.symbol);
+      const spreadDoc = await db.collection('platform_config').findOne({ key: lotSymbol ? 'lot_spread_percent' : 'spread_percent' });
+      const spreadPercent = typeof spreadDoc?.value === 'number' ? spreadDoc.value : (lotSymbol ? 0.01 : 0.3);
       const closeDirection = trade.direction === 'buy' ? 'sell' : 'buy';
       const spread = marketPrice * (spreadPercent / 100);
       const exitPrice = closeDirection === 'buy' ? marketPrice + spread : marketPrice - spread;
 
-      const priceDiff = trade.direction === 'buy' ? exitPrice - trade.entryPrice : trade.entryPrice - exitPrice;
-      const rawPnl = (priceDiff / trade.entryPrice) * trade.amount * (trade.leverage || 1);
+      const marketPnl = tradePnl(trade, exitPrice);
       // Never settle against a non-finite P&L (e.g. a corrupt entryPrice 0 -> Infinity):
       // it would credit unlimited funds and poison every $sum over pnl. Flat instead.
-      const pnl = Number.isFinite(rawPnl) ? rawPnl : 0;
-      const credit = Math.max(0, trade.amount + pnl); // payout floored at 0, same rule as settleTrade
+      const rawPnl = Number.isFinite(marketPnl) ? marketPnl : 0;
 
-      // Atomic open->closed (mirrors otc/lib/settleTrade.closeInternalTrade) so a
-      // race with the user's own close, or the stop-loss cron, can't double-pay.
-      const upd = await db.collection('trades').updateOne(
-        { _id: trade._id, status: 'open' },
-        { $set: {
-            status: 'closed', exitPrice, marketPriceAtExit: marketPrice, pnl,
+      // Close and settle in one transaction (mirrors otc closeInternalTrade), so a
+      // race with the user's own close or the stop-loss cron can't double-pay, and
+      // a failure leaves the trade open with nothing settled.
+      let settlement;
+      try {
+        settlement = await closeTradeAndSettle(db, client, {
+          trade, rawPnl,
+          setFields: {
+            status: 'closed', exitPrice, marketPriceAtExit: marketPrice,
             closedAt: new Date(), updatedAt: new Date(),
             closeReason: 'admin_market_close',
             adminCloseReason: String(reason).trim(),
             closedByAdmin: session.email,
-        } }
-      );
-      if (upd.modifiedCount !== 1) return res.status(409).json({ error: 'Trade was already closed.' });
-
-      if (credit > 0) {
-        await db.collection('users').updateOne(
-          { walletAddress: trade.walletAddress },
-          { $inc: { balanceUsdt: credit }, $set: { updatedAt: new Date() } }
-        );
+          },
+        });
+      } catch (e) {
+        console.error('[admin trades] force_close_market', e);
+        return res.status(500).json({ error: `Close failed, nothing was changed: ${e.message}` });
       }
+      if (!settlement.closed) return res.status(409).json({ error: 'Trade was already closed.' });
+      const pnl = settlement.pnl;
 
       await db.collection('admin_logs').insertOne({
         adminEmail: session.email, action: 'force_close_trade_market',
         tradeId, walletAddress: trade.walletAddress, symbol: trade.symbol,
-        entryPrice: trade.entryPrice, exitPrice, pnl: parseFloat(pnl.toFixed(6)),
-        credited: parseFloat(credit.toFixed(6)), reason: String(reason).trim(),
+        entryPrice: trade.entryPrice, exitPrice, marketPrice, pnl: parseFloat(pnl.toFixed(6)),
+        credited: parseFloat(settlement.credited.toFixed(6)), debited: parseFloat(settlement.debited.toFixed(6)),
+        uncovered: parseFloat(settlement.uncovered.toFixed(6)), reason: String(reason).trim(),
         timestamp: new Date(),
       }).catch(() => {});
 
-      return res.status(200).json({ success: true, exitPrice, pnl: parseFloat(pnl.toFixed(4)), credited: parseFloat(credit.toFixed(4)) });
+      return res.status(200).json({ success: true, exitPrice, pnl: parseFloat(pnl.toFixed(4)), credited: parseFloat(settlement.credited.toFixed(4)), debited: parseFloat(settlement.debited.toFixed(4)) });
     }
 
     if (action === 'force_close_all') {

@@ -6,6 +6,7 @@ const REASON_LABELS = {
   admin_market_close: '⚠ Admin (market)',
   admin_emergency_close_all: '⚠ Emergency',
   liquidation: 'Liquidated',
+  stop_out: 'Stop-out',
   stop_loss: 'Stop loss',
   take_profit: 'Take profit',
   insufficient_balance_overnight_fee: 'Fee close',

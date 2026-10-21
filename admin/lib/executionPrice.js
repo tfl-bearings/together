@@ -1,14 +1,19 @@
+import { isLotSymbol } from './lotPnl';
+
 // Fresh execution price for the ADMIN app, which has no price feed of its own.
 //
 //  - Crypto: live Binance ticker at the moment of the call.
 //  - Everything else: the merged prices the OTC app most recently cached in
-//    Mongo (price_cache collection). Those entries carry a `stale` flag for
-//    hardcoded/synthetic fallbacks, which we respect here too.
+//    Mongo (price_cache collection), accepted only if recent and from a live
+//    feed. Gold/silver must come from Binance futures and forex from Yahoo:
+//    their lot P&L multiplies any price error by up to ~800x.
 //
 // A stale or absent price returns 0, and the caller must refuse to settle
 // against 0 — an admin market-close must never book a trade at a made-up price,
 // exactly like the user-facing engine (see otc/lib/prices.getFreshExecutionPrice).
 const CRYPTO = new Set(['BTC', 'ETH', 'SOL', 'BNB', 'XRP']);
+const METALS = new Set(['GOLD', 'SILVER']);
+const MAX_CACHE_AGE_MS = 2 * 60 * 1000;
 
 export async function getAdminExecutionPrice(db, symbol) {
   if (CRYPTO.has(symbol)) {
@@ -27,6 +32,10 @@ export async function getAdminExecutionPrice(db, symbol) {
 
   const cached = await db.collection('price_cache').findOne({ key: 'all_prices' }).catch(() => null);
   const entry = cached?.prices?.[symbol];
-  if (!entry || entry.stale || !(entry.price > 0)) return 0;
+  if (!entry || entry.stale || entry.fallback || !(entry.price > 0)) return 0;
+  const age = Date.now() - new Date(entry.fetchedAt).getTime();
+  if (!(age >= 0 && age <= MAX_CACHE_AGE_MS)) return 0;
+  if (METALS.has(symbol) && entry.source !== 'binance_futures') return 0;
+  if (isLotSymbol(symbol) && !METALS.has(symbol) && entry.source !== 'yahoo_v8') return 0;
   return entry.price;
 }

@@ -7,6 +7,10 @@ import { connectToDatabase } from './mongodb';
 // each file, so changing them in the panel did nothing.
 export const CONFIG_DEFAULTS = {
   spread_percent: 0.3,
+  // Gold, silver and forex are lot-sized ($5 margin per 0.01 lot), so they need a
+  // far tighter spread: at 0.3% a new gold position opens with a loss of about
+  // 5x its own margin.
+  lot_spread_percent: 0.01,
   // Leverage is DISABLED platform-wide: the cap is 1 (spot only). open-trade and
   // demo-trade clamp any requested leverage to this, so even a direct API call
   // can't open a leveraged position. Raising this is the only way to re-enable
@@ -22,12 +26,12 @@ export const CONFIG_DEFAULTS = {
   referral_commission_percent: 40,
   bot_position_size_percent: 10,
   bot_confidence_threshold: 0.6,
-  // Risk controls. A position is auto-closed (liquidated) once its unrealized
-  // loss reaches this % of the margin put up — 100 means "close when the margin
-  // is fully gone", matching the payout floor. Exposure caps are the max total
-  // OPEN position size allowed per asset (platform-wide) and per user; 0 = no
-  // limit (disabled).
-  liquidation_threshold_percent: 100,
+  // Risk controls. Exness-style stop-out: when an account's margin level
+  // (equity / used margin) falls to this %, its most-losing position is closed,
+  // repeatedly, until the level is back above it. Exposure caps are the max total
+  // OPEN position size (USD notional) allowed per asset (platform-wide) and per
+  // user; 0 = no limit (disabled).
+  stop_out_level_percent: 50,
   max_symbol_exposure_usdt: 0,
   max_user_exposure_usdt: 0,
   binary_payout_percent: 85,

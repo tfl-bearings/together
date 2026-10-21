@@ -24,7 +24,14 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
     if (router.query.tab === 'withdraw' || router.query.tab === 'deposit') setTab(router.query.tab);
   }, [router.query.tab]);
 
+  // balance = what can be withdrawn now (free margin, never cash backing an open
+  // loss); accountBalance = the Exness-style Balance the trade page shows.
   const [balance, setBalance] = useState(0);
+  const [accountBalance, setAccountBalance] = useState(0);
+  const applyAccount = (d) => {
+    setBalance(d.account?.withdrawable ?? d.balance ?? 0);
+    setAccountBalance(d.account?.balance ?? d.balance ?? 0);
+  };
   const [deposits, setDeposits] = useState([]);
   const [txHash, setTxHash] = useState('');
   const [depositAmt, setDepositAmt] = useState('');
@@ -55,7 +62,7 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
 
   useEffect(() => {
     if (!walletAddress) return;
-    fetch(`/api/dashboard?wallet=${walletAddress}`).then(r => r.json()).then(d => setBalance(d.balance || 0)).catch(() => {});
+    fetch(`/api/dashboard?wallet=${walletAddress}`).then(r => r.json()).then(applyAccount).catch(() => {});
     fetch(`/api/deposit?wallet=${walletAddress}`).then(r => r.json()).then(d => {
       setDeposits(d.deposits || []);
       setMasterWallet(d.masterWallet || '');
@@ -92,7 +99,7 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
       if (d.success) {
         if (d.autoVerified) {
           setMsg({ type:'success', text: `✓ Auto-verified! $${d.credited?.toFixed(2)} USDT credited to your balance instantly.` });
-          fetch(`/api/dashboard?wallet=${walletAddress}`).then(r => r.json()).then(data => setBalance(data.balance || 0));
+          fetch(`/api/dashboard?wallet=${walletAddress}`).then(r => r.json()).then(applyAccount);
         } else {
           setMsg({ type:'warning', text: d.message });
         }
@@ -118,7 +125,7 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
       if (d.success) {
         setMsg({ type:'success', text: d.message });
         setWithdrawAmt(''); setDestAddr('');
-        fetch(`/api/dashboard?wallet=${walletAddress}`).then(r => r.json()).then(d => setBalance(d.balance || 0));
+        fetch(`/api/dashboard?wallet=${walletAddress}`).then(r => r.json()).then(applyAccount);
       } else {
         setMsg({ type:'error', text: d.error });
       }
@@ -152,7 +159,7 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
   const wdError = wdBelowMin
     ? `Minimum withdrawal is $${MIN_WITHDRAWAL} USDT.`
     : wdInsufficient
-      ? `Insufficient balance. Your available balance is $${usd2(balance)}, but you requested $${usd2(wdAmt)} (+ $${usd2(WITHDRAW_FEE)} fee = $${usd2(wdTotal)}).`
+      ? `You can withdraw up to $${usd2(balance)} right now (open positions' losses must stay covered), but you requested $${usd2(wdAmt)} (+ $${usd2(WITHDRAW_FEE)} fee = $${usd2(wdTotal)}).`
       : wdBadAddr
         ? 'Enter a valid BEP-20 (BSC) address — it starts with 0x and is 42 characters.'
         : '';
@@ -167,7 +174,7 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
           <h1 className="page-title">Wallet</h1>
           <div className="page-sub">Deposit and withdraw USDT</div>
         </div>
-        <div className="pill">Balance <strong>${balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong> USDT</div>
+        <div className="pill">Balance <strong>${accountBalance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong> USDT</div>
       </div>
 
       {/* Tab switcher */}

@@ -8,9 +8,10 @@
 // invents, estimates, or hardcodes a price. Callers must treat a throw as
 // "price unavailable" and refuse to trade — never substitute a number.
 //
-// NOTE: fapi.binance.com blocks some regions (notably US IPs, which includes
-// Vercel's default function region). The thrown message says so when it sees
-// HTTP 451/403 so the cause is obvious in logs.
+// NOTE: fapi.binance.com refuses US IPs, and the app's functions run in iad1
+// next to the database. When METALS_RELAY_URL and METALS_RELAY_SECRET are set,
+// requests go through /api/metals-relay instead, which vercel.json pins to a
+// non-US region. Without them (local dev, previews) Binance is called directly.
 
 export const FAPI_HOST = 'https://fapi.binance.com';
 
@@ -22,17 +23,25 @@ export const METAL_INTERVALS = ['1m', '5m', '15m', '30m', '1h', '4h', '1d'];
 const TIMEOUT_MS = 6000;
 
 async function getJson(path, fetchFn) {
+  const relayUrl = process.env.METALS_RELAY_URL;
+  const relaySecret = process.env.METALS_RELAY_SECRET;
+  const viaRelay = Boolean(relayUrl && relaySecret);
+  const url = viaRelay ? `${relayUrl}?path=${encodeURIComponent(path)}` : `${FAPI_HOST}${path}`;
+  const init = { signal: AbortSignal.timeout(TIMEOUT_MS) };
+  if (viaRelay) init.headers = { 'x-relay-secret': relaySecret };
+  const via = viaRelay ? 'via metals relay' : 'direct';
+
   let res;
   try {
-    res = await fetchFn(`${FAPI_HOST}${path}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+    res = await fetchFn(url, init);
   } catch (e) {
-    throw new Error(`Binance futures request failed: ${e.message}`);
+    throw new Error(`Binance futures request failed (${via}): ${e.message}`);
   }
   if (!res.ok) {
     const geo = res.status === 451 || res.status === 403
-      ? ' (Binance is blocking this server\'s region — run the functions from a non-US region)'
+      ? ' (Binance is blocking this region — check /api/metals-relay?health)'
       : '';
-    throw new Error(`Binance futures returned HTTP ${res.status}${geo}`);
+    throw new Error(`Binance futures returned HTTP ${res.status} (${via})${geo}`);
   }
   try {
     return await res.json();

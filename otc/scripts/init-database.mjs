@@ -87,7 +87,7 @@ const CONFIG_DEFAULTS = [
   { key: 'referral_commission_percent', value: 40 },
   { key: 'bot_position_size_percent', value: 10 },
   { key: 'bot_confidence_threshold', value: 0.6 },
-  { key: 'liquidation_threshold_percent', value: 100 },
+  { key: 'stop_out_level_percent', value: 50 },
   { key: 'max_symbol_exposure_usdt', value: 0 },
   { key: 'max_user_exposure_usdt', value: 0 },
 ];

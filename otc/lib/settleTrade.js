@@ -11,11 +11,18 @@
 //     a manual close landing at the same instant as the stop-loss cron) sees the
 //     update match zero rows and does NOT credit again.
 //
-//  2. A user is NEVER credited a negative amount. A loss larger than the margin
-//     put up caps the user's loss at that margin (credit floored to 0); it never
-//     silently claws back unrelated balance and never drives a balance negative.
+//  2. Exness-style account margin: open positions are backed by the whole
+//     account, so a loss larger than the margin is taken from the balance. The
+//     balance may go negative while other positions stay open (their equity
+//     backs it); only the account's last close is floored at zero (negative
+//     balance protection). Whatever could not be covered is recorded on that
+//     trade as uncoveredLoss and borne by the platform, and the stored pnl is
+//     what the user actually lost, so referral payouts and revenue reports never
+//     count money that was not collected.
 
 import { ObjectId } from 'mongodb';
+import { inTransaction } from './txn';
+import { openPositionsQuery } from './accountMargin';
 
 // A P&L we are willing to settle against. A corrupt trade (e.g. entryPrice 0,
 // which makes calculatePnL return Infinity/NaN) must NEVER reach a balance:
@@ -39,11 +46,38 @@ function toObjectId(id) {
   return id instanceof ObjectId ? id : new ObjectId(id);
 }
 
+// Moves (margin + pnl) into the balance inside the caller's transaction. While
+// other positions in the same book stay open the balance may go negative: their
+// equity backs it, and the stop-out closes them if it doesn't. Only the
+// account's last close is floored at zero (negative balance protection) — so
+// closing the losing leg of a hedge first can't get the loss forgiven while the
+// winning leg is still open.
+async function settleIntoAccount(db, session, { collection, walletAddress, balanceField, amount, now }) {
+  const users = db.collection('users');
+  const user = await users.findOne({ walletAddress }, { session });
+  const before = user?.[balanceField] || 0;
+  let after = before + amount;
+  let uncovered = 0;
+  if (after < 0 && (await db.collection(collection).countDocuments(openPositionsQuery(walletAddress), { session })) === 0) {
+    uncovered = -after;
+    after = 0;
+  }
+  await users.updateOne({ walletAddress }, { $set: { [balanceField]: after, updatedAt: now } }, { session });
+  return {
+    credited: amount > 0 ? amount : 0,
+    debited: amount < 0 ? -amount - uncovered : 0,
+    uncovered,
+  };
+}
+
 // Atomic close for an INTERNAL-book trade — one that settles against our own
 // pool with no external exchange order to place. The open->closed flip and the
-// credit happen only on the winning call. Returns:
-//   { closed: true, pnl, credited }  — this call settled the trade
-//   { closed: false }                — it was already closed by someone else
+// settlement commit together in one transaction, only on the winning call.
+// Returns:
+//   { closed: true, pnl, credited, debited, uncovered } — this call settled it
+//   { closed: false }                                  — already closed elsewhere
+// pnl in the result (and on the trade) is the realised P&L after negative
+// balance protection; the raw market P&L is kept as rawPnl when they differ.
 export async function closeInternalTrade({
   db,
   collection = 'trades',
@@ -67,21 +101,30 @@ export async function closeInternalTrade({
   };
   if (marketPrice !== null) setFields.marketPriceAtExit = marketPrice;
 
-  // Conditional on status:'open' — this is what makes the close idempotent.
-  const result = await db.collection(collection).updateOne(
-    { _id: toObjectId(trade._id), status: 'open' },
-    { $set: setFields }
-  );
-  if (result.modifiedCount !== 1) return { closed: false };
-
-  const credited = computeCredit(trade.amount, pnl);
-  if (credited > 0) {
-    await db.collection('users').updateOne(
-      { walletAddress: trade.walletAddress },
-      { $inc: { [balanceField]: credited }, $set: { updatedAt: now } }
+  const tradeId = toObjectId(trade._id);
+  const rawPnl = finitePnl(pnl);
+  return inTransaction(async (session) => {
+    // Conditional on status:'open' — this is what makes the close idempotent.
+    const flip = await db.collection(collection).updateOne(
+      { _id: tradeId, status: 'open' },
+      { $set: setFields },
+      { session }
     );
-  }
-  return { closed: true, pnl, credited };
+    if (flip.modifiedCount !== 1) return { closed: false };
+
+    const settlement = await settleIntoAccount(db, session, {
+      collection, walletAddress: trade.walletAddress, balanceField, amount: (trade.amount || 0) + rawPnl, now,
+    });
+    const realisedPnl = rawPnl + settlement.uncovered;
+    if (settlement.uncovered > 0) {
+      await db.collection(collection).updateOne(
+        { _id: tradeId },
+        { $set: { pnl: realisedPnl, rawPnl, uncoveredLoss: settlement.uncovered } },
+        { session }
+      );
+    }
+    return { closed: true, pnl: realisedPnl, ...settlement };
+  });
 }
 
 // For trades that must place EXACTLY ONE external exchange order to close

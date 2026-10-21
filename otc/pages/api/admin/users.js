@@ -1,6 +1,6 @@
 import { connectToDatabase } from '../../../lib/mongodb';
 import { validateAdminToken } from '../../../lib/security';
-import { getFreshExecutionPrice, calculatePnL, applySpread } from '../../../lib/prices';
+import { getFreshExecutionPrice, applySpread, positionPnl, spreadPercentFor } from '../../../lib/prices';
 import { getConfig } from '../../../lib/platformConfig';
 import { closeInternalTrade } from '../../../lib/settleTrade';
 
@@ -112,30 +112,27 @@ export default async function handler(req, res) {
         case 'force_close_all_trades': {
           // Close all open trades for this user at the current market price.
           // Each close goes through the shared atomic settler (fresh price,
-          // configured spread, payout floored at 0, credited exactly once) so
-          // this admin path can't double-pay or use a stale/hardcoded spread.
+          // configured spread, settled exactly once) so this admin path can't
+          // double-pay or use a stale/hardcoded spread. A trade with no live
+          // price is left open and reported rather than closed at a made-up one.
           const openTrades = await db.collection('trades').find({ walletAddress, status: 'open' }).toArray();
-          const { spread_percent } = await getConfig(db, 'spread_percent');
+          const spreads = await getConfig(db, ['spread_percent', 'lot_spread_percent']);
           let totalReturn = 0;
+          const skippedNoPrice = [];
 
           for (const trade of openTrades) {
             const marketPrice = await getFreshExecutionPrice(db, trade.symbol);
-            let exitPrice, pnl;
-            if (marketPrice) {
-              const closeDirection = trade.direction === 'buy' ? 'sell' : 'buy';
-              exitPrice = applySpread(marketPrice, closeDirection, spread_percent);
-              pnl = calculatePnL(trade, exitPrice);
-            } else {
-              // No live price — close flat, still returning margin.
-              exitPrice = trade.entryPrice;
-              pnl = 0;
-            }
+            if (!marketPrice) { skippedNoPrice.push(String(trade._id)); continue; }
+            const closeDirection = trade.direction === 'buy' ? 'sell' : 'buy';
+            const exitPrice = applySpread(marketPrice, closeDirection, spreadPercentFor(trade.symbol, spreads));
+            const pnl = positionPnl(trade, exitPrice);
             const r = await closeInternalTrade({
               db, collection: 'trades', trade, exitPrice, pnl,
-              marketPrice: marketPrice || null, closeReason: 'admin_force_close',
+              marketPrice, closeReason: 'admin_force_close',
             });
             if (r.closed) totalReturn += r.credited;
           }
+          logEntry.skippedNoPrice = skippedNoPrice;
 
           await db.collection('users').updateOne(
             { walletAddress },

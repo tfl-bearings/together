@@ -131,11 +131,11 @@ export default function Dashboard({ walletAddress, walletConnected, onConnect })
       {/* Stats */}
       <div className="grid-4" style={{ marginBottom:'1.25rem' }}>
         <div className="card">
-          <div className="card-title"><Icon name="wallet" size={15} /> Available balance</div>
-          <div className="card-value">{loading ? '—' : `$${usd(data?.balance || 0)}`}</div>
+          <div className="card-title"><Icon name="wallet" size={15} /> Balance</div>
+          <div className="card-value">{loading ? '—' : `$${usd(data?.account?.balance ?? data?.balance ?? 0)}`}</div>
           <div className="card-sub">
-            {(data?.openMargin || 0) > 0
-              ? `+ $${usd(data.openMargin)} in open positions · Equity $${usd(data.equity || 0)}`
+            {(data?.account?.margin || 0) > 0
+              ? `Equity ${data.account.equity == null ? '—' : '$' + usd(data.account.equity)} · Free margin ${data.account.freeMargin == null ? '—' : '$' + usd(data.account.freeMargin)}`
               : 'USDT'}
           </div>
         </div>

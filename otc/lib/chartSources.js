@@ -30,7 +30,7 @@ export function chartStreamUrl(symbol, category, interval) {
     return `wss://data-stream.binance.vision:443/ws/${symbol.toLowerCase()}usdt@kline_${interval}`;
   }
   if (category === 'metals' && METAL_FUTURES[symbol]) {
-    return `wss://fstream.binance.com/ws/${METAL_FUTURES[symbol].toLowerCase()}@kline_${interval}`;
+    return `wss://fstream.binance.com/market/ws/${METAL_FUTURES[symbol].toLowerCase()}@kline_${interval}`;
   }
   return null;
 }

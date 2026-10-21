@@ -1,6 +1,4 @@
 import { connectToDatabase } from '../../../lib/mongodb';
-import { getFreshExecutionPrice, applySpread, calculatePnL } from '../../../lib/prices';
-import { closeInternalTrade } from '../../../lib/settleTrade';
 import { getConfig } from '../../../lib/platformConfig';
 
 // This route is called by Vercel Cron at midnight UTC every day
@@ -32,8 +30,8 @@ export default async function handler(req, res) {
       return res.status(200).json({ success: true, skipped: true, reason: `Overnight fees already charged for ${today}.` });
     }
 
-    // Overnight fee rate + spread (for the force-close path), from config.
-    const { overnight_fee_percent: feePercent, spread_percent } = await getConfig(db, ['overnight_fee_percent', 'spread_percent']);
+    // Overnight fee rate, from config.
+    const { overnight_fee_percent: feePercent } = await getConfig(db, 'overnight_fee_percent');
     const feeRate = feePercent / 100;
 
     // Overnight financing applies to INTERNAL-book positions only. AI-routed
@@ -77,67 +75,21 @@ export default async function handler(req, res) {
       });
     }
 
-    // Fresh price per symbol, fetched once, for the force-close path below.
-    const priceCache = {};
-    const getPrice = async (symbol) => {
-      if (!(symbol in priceCache)) priceCache[symbol] = await getFreshExecutionPrice(db, symbol);
-      return priceCache[symbol];
-    };
-
-    // Apply fees to each wallet
+    // Apply fees to each wallet. Exness-style: the fee is charged to the balance
+    // like a swap, even into negative cash — the account's open positions back
+    // it, and the stop-out closes them if equity can't. A single atomic $inc, so
+    // it can't overwrite a settlement running at the same moment.
     let walletsCharged = 0;
     let totalFeesCollected = 0;
-    const closedForInsufficientBalance = [];
 
     for (const [walletAddress, totalFee] of Object.entries(feesByWallet)) {
-      const user = await db.collection('users').findOne({ walletAddress });
-      if (!user) continue;
-
-      const currentBalance = user.balanceUsdt || 0;
-
-      if (currentBalance >= totalFee) {
-        // Normal deduction
-        await db.collection('users').updateOne(
-          { walletAddress },
-          { $inc: { balanceUsdt: -totalFee }, $set: { updatedAt: now } }
-        );
-        walletsCharged++;
-        totalFeesCollected += totalFee;
-      } else if (currentBalance > 0) {
-        // Partial deduction — take whatever they have
-        await db.collection('users').updateOne(
-          { walletAddress },
-          { $set: { balanceUsdt: 0, updatedAt: now } }
-        );
-        totalFeesCollected += currentBalance;
-        walletsCharged++;
-      } else {
-        // Balance is 0 — can't collect the fee. Close their open positions to
-        // stop further exposure, settling at the CURRENT market price and
-        // RETURNING their margin (± P&L, floored at 0 by closeInternalTrade).
-        // The old code closed at entry with pnl 0 and credited nothing, which
-        // silently confiscated the user's margin.
-        const userTrades = openTrades.filter(t => t.walletAddress === walletAddress);
-        for (const t of userTrades) {
-          const marketPrice = await getPrice(t.symbol);
-          let exitPrice, pnl;
-          if (marketPrice) {
-            const closeDir = t.direction === 'buy' ? 'sell' : 'buy';
-            exitPrice = applySpread(marketPrice, closeDir, spread_percent);
-            pnl = calculatePnL(t, exitPrice);
-          } else {
-            // No price available — close flat, but still return the margin.
-            exitPrice = t.entryPrice;
-            pnl = 0;
-          }
-          await closeInternalTrade({
-            db, collection: 'trades', trade: t, exitPrice, pnl,
-            marketPrice: marketPrice || null,
-            closeReason: 'insufficient_balance_overnight_fee', now,
-          });
-        }
-        closedForInsufficientBalance.push(walletAddress);
-      }
+      const charged = await db.collection('users').updateOne(
+        { walletAddress },
+        { $inc: { balanceUsdt: -totalFee }, $set: { updatedAt: now } }
+      );
+      if (charged.modifiedCount !== 1) continue;
+      walletsCharged++;
+      totalFeesCollected += totalFee;
     }
 
     // Store fee records for audit trail
@@ -156,7 +108,6 @@ export default async function handler(req, res) {
       walletsCharged,
       totalFeesCollected: parseFloat(totalFeesCollected.toFixed(4)),
       feePercent,
-      closedForInsufficientBalance,
       date: today,
       timestamp: now,
     }).catch(() => {});
@@ -167,7 +118,6 @@ export default async function handler(req, res) {
       walletsCharged,
       totalFeesCollected: parseFloat(totalFeesCollected.toFixed(4)),
       feePercent,
-      closedForInsufficientBalance: closedForInsufficientBalance.length,
     });
 
   } catch (e) {

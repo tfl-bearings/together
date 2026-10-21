@@ -1,7 +1,7 @@
 import { connectToDatabase } from '../../lib/mongodb';
-import { getAllPrices, calculatePnL, applySpread } from '../../lib/prices';
+import { getAllPrices, applySpread, positionPnl, spreadPercentFor, isExecutableEntry } from '../../lib/prices';
 import { getConfig } from '../../lib/platformConfig';
-import { isForex, calculateForexPnL } from '../../lib/forexSpecs';
+import { accountFloating, marginLevelPercent, spendableCash } from '../../lib/accountMargin';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
@@ -21,7 +21,7 @@ export default async function handler(req, res) {
       .toArray();
 
     const prices = await getAllPrices(db);
-    const { spread_percent, max_trades_per_day } = await getConfig(db, ['spread_percent', 'max_trades_per_day']);
+    const { spread_percent, lot_spread_percent, max_trades_per_day } = await getConfig(db, ['spread_percent', 'lot_spread_percent', 'max_trades_per_day']);
 
     // How many trades the user has opened today (UTC) — mirrors the daily-limit
     // count enforced in open-trade, so the UI can show "X / N used today".
@@ -31,20 +31,36 @@ export default async function handler(req, res) {
       walletAddress: wallet, botManaged: { $ne: true }, openedAt: { $gte: dayStart },
     });
 
+    // Live P&L only from prices trades could execute at; a position without one
+    // shows no P&L rather than one computed from a delayed or fallback quote.
     const openTradesWithPnl = openTrades.map(trade => {
-      const currentPrice = prices[trade.symbol]?.price || trade.entryPrice;
+      const entry = prices[trade.symbol];
+      if (!isExecutableEntry(trade.symbol, entry) || entry.fallback) {
+        return { ...trade, currentPrice: null, pnl: null, pnlPercent: null, priceUnavailable: true };
+      }
       const closeDirection = trade.direction === 'buy' ? 'sell' : 'buy';
-      const exitPrice = applySpread(currentPrice, closeDirection, spread_percent);
-      const pnl = (isForex(trade.symbol) && trade.lots)
-        ? calculateForexPnL(trade.symbol, trade.direction, trade.lots, trade.entryPrice, exitPrice)
-        : calculatePnL(trade, exitPrice);
+      const exitPrice = applySpread(entry.price, closeDirection, spreadPercentFor(trade.symbol, { spread_percent, lot_spread_percent }));
+      const pnl = positionPnl(trade, exitPrice);
       return {
         ...trade,
-        currentPrice,
+        currentPrice: entry.price,
         pnl: parseFloat(pnl.toFixed(4)),
         pnlPercent: parseFloat(((pnl / trade.amount) * 100).toFixed(2)),
       };
     });
+
+    // Exness-style account figures, computed exactly as the server spends and
+    // stops out (accountMargin): every page shows these same numbers.
+    const cash = user.balanceUsdt || 0;
+    const margin = await accountFloating(db, wallet, { prices, spreads: { spread_percent, lot_spread_percent } });
+    const account = {
+      balance: parseFloat((cash + margin.usedMargin).toFixed(2)),
+      margin: parseFloat(margin.usedMargin.toFixed(2)),
+      equity: margin.priced ? parseFloat((cash + margin.usedMargin + margin.floating).toFixed(2)) : null,
+      freeMargin: margin.priced ? parseFloat((cash + margin.floating).toFixed(2)) : null,
+      marginLevel: margin.priced && margin.usedMargin > 0 ? parseFloat(marginLevelPercent(cash, margin.usedMargin, margin.floating).toFixed(2)) : null,
+      withdrawable: margin.priced ? parseFloat(Math.max(0, spendableCash(cash, margin.floating)).toFixed(2)) : null,
+    };
 
     // ALL-TIME closed-trade stats via aggregation — not just the 50 shown below.
     // (These were previously computed from the capped 50-trade list but labelled
@@ -103,15 +119,15 @@ export default async function handler(req, res) {
       .toArray();
 
     const allOpen = [...openTradesWithPnl, ...binaryWithMeta];
-    const openPnl = openTradesWithPnl.reduce((sum, t) => sum + t.pnl, 0);
+    const openPnl = openTradesWithPnl.reduce((sum, t) => sum + (t.pnl || 0), 0);
     const openMargin = openTrades.reduce((sum, t) => sum + (t.amount || 0), 0);
     const binaryMargin = openBinary.reduce((sum, t) => sum + (t.investment || 0), 0);
-    const balance = user.balanceUsdt || 0;
 
     return res.status(200).json({
-      balance: parseFloat(balance.toFixed(2)),
+      balance: parseFloat(cash.toFixed(2)),
+      account,
       openMargin: parseFloat((openMargin + binaryMargin).toFixed(2)),
-      equity: parseFloat((balance + openMargin + binaryMargin + openPnl).toFixed(2)),
+      equity: account.equity,
       frozen: user.frozen || false,
       tradingFrozen: user.tradingFrozen || false,
       withdrawalFrozen: user.withdrawalFrozen || false,

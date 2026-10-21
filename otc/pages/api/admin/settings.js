@@ -6,6 +6,7 @@ import { validateAdminToken } from '../../../lib/security';
 // form must never be able to redirect incoming deposits.
 const NUMERIC_SETTINGS = {
   spread_percent:             { min: 0, max: 10 },
+  lot_spread_percent:         { min: 0, max: 0.05 },
   max_leverage:               { min: 1, max: 200 },
   min_trade_usdt:             { min: 0, max: 1e9 },
   max_trade_usdt:             { min: 1, max: 1e12 },
@@ -16,7 +17,7 @@ const NUMERIC_SETTINGS = {
   bot_position_size_percent:  { min: 0, max: 100 },
   bot_confidence_threshold:   { min: 0, max: 1 },
   min_buffer_percent:         { min: 0, max: 100, nullable: true },
-  liquidation_threshold_percent: { min: 1, max: 100 },
+  stop_out_level_percent:     { min: 0, max: 80 },
   max_symbol_exposure_usdt:   { min: 0, max: 1e12 },
   max_user_exposure_usdt:     { min: 0, max: 1e12 },
   max_trades_per_day:         { min: 0, max: 1000 }, // 0 = unlimited
