@@ -1,8 +1,9 @@
 import { connectToDatabase } from '../../lib/mongodb';
-import { getFreshExecutionPrice, ASSETS } from '../../lib/prices';
+import { getFreshExecutionPrice, applySpread, ASSETS } from '../../lib/prices';
 import { getSessionWallet } from '../../lib/userAuth';
 import { isForex, amountToLots } from '../../lib/forexSpecs';
 import { isRateLimited } from '../../lib/security';
+import { getConfig } from '../../lib/platformConfig';
 
 const ORDER_TYPES = ['buy_stop', 'sell_stop', 'buy_limit', 'sell_limit'];
 
@@ -65,18 +66,23 @@ export default async function handler(req, res) {
     if (sl !== null && (isNaN(sl) || sl <= 0)) return res.status(400).json({ error: 'Invalid stop loss price.' });
     if (tp !== null && (isNaN(tp) || tp <= 0)) return res.status(400).json({ error: 'Invalid take profit price.' });
 
-    const marketPrice = await getFreshExecutionPrice(db, symbol);
+    const [marketPrice, { spread_percent, lot_equity_ratio }] = await Promise.all([
+      getFreshExecutionPrice(db, symbol),
+      getConfig(db, ['spread_percent', 'lot_equity_ratio']),
+    ]);
     if (!marketPrice) return res.status(503).json({ error: 'Price unavailable.' });
 
+    const askPrice = applySpread(marketPrice, 'buy', spread_percent);
+    const bidPrice = applySpread(marketPrice, 'sell', spread_percent);
     const direction = orderType.startsWith('buy') ? 'buy' : 'sell';
-    if (orderType === 'buy_stop' && trigger <= marketPrice)
-      return res.status(400).json({ error: `Buy Stop trigger ($${trigger}) must be above current price ($${marketPrice.toFixed(4)}).` });
-    if (orderType === 'sell_stop' && trigger >= marketPrice)
-      return res.status(400).json({ error: `Sell Stop trigger ($${trigger}) must be below current price ($${marketPrice.toFixed(4)}).` });
-    if (orderType === 'buy_limit' && trigger >= marketPrice)
-      return res.status(400).json({ error: `Buy Limit trigger ($${trigger}) must be below current price ($${marketPrice.toFixed(4)}).` });
-    if (orderType === 'sell_limit' && trigger <= marketPrice)
-      return res.status(400).json({ error: `Sell Limit trigger ($${trigger}) must be above current price ($${marketPrice.toFixed(4)}).` });
+    if (orderType === 'buy_stop' && trigger <= askPrice)
+      return res.status(400).json({ error: `Buy Stop trigger ($${trigger}) must be above current Ask ($${askPrice.toFixed(4)}).` });
+    if (orderType === 'sell_stop' && trigger >= bidPrice)
+      return res.status(400).json({ error: `Sell Stop trigger ($${trigger}) must be below current Bid ($${bidPrice.toFixed(4)}).` });
+    if (orderType === 'buy_limit' && trigger >= askPrice)
+      return res.status(400).json({ error: `Buy Limit trigger ($${trigger}) must be below current Ask ($${askPrice.toFixed(4)}).` });
+    if (orderType === 'sell_limit' && trigger <= bidPrice)
+      return res.status(400).json({ error: `Sell Limit trigger ($${trigger}) must be above current Bid ($${bidPrice.toFixed(4)}).` });
 
     if (sl !== null) {
       const badSl = (direction === 'buy' && sl >= trigger) || (direction === 'sell' && sl <= trigger);
@@ -90,6 +96,22 @@ export default async function handler(req, res) {
     const user = await db.collection('users').findOne({ walletAddress });
     if (!user) return res.status(404).json({ error: 'User not found.' });
     if (user.frozen || user.tradingFrozen) return res.status(403).json({ error: 'Trading restricted on your account.' });
+
+    if (forexPair && lotSize !== null && lot_equity_ratio > 0) {
+      const openAgg = await db.collection('trades').aggregate([
+        { $match: { walletAddress, status: 'open' } },
+        { $group: { _id: null, margin: { $sum: '$amount' } } },
+      ]).toArray();
+      const openMargin = openAgg[0]?.margin || 0;
+      const equity = (user.balanceUsdt || 0) + openMargin;
+      const maxLots = Math.floor(equity / lot_equity_ratio) * 0.01;
+      if (lotSize > maxLots) {
+        return res.status(400).json({
+          error: `Lot size ${lotSize} exceeds your max of ${maxLots.toFixed(2)} lots (equity $${equity.toFixed(2)}).`,
+          maxLots,
+        });
+      }
+    }
 
     const estimatedMargin = amt;
 
@@ -110,6 +132,7 @@ export default async function handler(req, res) {
       takeProfit: tp,
       estimatedMargin,
       marketPriceAtCreation: marketPrice,
+      spreadPercent: spread_percent,
       status: 'pending',
       createdAt: new Date(),
       updatedAt: new Date(),

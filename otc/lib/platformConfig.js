@@ -31,6 +31,8 @@ export const CONFIG_DEFAULTS = {
   max_symbol_exposure_usdt: 0,
   max_user_exposure_usdt: 0,
   binary_payout_percent: 85,
+  // Every $lot_equity_ratio of equity allows 0.01 lot. Default $5 per 0.01 lot.
+  lot_equity_ratio: 5,
 };
 
 // Fetch one or many config values with defaults applied. Pass a key or a list

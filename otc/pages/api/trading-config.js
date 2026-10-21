@@ -6,11 +6,13 @@ export default async function handler(req, res) {
 
   try {
     const { db } = await connectToDatabase();
-    const { binary_payout_percent, min_trade_usdt } = await getConfig(db, ['binary_payout_percent', 'min_trade_usdt']);
+    const { binary_payout_percent, min_trade_usdt, spread_percent, lot_equity_ratio } = await getConfig(db, ['binary_payout_percent', 'min_trade_usdt', 'spread_percent', 'lot_equity_ratio']);
 
     return res.status(200).json({
       binaryPayoutPercent: binary_payout_percent,
       minTradeUsdt: min_trade_usdt,
+      spreadPercent: spread_percent,
+      lotEquityRatio: lot_equity_ratio,
     });
   } catch (e) {
     console.error('[trading-config]', e);

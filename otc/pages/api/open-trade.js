@@ -46,8 +46,8 @@ export default async function handler(req, res) {
 
     // Tunable limits from admin Settings — read through platformConfig so a
     // change in the panel actually takes effect (these used to be hardcoded).
-    const { spread_percent, max_leverage, min_trade_usdt, max_trade_usdt, max_symbol_exposure_usdt, max_user_exposure_usdt, max_trades_per_day } =
-      await getConfig(db, ['spread_percent', 'max_leverage', 'min_trade_usdt', 'max_trade_usdt', 'max_symbol_exposure_usdt', 'max_user_exposure_usdt', 'max_trades_per_day']);
+    const { spread_percent, max_leverage, min_trade_usdt, max_trade_usdt, max_symbol_exposure_usdt, max_user_exposure_usdt, max_trades_per_day, lot_equity_ratio } =
+      await getConfig(db, ['spread_percent', 'max_leverage', 'min_trade_usdt', 'max_trade_usdt', 'max_symbol_exposure_usdt', 'max_user_exposure_usdt', 'max_trades_per_day', 'lot_equity_ratio']);
 
     // Leverage is clamped to the configured cap (1 = spot only, the default), so
     // a leveraged position can't be opened even by posting leverage>1 directly.
@@ -168,6 +168,22 @@ export default async function handler(req, res) {
 
     if ((user.balanceUsdt || 0) < margin)
       return res.status(400).json({ error: `Insufficient balance. You have $${(user.balanceUsdt || 0).toFixed(2)} USDT, need $${margin.toFixed(2)} USDT.` });
+
+    if (forexPair && lotSize !== null && lot_equity_ratio > 0) {
+      const openAgg = await db.collection('trades').aggregate([
+        { $match: { walletAddress, status: 'open' } },
+        { $group: { _id: null, margin: { $sum: '$amount' } } },
+      ]).toArray();
+      const openMargin = openAgg[0]?.margin || 0;
+      const equity = (user.balanceUsdt || 0) + openMargin;
+      const maxLots = Math.floor(equity / lot_equity_ratio) * 0.01;
+      if (lotSize > maxLots) {
+        return res.status(400).json({
+          error: `Lot size ${lotSize} exceeds your max of ${maxLots.toFixed(2)} lots (equity $${equity.toFixed(2)}, $${lot_equity_ratio} per 0.01 lot).`,
+          maxLots,
+        });
+      }
+    }
 
     // Validate stop-loss / take-profit BEFORE any state change (margin debit or
     // external order). A level on the wrong side of entry would either never
