@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/router';
 import Head from 'next/head';
 import Icon from '../components/Icon';
+import { MIN_WITHDRAWAL_USDT as MIN_WITHDRAWAL } from '../lib/limits';
 
 const MSG_STYLE = {
   error: { cls: 'alert-danger', icon: 'alert' },
@@ -9,10 +10,10 @@ const MSG_STYLE = {
   success: { cls: 'alert-success', icon: 'check' },
 };
 
-// These mirror the server (otc/pages/api/withdraw.js). They only drive helpful
-// UI hints and button state — the backend is the authority and re-checks everything.
-const WITHDRAW_FEE = 1;        // USDT (matches withdrawal_fee_usdt default)
-const MIN_WITHDRAWAL = 10;     // USDT
+// The minimum comes from lib/limits, the same constant withdraw.js enforces, and
+// the fee is loaded from /api/trading-config, the same setting withdraw.js
+// charges. They only drive UI hints and button state; the server re-checks all.
+// withdraw.js takes amount + fee from the balance and the full amount is sent.
 const EVM_ADDRESS = /^0x[a-fA-F0-9]{40}$/;
 const usd2 = n => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -69,6 +70,14 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
       setTronWallet(d.tronWallet || '');
     }).catch(() => {});
   }, [walletAddress]);
+
+  // null until loaded: withdrawing stays disabled rather than quoting a guessed fee.
+  const [withdrawFee, setWithdrawFee] = useState(null);
+  useEffect(() => {
+    fetch('/api/trading-config').then(r => r.json()).then(d => {
+      if (typeof d.withdrawalFeeUsdt === 'number') setWithdrawFee(d.withdrawalFeeUsdt);
+    }).catch(() => {});
+  }, []);
 
   const copy = (text) => {
     navigator.clipboard.writeText(text);
@@ -149,21 +158,23 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
   const tone = MSG_STYLE[msg.type] || MSG_STYLE.success;
 
   // Withdrawal pre-checks — same rules the server enforces, surfaced before submit.
+  const feeKnown = typeof withdrawFee === 'number';
+  const fee = feeKnown ? withdrawFee : 0;
   const wdAmt = parseFloat(withdrawAmt || 0);
-  const wdTotal = wdAmt + WITHDRAW_FEE;
-  const receive = Math.max(0, wdAmt - WITHDRAW_FEE);
+  const wdTotal = wdAmt + fee;                 // what leaves the balance
+  const maxWithdraw = Math.max(0, balance - fee);
   const destTrim = destAddr.trim();
   const wdBelowMin = withdrawAmt !== '' && wdAmt > 0 && wdAmt < MIN_WITHDRAWAL;
-  const wdInsufficient = wdAmt > 0 && wdTotal > balance;
+  const wdInsufficient = feeKnown && wdAmt > 0 && wdTotal > balance;
   const wdBadAddr = destTrim.length > 0 && !EVM_ADDRESS.test(destTrim);
   const wdError = wdBelowMin
     ? `Minimum withdrawal is $${MIN_WITHDRAWAL} USDT.`
     : wdInsufficient
-      ? `You can withdraw up to $${usd2(balance)} right now (open positions' losses must stay covered), but you requested $${usd2(wdAmt)} (+ $${usd2(WITHDRAW_FEE)} fee = $${usd2(wdTotal)}).`
+      ? `You can withdraw up to $${usd2(maxWithdraw)} right now (after the $${usd2(fee)} fee; open positions' losses must stay covered), but you requested $${usd2(wdAmt)}.`
       : wdBadAddr
         ? 'Enter a valid BEP-20 (BSC) address — it starts with 0x and is 42 characters.'
         : '';
-  const canWithdraw = wdAmt >= MIN_WITHDRAWAL && wdTotal <= balance && EVM_ADDRESS.test(destTrim) && !loading;
+  const canWithdraw = feeKnown && wdAmt >= MIN_WITHDRAWAL && wdTotal <= balance && EVM_ADDRESS.test(destTrim) && !loading;
 
   return (
     <>
@@ -308,13 +319,13 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
                 <label className="input-label" htmlFor="wd-amt" style={{ marginBottom:'.4rem' }}>Amount (USDT)</label>
                 <span style={{ fontSize:'.75rem', color:'var(--text2)' }}>Available <strong className="num" style={{ color:'var(--text)' }}>${usd2(balance)}</strong></span>
               </div>
-              <input id="wd-amt" className="input mono" type="number" min={MIN_WITHDRAWAL} placeholder="Min $10" value={withdrawAmt}
+              <input id="wd-amt" className="input mono" type="number" min={MIN_WITHDRAWAL} placeholder={`Min $${MIN_WITHDRAWAL}`} value={withdrawAmt}
                 onChange={e => setWithdrawAmt(e.target.value)}
                 aria-invalid={wdBelowMin || wdInsufficient} style={(wdBelowMin || wdInsufficient) ? { borderColor:'var(--danger)' } : undefined} />
               <div style={{ display:'flex', gap:'.4rem', marginTop:'.5rem' }}>
                 {[25,50,75,100].map(pct => (
                   <button key={pct} type="button" className="chip"
-                    onClick={() => setWithdrawAmt((pct === 100 ? Math.max(0, balance - WITHDRAW_FEE) : (balance * pct) / 100).toFixed(2))}>
+                    onClick={() => setWithdrawAmt((pct === 100 ? maxWithdraw : (balance * pct) / 100).toFixed(2))}>
                     {pct === 100 ? 'Max' : `${pct}%`}
                   </button>
                 ))}
@@ -328,13 +339,13 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
 
             <div className="num" style={{ background:'var(--surface)', border:'1px solid var(--border)', borderRadius:12, padding:'.85rem .95rem', marginBottom:'1rem', fontSize:'.8125rem' }}>
               <div style={{ display:'flex', justifyContent:'space-between', marginBottom:'.4rem' }}>
-                <span className="muted">Amount</span><span>${usd2(Math.max(0, wdAmt))}</span>
+                <span className="muted">You receive</span><span style={{ color:'var(--accent)' }}>${usd2(Math.max(0, wdAmt))}</span>
               </div>
               <div style={{ display:'flex', justifyContent:'space-between', marginBottom:'.4rem' }}>
-                <span className="muted">Fee</span><span>${usd2(WITHDRAW_FEE)} USDT</span>
+                <span className="muted">Fee</span><span>{feeKnown ? `$${usd2(fee)} USDT` : '—'}</span>
               </div>
               <div style={{ display:'flex', justifyContent:'space-between', paddingTop:'.5rem', borderTop:'1px solid var(--border)', fontWeight:600 }}>
-                <span>You receive</span><span style={{ color:'var(--accent)' }}>${usd2(receive)}</span>
+                <span>Taken from your balance</span><span>{feeKnown ? `$${usd2(Math.max(0, wdAmt) + fee)}` : '—'}</span>
               </div>
             </div>
 

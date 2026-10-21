@@ -5,8 +5,7 @@ import { getSessionWallet } from '../../lib/userAuth';
 import { getConfig } from '../../lib/platformConfig';
 import { spendFreeMargin, spendRefusal } from '../../lib/accountMargin';
 import { loadGateConfig, platformGate, userGate } from '../../lib/tradingGates';
-
-const ALLOWED_DURATIONS = [30, 60, 300, 900, 1800, 3600];
+import { BINARY_DURATIONS_SECONDS as ALLOWED_DURATIONS } from '../../lib/limits';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });

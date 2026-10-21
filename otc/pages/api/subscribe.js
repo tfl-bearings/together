@@ -2,9 +2,9 @@ import { connectToDatabase } from '../../lib/mongodb';
 import { isRateLimited } from '../../lib/security';
 import { getSessionWallet } from '../../lib/userAuth';
 import { spendFreeMargin, spendRefusal } from '../../lib/accountMargin';
+import { ALGOBOT_SUBSCRIPTION_DAYS as SUBSCRIPTION_DAYS } from '../../lib/limits';
 
 const DEFAULT_PRICE_USDT = 100; // used only if the admin hasn't set one yet
-const SUBSCRIPTION_DAYS = 30;
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });

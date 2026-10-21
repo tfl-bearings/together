@@ -1,12 +1,12 @@
 import { connectToDatabase } from '../../../lib/mongodb';
 import { spendFreeMargin } from '../../../lib/accountMargin';
+import { ALGOBOT_SUBSCRIPTION_DAYS as SUBSCRIPTION_DAYS } from '../../../lib/limits';
 
 // Vercel Cron — runs daily, only acts on subscriptions actually due.
 // vercel.json: { "crons": [{ "path": "/api/cron/subscription-renewal", "schedule": "0 1 * * *" }] }
 
 const CRON_SECRET = process.env.CRON_SECRET || '';
 const DEFAULT_PRICE_USDT = 100; // used only if the admin hasn't set one yet
-const SUBSCRIPTION_DAYS = 30;
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });

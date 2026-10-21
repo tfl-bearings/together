@@ -1,9 +1,7 @@
 import { connectToDatabase } from '../../lib/mongodb';
 import { isRateLimited } from '../../lib/security';
 import { getSessionWallet } from '../../lib/userAuth';
-
-const MIN_DEMO = 10;
-const MAX_DEMO = 10000;
+import { DEMO_BALANCE_MIN as MIN_DEMO, DEMO_BALANCE_MAX as MAX_DEMO } from '../../lib/limits';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });

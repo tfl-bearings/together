@@ -1,13 +1,19 @@
 import { connectToDatabase } from '../../lib/mongodb';
 import { isRateLimited } from '../../lib/security';
+import { getSessionWallet } from '../../lib/userAuth';
 import crypto from 'crypto';
 
 // Customer support tickets, as a real back-and-forth conversation.
 //
 // A ticket holds a `messages` array. Each entry is { from: 'customer' | 'support', body, at }.
-// GET  ?walletAddress=…            -> that customer's tickets, newest first, with the whole thread
-// POST { action: 'create' }        -> opens a ticket (first message included)
+// GET                              -> the signed-in customer's tickets, newest first, with the whole thread
+// POST { action: 'create' }        -> opens a ticket (first message included); linked to the
+//                                     signed-in account if there is one, else name + email only
 // POST { action: 'reply' }         -> adds a follow-up message to one of THEIR tickets
+//
+// The account always comes from the session cookie, never from the request:
+// trusting a walletAddress sent by the browser let anyone who knew an account
+// id read that customer's conversations or post in them.
 
 const MAX_MESSAGE = 4000;
 const MAX_SUBJECT = 120;
@@ -27,8 +33,8 @@ export default async function handler(req, res) {
 
     // ---- the customer's own tickets ----
     if (req.method === 'GET') {
-      const walletAddress = clean(req.query.walletAddress, 100);
-      if (!walletAddress) return res.status(400).json({ error: 'Please sign in to see your messages.' });
+      const walletAddress = await getSessionWallet(req, db);
+      if (!walletAddress) return res.status(401).json({ error: 'Please sign in to see your messages.' });
       const mine = await tickets.find({ walletAddress }).sort({ lastMessageAt: -1, createdAt: -1 }).limit(50).toArray();
       return res.status(200).json({
         tickets: mine.map(t => ({
@@ -55,10 +61,10 @@ export default async function handler(req, res) {
 
     // ---- follow-up on an existing ticket ----
     if (action === 'reply') {
-      const walletAddress = clean(body.walletAddress, 100);
+      const walletAddress = await getSessionWallet(req, db);
       const ticketId = clean(body.ticketId, 40);
       const message = clean(body.message, MAX_MESSAGE);
-      if (!walletAddress) return res.status(400).json({ error: 'Please sign in first.' });
+      if (!walletAddress) return res.status(401).json({ error: 'Please sign in first.' });
       if (!/^[0-9a-f]{24}$/i.test(ticketId)) return res.status(400).json({ error: 'Unknown conversation.' });
       if (message.length < 2) return res.status(400).json({ error: 'Please write a message.' });
 
@@ -80,7 +86,7 @@ export default async function handler(req, res) {
     const email = clean(body.email, 120).toLowerCase();
     const subject = clean(body.subject, MAX_SUBJECT) || 'General Inquiry';
     const message = clean(body.message, MAX_MESSAGE);
-    const walletAddress = clean(body.walletAddress, 100) || null;
+    const walletAddress = (await getSessionWallet(req, db)) || null;
     if (!name || !email || !message) return res.status(400).json({ error: 'Please fill in your name, email and message.' });
     if (!isEmail(email)) return res.status(400).json({ error: 'Please enter a valid email address.' });
     if (message.length < 2) return res.status(400).json({ error: 'Please write a message.' });
@@ -107,6 +113,7 @@ export default async function handler(req, res) {
       success: true,
       ref,
       ticketId: String(doc.insertedId),
+      linkedToAccount: !!walletAddress,
       message: `Your ticket ${ref} has been created. We usually reply within 24 hours${walletAddress ? ', and the reply will appear here in Support' : ''}.`,
     });
   } catch (e) {

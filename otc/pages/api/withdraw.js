@@ -2,9 +2,8 @@ import { connectToDatabase } from '../../lib/mongodb';
 import { isRateLimited } from '../../lib/security';
 import { getSessionWallet } from '../../lib/userAuth';
 import { spendFreeMargin, spendRefusal } from '../../lib/accountMargin';
-
-const DEFAULT_WITHDRAWAL_FEE = 1; // USDT
-const MIN_WITHDRAWAL = 10; // USDT
+import { getConfig } from '../../lib/platformConfig';
+import { MIN_WITHDRAWAL_USDT as MIN_WITHDRAWAL } from '../../lib/limits';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -34,9 +33,9 @@ export default async function handler(req, res) {
     const walletAddress = await getSessionWallet(req, db);
     if (!walletAddress) return res.status(401).json({ error: 'Please log in first.' });
 
-    // Get withdrawal fee from config
-    const feeConfig = await db.collection('platform_config').findOne({ key: 'withdrawal_fee_usdt' });
-    const fee = feeConfig?.value ?? DEFAULT_WITHDRAWAL_FEE;
+    // Withdrawal fee from config. getConfig only accepts a stored number, so the
+    // fee charged here is always the one /api/trading-config shows on the site.
+    const { withdrawal_fee_usdt: fee } = await getConfig(db, 'withdrawal_fee_usdt');
 
     const user = await db.collection('users').findOne({ walletAddress });
     if (!user) return res.status(404).json({ error: 'User not found.' });

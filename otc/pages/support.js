@@ -47,7 +47,8 @@ export default function Support({ walletAddress, walletConnected, onConnect, use
   const load = useCallback(async () => {
     if (!walletAddress) { setTickets([]); return; }
     try {
-      const r = await fetch(`/api/support?walletAddress=${encodeURIComponent(walletAddress)}`);
+      // The server reads the account from the session cookie.
+      const r = await fetch('/api/support');
       const d = await r.json();
       if (r.ok) setTickets(d.tickets || []);
       else setTickets([]);
@@ -75,7 +76,7 @@ export default function Support({ walletAddress, walletConnected, onConnect, use
   };
 
   const createTicket = async () => {
-    const d = await post({ action: 'create', ...form, walletAddress });
+    const d = await post({ action: 'create', ...form });
     if (d) {
       setMsg({ ok: true, text: d.message });
       setForm({ name: '', email: userEmail || '', subject: '', message: '' });
@@ -87,7 +88,7 @@ export default function Support({ walletAddress, walletConnected, onConnect, use
 
   const sendReply = async () => {
     if (!reply.trim()) return;
-    const d = await post({ action: 'reply', walletAddress, ticketId: openId, message: reply });
+    const d = await post({ action: 'reply', ticketId: openId, message: reply });
     if (d) { setReply(''); await load(); }
   };
 
