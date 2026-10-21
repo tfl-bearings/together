@@ -28,6 +28,8 @@ const PATHS = {
   bot: <><rect x="5" y="8" width="14" height="11" rx="3" /><path d="M12 8V5" />{dot(12, 4)}{dot(9.5, 13.5)}{dot(14.5, 13.5)}<path d="M2.5 12.5v3M21.5 12.5v3" /></>,
   expand: <><path d="M15 3h6v6M9 21H3v-6" /><path d="M21 3l-7 7M3 21l7-7" /></>,
   chevron: <path d="m6 9 6 6 6-6" />,
+  search: <><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4 4" /></>,
+  mail: <><rect x="3" y="5.5" width="18" height="13" rx="2.5" /><path d="m3.8 7 8.2 6 8.2-6" /></>,
   logo: <><path d="M6 18V6h5.5a4 4 0 0 1 0 5.5H6m0 0h6a4.25 4.25 0 0 1 0 6.5H6" /><path d="M16 14l2.5-3 2.5 3" strokeWidth="1.5" /></>,
 };
 

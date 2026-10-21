@@ -211,7 +211,18 @@ export default function App({ Component, pageProps }) {
     setWalletConnecting(false);
   };
 
-  const isPublicPage = ['/', '/terms', '/privacy', '/risk-disclaimer', '/refund-policy'].includes(router.pathname);
+  const isPublicPage = [
+    '/', '/about', '/markets', '/platform', '/resources', '/faq', '/contact',
+    '/terms', '/privacy', '/risk-disclaimer', '/refund-policy',
+  ].includes(router.pathname);
+  // Public pages draw their own header (components/SiteHeader); these let its
+  // Log In / Open Account buttons open the sign-in dialog below.
+  const publicPageProps = {
+    walletConnected, userEmail, theme,
+    onToggleTheme: toggleTheme,
+    onLogin: () => { setAuthMode('login'); setAuthError(''); setShowAuthModal(true); },
+    onSignup: () => { setAuthMode('signup'); setAuthError(''); setShowAuthModal(true); },
+  };
   const accountLabel = userEmail || (userEvmAddress ? `${userEvmAddress.slice(0,6)}...${userEvmAddress.slice(-4)}` : 'Account');
 
   if (maintenance && !isPublicPage) {
@@ -724,7 +735,7 @@ export default function App({ Component, pageProps }) {
 
       {/* Main layout */}
       {isPublicPage ? (
-        <Component {...pageProps} />
+        <Component {...pageProps} {...publicPageProps} />
       ) : (
         <div className="main-layout">
           <aside className="sidebar">

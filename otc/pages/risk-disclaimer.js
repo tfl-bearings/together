@@ -1,26 +1,10 @@
-import Head from 'next/head';
-import Link from 'next/link';
+import PublicLayout from '../components/PublicLayout';
 import { COPY } from '../lib/siteCopy';
 
-export default function RiskDisclaimer() {
+export default function RiskDisclaimer(props) {
   return (
-    <>
-      <Head>
-        <title>Risk Disclaimer | Bitget FX Markets</title>
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-      </Head>
-      <style>{`
-        *, *::before, *::after { box-sizing:border-box; margin:0; padding:0; }
-        body { background:var(--bg); color:var(--text); font-family:var(--font-sans); }
-        a { color:var(--info); }
-        h1 { font-size:2rem; margin-bottom:1.5rem; }
-        h2 { font-size:1.2rem; margin:2rem 0 .75rem; color:var(--accent); }
-        p, li { color:var(--text2); line-height:1.75; font-size:.95rem; margin-bottom:.75rem; }
-        ul { padding-left:1.25rem; margin-bottom:1rem; }
-        .wrap { max-width:760px; margin:0 auto; padding:5rem 2rem 4rem; }
-      `}</style>
-      <div className="wrap">
-        <Link href="/">&larr; Back</Link>
+    <PublicLayout {...props} title="Risk Disclaimer">
+      <div className="legal-doc">
         <h1>Risk Disclaimer</h1>
         <p><em>Last updated: [DATE]. This page is a plain-language summary for users. It is not a substitute for the full Terms of Service and does not constitute legal, financial, or tax advice. Bitget FX Markets recommends you consult a qualified professional before depositing funds.</em></p>
 
@@ -48,6 +32,6 @@ export default function RiskDisclaimer() {
 
         <p style={{ marginTop:'2rem', fontWeight:700 }}>By depositing funds, you acknowledge you have read and understood this disclaimer.</p>
       </div>
-    </>
+    </PublicLayout>
   );
 }

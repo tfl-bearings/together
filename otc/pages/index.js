@@ -3,6 +3,9 @@ import Link from 'next/link';
 import { COPY } from '../lib/siteCopy';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import Icon from '../components/Icon';
+import SiteHeader from '../components/SiteHeader';
+import SiteFooter from '../components/SiteFooter';
+import { AccountCta } from '../components/PublicLayout';
 
 const CATS = ['All', 'Crypto', 'Metals', 'Stocks', 'Forex'];
 const SHOWCASE = ['BTC', 'ETH', 'SOL', 'BNB', 'XRP', 'GOLD', 'SILVER', 'AAPL', 'TSLA', 'AMZN', 'NVDA', 'EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'USDCAD', 'USDCHF'];
@@ -48,23 +51,6 @@ const FAQS = [
   { q: 'What are the trading fees?', a: (s) => `We charge a spread: ${s.lot}% on gold, silver and forex, and ${s.base}% on crypto and stocks. There are no commissions, no account fees, and no hidden charges. Overnight positions may incur a small holding fee.` },
   { q: 'Is my money safe?', a: 'Your USDT is held in company-controlled custodial wallets. All withdrawals are manually reviewed for security. The platform uses rate limiting, session encryption and multi-layer protection to safeguard your funds.' },
 ];
-
-const FOOTER_COLS = {
-  Explore: [
-    { href: '/trade', label: 'Trade' },
-    { href: '/dashboard', label: 'Dashboard' },
-    { href: '/wallet', label: 'Wallet' },
-    { href: '/algobot', label: 'AlgoBot' },
-    { href: '/referrals', label: 'Referrals' },
-  ],
-  Resources: [
-    { href: '/support', label: 'Support' },
-    { href: '/risk-disclaimer', label: 'Risk Disclaimer' },
-    { href: '/terms', label: 'Terms of Service' },
-    { href: '/privacy', label: 'Privacy Policy' },
-    { href: '/refund-policy', label: 'Refund Policy' },
-  ],
-};
 
 function fmtPrice(p, cat) {
   if (!p || p <= 0) return null;
@@ -143,9 +129,8 @@ function TradingViewChart({ chartTheme }) {
   return <div className="tradingview-widget-container" ref={containerRef} style={{ height: '100%', width: '100%' }} />;
 }
 
-export default function Landing() {
+export default function Landing({ theme, onToggleTheme, walletConnected, onLogin, onSignup }) {
   const [prices, setPrices] = useState({});
-  const [theme, setTheme] = useState('dark');
   const [cat, setCat] = useState('All');
   const [updatedAt, setUpdatedAt] = useState(null);
   const [openFaq, setOpenFaq] = useState(null);
@@ -168,17 +153,6 @@ export default function Landing() {
     const iv = setInterval(fetchPrices, 30000);
     return () => clearInterval(iv);
   }, [fetchPrices]);
-
-  useEffect(() => {
-    setTheme(document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark');
-  }, []);
-
-  const toggleTheme = () => {
-    const next = theme === 'light' ? 'dark' : 'light';
-    document.documentElement.setAttribute('data-theme', next);
-    try { localStorage.setItem('theme', next); } catch (_) {}
-    setTheme(next);
-  };
 
   const filtered = SHOWCASE.filter(sym => {
     if (cat === 'All') return true;
@@ -203,14 +177,6 @@ export default function Landing() {
       <style>{`
         .lp { --gold: #E8B73E; --blue: #4D8EFF; }
 
-        /* ========== NAV ========== */
-        .lp-nav { position: fixed; top: 0; left: 0; right: 0; height: 64px; z-index: 100; display: flex; align-items: center; justify-content: space-between; padding: 0 2rem;
-          background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: saturate(160%) blur(20px); -webkit-backdrop-filter: saturate(160%) blur(20px); border-bottom: 1px solid var(--border); }
-        .lp-nav-center { display: flex; align-items: center; gap: 2rem; }
-        .lp-nav-link { font-size: .875rem; font-weight: 500; color: var(--text2); transition: color .15s; }
-        .lp-nav-link:hover { color: var(--text); }
-        .lp-nav-right { display: flex; align-items: center; gap: .6rem; }
-
         /* ========== HERO ========== */
         .lp-hero { position: relative; overflow: hidden; padding: 9rem 2rem 0; text-align: center; }
         .lp-hero-bg { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
@@ -231,6 +197,7 @@ export default function Landing() {
         .lp-grad { background: linear-gradient(135deg, var(--accent), var(--blue)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
         .lp-hero-sub { font-size: clamp(1rem, 2.2vw, 1.2rem); color: var(--text2); line-height: 1.7; max-width: 560px; margin: 0 auto 2.5rem; }
         .lp-hero-ctas { display: flex; gap: .75rem; justify-content: center; flex-wrap: wrap; }
+        .lp-hero-ctas .btn { font-size: .95rem; padding: .85rem 2rem; }
 
         /* ========== HERO CHART ========== */
         .lp-chart-section { position: relative; z-index: 1; max-width: 1000px; margin: 4rem auto 0; }
@@ -360,22 +327,6 @@ export default function Landing() {
         .lp-cta h2 { font-size: clamp(1.6rem, 4vw, 2.5rem); font-weight: 800; letter-spacing: -.04em; margin-bottom: .75rem; }
         .lp-cta p { color: var(--text2); font-size: 1.05rem; margin-bottom: 2rem; }
 
-        /* ========== FOOTER ========== */
-        .lp-footer { border-top: 1px solid var(--border); background: var(--surface); }
-        .lp-footer-inner { max-width: 1200px; margin: 0 auto; padding: 3.5rem 2rem 2rem; }
-        .lp-footer-top { display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 3rem; margin-bottom: 2.5rem; }
-        .lp-footer-brand { max-width: 320px; }
-        .lp-footer-brand p { font-size: .84rem; color: var(--text3); line-height: 1.65; margin-top: .85rem; }
-        .lp-footer-col h4 { font-size: .8rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text2); margin-bottom: .85rem; }
-        .lp-footer-col a { display: block; font-size: .875rem; color: var(--text3); padding: .25rem 0; transition: color .15s; }
-        .lp-footer-col a:hover { color: var(--accent); }
-        .lp-footer-disc { padding: 1.5rem 0; border-top: 1px solid var(--border); }
-        .lp-footer-disc p { font-size: .72rem; color: var(--text3); line-height: 1.7; max-width: 800px; }
-        .lp-footer-bottom { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; padding-top: 1.25rem; border-top: 1px solid var(--border); font-size: .78rem; color: var(--text3); }
-        .lp-footer-links { display: flex; gap: 1.25rem; flex-wrap: wrap; }
-        .lp-footer-links a { color: var(--text3); transition: color .15s; }
-        .lp-footer-links a:hover { color: var(--text); }
-
         /* ========== RESPONSIVE ========== */
         @media (min-width: 769px) { .lp-step-arrow { display: block; } }
         @media (max-width: 1024px) {
@@ -383,8 +334,6 @@ export default function Landing() {
           .lp-pay-grid { grid-template-columns: repeat(2, 1fr); }
         }
         @media (max-width: 768px) {
-          .lp-nav { padding: 0 1rem; height: 56px; }
-          .lp-nav-center { display: none; }
           .lp-hero { padding: 7rem 1rem 0; }
           .lp-section { padding: 3.5rem 1rem; }
           .lp-steps { grid-template-columns: 1fr; gap: 1rem; }
@@ -398,8 +347,6 @@ export default function Landing() {
           .lp-rev-grid { grid-template-columns: 1fr; }
           .lp-hero-stats { gap: 1.5rem; padding-top: 2rem; }
           .lp-stats-row { gap: 2rem; }
-          .lp-footer-top { grid-template-columns: 1fr; gap: 2rem; }
-          .lp-footer-brand { max-width: 100%; }
           .lp-hero-ctas .btn { width: 100%; }
           .lp-mkt-head { flex-direction: column; align-items: flex-start; gap: .75rem; }
           .lp-chart-section { margin-top: 2.5rem; }
@@ -415,25 +362,8 @@ export default function Landing() {
       `}</style>
 
       <div className="lp">
-        {/* ===== NAV ===== */}
-        <nav className="lp-nav">
-          <Link href="/" className="nav-logo" aria-label="Bitget FX Markets home">
-            <span className="logo-mark"><Icon name="logo" size={16} strokeWidth={2.4} /></span>
-            <span>Bitget FX <span className="brand-accent">Markets</span></span>
-          </Link>
-          <div className="lp-nav-center">
-            <Link href="/trade" className="lp-nav-link">Markets</Link>
-            <Link href="/wallet" className="lp-nav-link">Deposit</Link>
-            <Link href="/support" className="lp-nav-link">Support</Link>
-          </div>
-          <div className="lp-nav-right">
-            <button className="theme-toggle" onClick={toggleTheme} aria-label={theme === 'light' ? 'Switch to dark' : 'Switch to light'} title="Toggle theme">
-              <Icon name={theme === 'light' ? 'moon' : 'sun'} size={17} />
-            </button>
-            <Link href="/trade" className="btn btn-secondary btn-sm">Log In</Link>
-            <Link href="/trade" className="btn btn-primary btn-sm">Open Account</Link>
-          </div>
-        </nav>
+        <SiteHeader theme={theme} onToggleTheme={onToggleTheme} walletConnected={walletConnected} onLogin={onLogin} onSignup={onSignup} />
+        <main id="main">
 
         {/* ===== HERO ===== */}
         <section className="lp-hero">
@@ -449,15 +379,16 @@ export default function Landing() {
             <h1 className="lp-h1">Trade With <span className="lp-cyan">Trust</span>,<br />Grow With <span className="lp-grad">Confidence</span></h1>
             <p className="lp-hero-sub">Access 17+ global instruments — crypto, precious metals, US stocks, and forex — all from a single USDT balance with instant execution and no slippage.</p>
             <div className="lp-hero-ctas">
-              <Link href="/trade" className="btn btn-primary" style={{ fontSize: '.95rem', padding: '.85rem 2rem' }}>Open Account <Icon name="arrow" size={16} /></Link>
-              <Link href="/trade" className="btn btn-secondary" style={{ fontSize: '.95rem', padding: '.85rem 2rem' }}>Start Trading</Link>
+              <AccountCta walletConnected={walletConnected} onSignup={onSignup} />
+              <Link href="/markets" className="btn btn-secondary">View Markets</Link>
             </div>
           </div>
 
           {/* Chart visualization */}
           <div className="lp-chart-section">
             <div className="lp-chart-frame">
-              <TradingViewChart chartTheme={theme} />
+              {/* theme is null until _app has read it; waiting avoids loading the widget twice */}
+              {theme && <TradingViewChart chartTheme={theme} />}
             </div>
           </div>
 
@@ -676,40 +607,9 @@ export default function Landing() {
             <Link href="/trade" className="btn btn-primary" style={{ fontSize: '1rem', padding: '1rem 2.5rem' }}>Start Trading Now <Icon name="arrow" size={16} /></Link>
           </div>
         </section>
+        </main>
 
-        {/* ===== FOOTER ===== */}
-        <footer className="lp-footer">
-          <div className="lp-footer-inner">
-            <div className="lp-footer-top">
-              <div className="lp-footer-brand">
-                <Link href="/" className="nav-logo" style={{ fontSize: '1rem' }}>
-                  <span className="logo-mark"><Icon name="logo" size={16} strokeWidth={2.4} /></span>
-                  <span>Bitget FX <span className="brand-accent">Markets</span></span>
-                </Link>
-                <p>Trade crypto, precious metals, US stocks and forex — all from a single USDT balance with instant execution and no slippage.</p>
-              </div>
-              {Object.entries(FOOTER_COLS).map(([title, links]) => (
-                <div key={title} className="lp-footer-col">
-                  <h4>{title}</h4>
-                  {links.map(l => <Link key={l.href} href={l.href}>{l.label}</Link>)}
-                </div>
-              ))}
-            </div>
-            <div className="lp-footer-disc">
-              <p><strong style={{ color: 'var(--text2)' }}>Risk Disclaimer:</strong> Trading financial instruments involves significant risk and may not be suitable for all investors. Past performance is not indicative of future results. You should carefully consider your investment objectives, level of experience, and risk appetite before trading. Only invest money you can afford to lose.</p>
-            </div>
-            <div className="lp-footer-bottom">
-              <div>&copy; {new Date().getFullYear()} Bitget FX Markets. All rights reserved.</div>
-              <div className="lp-footer-links">
-                <Link href="/terms">Terms</Link>
-                <Link href="/privacy">Privacy</Link>
-                <Link href="/risk-disclaimer">Risk Disclaimer</Link>
-                <Link href="/refund-policy">Refund Policy</Link>
-                <Link href="/support">Support</Link>
-              </div>
-            </div>
-          </div>
-        </footer>
+        <SiteFooter />
       </div>
     </>
   );
