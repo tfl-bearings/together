@@ -9,8 +9,6 @@ export function isChartable(category) {
 }
 
 export const TRADINGVIEW_SYMBOLS = {
-  GOLD: 'TVC:GOLD',
-  SILVER: 'TVC:SILVER',
   AAPL: 'NASDAQ:AAPL',
   TSLA: 'NASDAQ:TSLA',
   AMZN: 'NASDAQ:AMZN',
