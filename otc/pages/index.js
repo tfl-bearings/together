@@ -1,7 +1,7 @@
 import Head from 'next/head';
 import Link from 'next/link';
 import { COPY } from '../lib/siteCopy';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import Icon from '../components/Icon';
 
 const CATS = ['All', 'Crypto', 'Metals', 'Stocks', 'Forex'];
@@ -103,36 +103,44 @@ function Stars() {
   );
 }
 
-function HeroChart() {
-  return (
-    <svg viewBox="0 0 900 280" preserveAspectRatio="none" className="lp-chart-svg">
-      <defs>
-        <linearGradient id="cf" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.18" />
-          <stop offset="100%" stopColor="var(--accent)" stopOpacity="0" />
-        </linearGradient>
-        <linearGradient id="cl" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.08" />
-          <stop offset="40%" stopColor="var(--accent)" stopOpacity="0.5" />
-          <stop offset="100%" stopColor="var(--accent)" stopOpacity="1" />
-        </linearGradient>
-        <filter id="glow"><feGaussianBlur stdDeviation="4" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
-      </defs>
-      {[70, 120, 170, 220].map(y => (
-        <line key={y} x1="0" y1={y} x2="900" y2={y} stroke="var(--border)" strokeWidth="0.5" opacity="0.5" strokeDasharray="6,6" />
-      ))}
-      {[180, 360, 540, 720].map(x => (
-        <line key={x} x1={x} y1="20" x2={x} y2="270" stroke="var(--border)" strokeWidth="0.5" opacity="0.3" />
-      ))}
-      <path d="M0,240 L45,235 L90,228 L135,232 L180,218 L225,222 L270,205 L315,210 L360,192 L405,198 L450,175 L495,180 L540,158 L585,165 L630,140 L675,148 L720,118 L765,125 L810,95 L855,80 L900,55 L900,280 L0,280 Z" fill="url(#cf)" />
-      <path d="M0,240 L45,235 L90,228 L135,232 L180,218 L225,222 L270,205 L315,210 L360,192 L405,198 L450,175 L495,180 L540,158 L585,165 L630,140 L675,148 L720,118 L765,125 L810,95 L855,80 L900,55" fill="none" stroke="url(#cl)" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
-      <circle cx="900" cy="55" r="5" fill="var(--accent)" filter="url(#glow)" />
-      <circle cx="900" cy="55" r="14" fill="var(--accent)" opacity="0.08">
-        <animate attributeName="r" values="10;18;10" dur="2.5s" repeatCount="indefinite" />
-        <animate attributeName="opacity" values="0.12;0.03;0.12" dur="2.5s" repeatCount="indefinite" />
-      </circle>
-    </svg>
-  );
+function TradingViewChart({ chartTheme }) {
+  const containerRef = useRef(null);
+
+  useEffect(() => {
+    if (!containerRef.current) return;
+    const el = containerRef.current;
+    el.innerHTML = '';
+
+    const inner = document.createElement('div');
+    inner.className = 'tradingview-widget-container__widget';
+    inner.style.height = '100%';
+    inner.style.width = '100%';
+    el.appendChild(inner);
+
+    const script = document.createElement('script');
+    script.src = 'https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js';
+    script.async = true;
+    script.innerHTML = JSON.stringify({
+      autosize: true,
+      symbol: 'TVC:GOLD',
+      interval: '15',
+      timezone: 'Etc/UTC',
+      theme: chartTheme === 'light' ? 'light' : 'dark',
+      style: '1',
+      locale: 'en',
+      allow_symbol_change: true,
+      save_image: false,
+      hide_volume: false,
+      backgroundColor: chartTheme === 'light' ? 'rgba(243,245,249,1)' : 'rgba(6,9,26,1)',
+      gridColor: chartTheme === 'light' ? 'rgba(216,220,230,0.5)' : 'rgba(30,46,76,0.3)',
+      support_host: 'https://www.tradingview.com',
+    });
+    el.appendChild(script);
+
+    return () => { el.innerHTML = ''; };
+  }, [chartTheme]);
+
+  return <div className="tradingview-widget-container" ref={containerRef} style={{ height: '100%', width: '100%' }} />;
 }
 
 export default function Landing() {
@@ -224,22 +232,8 @@ export default function Landing() {
         /* ========== HERO CHART ========== */
         .lp-chart-section { position: relative; z-index: 1; max-width: 1000px; margin: 4rem auto 0; }
         .lp-chart-frame { position: relative; border-radius: 20px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
-          background: linear-gradient(180deg, color-mix(in srgb, var(--surface2) 80%, transparent), color-mix(in srgb, var(--bg) 90%, transparent));
+          background: var(--bg); height: 480px;
           box-shadow: 0 20px 60px -20px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.04); }
-        .lp-chart-bar { display: flex; align-items: center; justify-content: space-between; padding: .65rem 1.25rem; border-bottom: 1px solid var(--border); }
-        .lp-chart-bar-left { display: flex; align-items: center; gap: .75rem; }
-        .lp-chart-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
-        .lp-chart-asset { font-weight: 700; font-size: .9rem; }
-        .lp-chart-price { font-family: var(--font-mono); font-weight: 700; font-size: .9rem; color: var(--accent); }
-        .lp-chart-change { font-size: .75rem; font-weight: 600; padding: .15rem .5rem; border-radius: 6px; }
-        .lp-chart-change.up { color: var(--accent); background: var(--accent-bg); }
-        .lp-chart-change.down { color: var(--danger); background: var(--danger-bg); }
-        .lp-chart-svg { display: block; width: 100%; height: auto; }
-        .lp-chart-tooltip { position: absolute; right: 2rem; top: 50%; transform: translateY(-50%); padding: .65rem 1rem; border-radius: 12px;
-          background: color-mix(in srgb, var(--surface2) 90%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--border));
-          backdrop-filter: blur(12px); box-shadow: 0 8px 24px -8px rgba(0,0,0,0.5); }
-        .lp-chart-tooltip-date { font-size: .65rem; color: var(--text3); margin-bottom: .15rem; }
-        .lp-chart-tooltip-price { font-family: var(--font-mono); font-weight: 700; font-size: 1rem; color: var(--text); }
 
         /* ========== HERO STATS ========== */
         .lp-hero-stats { display: flex; justify-content: center; gap: 3.5rem; flex-wrap: wrap; max-width: 800px; margin: 3.5rem auto 0; padding: 2.5rem 0; border-top: 1px solid var(--border); }
@@ -406,7 +400,7 @@ export default function Landing() {
           .lp-hero-ctas .btn { width: 100%; }
           .lp-mkt-head { flex-direction: column; align-items: flex-start; gap: .75rem; }
           .lp-chart-section { margin-top: 2.5rem; }
-          .lp-chart-tooltip { display: none; }
+          .lp-chart-frame { height: 350px; }
         }
         @media (max-width: 400px) {
           .lp-mkt-grid { grid-template-columns: repeat(2, 1fr); gap: .4rem; }
@@ -460,33 +454,7 @@ export default function Landing() {
           {/* Chart visualization */}
           <div className="lp-chart-section">
             <div className="lp-chart-frame">
-              <div className="lp-chart-bar">
-                <div className="lp-chart-bar-left">
-                  <span className="lp-chart-dot" />
-                  <span className="lp-chart-asset">
-                    {prices.BTC ? 'BTC / USDT' : 'Live Market'}
-                  </span>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '.6rem' }}>
-                  {prices.BTC && (
-                    <>
-                      <span className="lp-chart-price">${fmtPrice(prices.BTC.price, 'crypto')}</span>
-                      {prices.BTC.change24h != null && (
-                        <span className={`lp-chart-change ${prices.BTC.change24h >= 0 ? 'up' : 'down'}`}>
-                          {prices.BTC.change24h >= 0 ? '+' : ''}{prices.BTC.change24h.toFixed(2)}%
-                        </span>
-                      )}
-                    </>
-                  )}
-                </div>
-              </div>
-              <HeroChart />
-              {prices.GOLD && (
-                <div className="lp-chart-tooltip">
-                  <div className="lp-chart-tooltip-date">GOLD / USDT</div>
-                  <div className="lp-chart-tooltip-price">${fmtPrice(prices.GOLD.price, 'metals')}</div>
-                </div>
-              )}
+              <TradingViewChart chartTheme={theme} />
             </div>
           </div>
 
