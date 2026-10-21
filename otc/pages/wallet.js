@@ -31,6 +31,8 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
   const [withdrawAmt, setWithdrawAmt] = useState('');
   const [destAddr, setDestAddr] = useState('');
   const [masterWallet, setMasterWallet] = useState('');
+  const [tronWallet, setTronWallet] = useState('');
+  const [depNetwork, setDepNetwork] = useState('BSC');
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState({ type:'', text:'' });
@@ -38,16 +40,18 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
   const [screenshot, setScreenshot] = useState(null);
   const [screenshotPreview, setScreenshotPreview] = useState('');
 
+  const activeDepositAddr = depNetwork === 'TRON' ? tronWallet : masterWallet;
+
   useEffect(() => {
-    if (!masterWallet) { setQrDataUrl(''); return; }
+    if (!activeDepositAddr) { setQrDataUrl(''); return; }
     let cancelled = false;
     import('qrcode').then(QRCode => {
-      QRCode.toDataURL(masterWallet, { width: 176, margin: 1, color: { dark: '#000000', light: '#ffffff' } })
+      QRCode.toDataURL(activeDepositAddr, { width: 176, margin: 1, color: { dark: '#000000', light: '#ffffff' } })
         .then(url => { if (!cancelled) setQrDataUrl(url); })
         .catch(() => {});
     });
     return () => { cancelled = true; };
-  }, [masterWallet]);
+  }, [activeDepositAddr]);
 
   useEffect(() => {
     if (!walletAddress) return;
@@ -55,6 +59,7 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
     fetch(`/api/deposit?wallet=${walletAddress}`).then(r => r.json()).then(d => {
       setDeposits(d.deposits || []);
       setMasterWallet(d.masterWallet || '');
+      setTronWallet(d.tronWallet || '');
     }).catch(() => {});
   }, [walletAddress]);
 
@@ -81,7 +86,7 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
       const res = await fetch('/api/deposit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ walletAddress, txHash: txHash.trim(), amountUsdt: parseFloat(depositAmt), screenshot: screenshot || undefined }),
+        body: JSON.stringify({ walletAddress, txHash: txHash.trim(), amountUsdt: parseFloat(depositAmt), network: depNetwork === 'TRON' ? 'TRON (TRC-20)' : 'BNB Smart Chain (BEP-20)', screenshot: screenshot || undefined }),
       });
       const d = await res.json();
       if (d.success) {
@@ -127,7 +132,7 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
         <div className="empty-state">
           <div className="empty-icon"><Icon name="wallet" size={22} /></div>
           <div className="empty-title">Sign up to manage funds</div>
-          Deposit and withdraw USDT on BNB Smart Chain
+          Deposit and withdraw USDT
           <div><button className="btn btn-primary" onClick={onConnect}>Sign Up</button></div>
         </div>
       </div>
@@ -160,7 +165,7 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
       <div className="page-head">
         <div>
           <h1 className="page-title">Wallet</h1>
-          <div className="page-sub">Deposit and withdraw USDT (BEP-20)</div>
+          <div className="page-sub">Deposit and withdraw USDT</div>
         </div>
         <div className="pill">Balance <strong>${balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong> USDT</div>
       </div>
@@ -188,14 +193,26 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
           <div className="card">
             <div className="section-title" style={{ marginBottom:'1rem' }}>Deposit USDT</div>
 
+            {/* Network selector */}
+            <div className="seg" role="group" aria-label="Deposit network" style={{ marginBottom:'1rem' }}>
+              <button type="button" className={depNetwork === 'BSC' ? 'active' : ''} onClick={() => setDepNetwork('BSC')}>BEP-20 (BSC)</button>
+              <button type="button" className={depNetwork === 'TRON' ? 'active' : ''} onClick={() => setDepNetwork('TRON')}>TRC-20 (Tron)</button>
+            </div>
+
             <div style={{ background:'var(--surface)', border:'1px solid var(--border)', borderRadius:14, padding:'1rem', marginBottom:'1.25rem' }}>
               <div style={{ display:'flex', alignItems:'center', gap:'.4rem', marginBottom:'.75rem', flexWrap:'wrap' }}>
-                <span className="badge badge-yellow">BNB Smart Chain</span>
-                <span className="badge badge-blue">BEP-20</span>
+                {depNetwork === 'BSC' ? (
+                  <><span className="badge badge-yellow">BNB Smart Chain</span><span className="badge badge-blue">BEP-20</span></>
+                ) : (
+                  <><span className="badge badge-red">Tron Network</span><span className="badge badge-blue">TRC-20</span></>
+                )}
                 <span className="badge badge-green">USDT</span>
               </div>
               <div style={{ fontSize:'.8125rem', color:'var(--text2)', marginBottom:'1rem', lineHeight:1.6 }}>
-                Send <strong style={{ color:'var(--text)' }}>USDT (BEP-20)</strong> to the address below on the <strong style={{ color:'var(--text)' }}>BNB Smart Chain</strong> network. After sending, paste your transaction hash below.
+                {depNetwork === 'BSC'
+                  ? <>Send <strong style={{ color:'var(--text)' }}>USDT (BEP-20)</strong> to the address below on the <strong style={{ color:'var(--text)' }}>BNB Smart Chain</strong> network.</>
+                  : <>Send <strong style={{ color:'var(--text)' }}>USDT (TRC-20)</strong> to the address below on the <strong style={{ color:'var(--text)' }}>Tron</strong> network.</>
+                } After sending, paste your transaction hash below.
               </div>
               <div style={{ display:'flex', gap:'1rem', alignItems:'flex-start', flexWrap:'wrap' }}>
                 {qrDataUrl && (
@@ -203,16 +220,16 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
                     <img src={qrDataUrl} alt="Deposit address QR code" width={112} height={112}
                       style={{ display:'block', borderRadius:12, background:'#fff', padding:6, border:'1px solid var(--border)' }} />
                     <div style={{ fontSize:'.68rem', color:'var(--text3)', marginTop:'.4rem', maxWidth:112, lineHeight:1.4 }}>
-                      Or scan from Binance or your wallet app
+                      Or scan from your wallet app
                     </div>
                   </div>
                 )}
                 <div style={{ flex:1, minWidth:200 }}>
                   <div className="input-label">Deposit address</div>
                   <div className="code-box" style={{ marginBottom:'.6rem', background:'var(--surface2)' }}>
-                    {masterWallet || 'Loading deposit address...'}
+                    {activeDepositAddr || 'Loading deposit address...'}
                   </div>
-                  <button className="btn btn-secondary btn-sm" onClick={() => copy(masterWallet)} disabled={!masterWallet}>
+                  <button className="btn btn-secondary btn-sm" onClick={() => copy(activeDepositAddr)} disabled={!activeDepositAddr}>
                     <Icon name={copied ? 'check' : 'copy'} size={15} /> {copied ? 'Copied' : 'Copy address'}
                   </button>
                 </div>
@@ -221,11 +238,17 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
 
             <div style={{ marginBottom:'1rem' }}>
               <label className="input-label" htmlFor="dep-hash" style={{ display:'block' }}>Transaction hash (proof of payment)</label>
-              <input id="dep-hash" className="input mono" placeholder="Paste your BSC tx hash here (0x...)" value={txHash} onChange={e => setTxHash(e.target.value)} />
-              {txHash && txHash.startsWith('0x') && (
+              <input id="dep-hash" className="input mono" placeholder={depNetwork === 'TRON' ? 'Paste your TRC-20 tx hash here' : 'Paste your BSC tx hash here (0x...)'} value={txHash} onChange={e => setTxHash(e.target.value)} />
+              {txHash && depNetwork === 'BSC' && txHash.startsWith('0x') && (
                 <a href={`https://bscscan.com/tx/${txHash}`} target="_blank" rel="noreferrer"
                   style={{ fontSize:'.75rem', color:'var(--info)', marginTop:'.4rem', display:'inline-flex', alignItems:'center', gap:'.3rem', fontWeight:500 }}>
                   Verify on BscScan <Icon name="external" size={13} />
+                </a>
+              )}
+              {txHash && depNetwork === 'TRON' && /^[a-fA-F0-9]{64}$/.test(txHash.trim()) && (
+                <a href={`https://tronscan.org/#/transaction/${txHash.trim()}`} target="_blank" rel="noreferrer"
+                  style={{ fontSize:'.75rem', color:'var(--info)', marginTop:'.4rem', display:'inline-flex', alignItems:'center', gap:'.3rem', fontWeight:500 }}>
+                  Verify on TronScan <Icon name="external" size={13} />
                 </a>
               )}
             </div>
@@ -261,7 +284,7 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
 
             <div className="alert alert-warning" style={{ marginTop:'1rem', marginBottom:0, fontSize:'.75rem' }}>
               <Icon name="alert" size={15} />
-              <div className="alert-body">Only send USDT on BNB Smart Chain (BEP-20). Sending on the wrong network will result in loss of funds. Deposits are credited within 30 minutes.</div>
+              <div className="alert-body">Only send USDT on the network you selected ({depNetwork === 'TRON' ? 'TRC-20' : 'BEP-20'}). Sending on the wrong network will result in loss of funds. Deposits are credited within 30 minutes.</div>
             </div>
           </div>
         </div>

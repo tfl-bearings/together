@@ -88,6 +88,12 @@ export default async function handler(req, res) {
       .toArray();
     const binaryWithMeta = openBinary.map(t => ({ ...t, tradeType: 'binary', pnl: 0 }));
 
+    // Pending orders
+    const pendingOrders = await db.collection('pending_orders')
+      .find({ walletAddress: wallet, status: 'pending' })
+      .sort({ createdAt: -1 })
+      .toArray();
+
     const allOpen = [...openTradesWithPnl, ...binaryWithMeta];
     const openPnl = openTradesWithPnl.reduce((sum, t) => sum + t.pnl, 0);
     const openMargin = openTrades.reduce((sum, t) => sum + (t.amount || 0), 0);
@@ -104,6 +110,7 @@ export default async function handler(req, res) {
       kycStatus: user.kycStatus || 'none',
       aiSubscriptionActive: !!(user.aiSubscriptionActive && user.aiSubscriptionExpiresAt && new Date(user.aiSubscriptionExpiresAt) > new Date()),
       openTrades: allOpen,
+      pendingOrders,
       closedTrades: closedWithFees,
       tradesToday,
       maxTradesPerDay: max_trades_per_day,

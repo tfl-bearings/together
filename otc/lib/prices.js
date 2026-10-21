@@ -1,28 +1,20 @@
-// Price feed — CoinGecko for crypto, Metals API for gold/silver, Yahoo Finance for stocks
-// All cached in MongoDB price_cache collection (30s TTL) to avoid API rate limits
-
-const CACHE_TTL_MS = 30 * 1000; // 30 seconds
-
-// Asset definitions
 import { METAL_FUTURES, fetchFuturesTicker24h, fetchFuturesLastPrice } from './metalsSource';
 
+const CACHE_TTL_MS = 30 * 1000;
+const STALE_THRESHOLD_MS = 5 * 60 * 1000; // price older than 5 minutes is stale
+
 export const ASSETS = {
-  // Crypto
   BTC:  { id: 'bitcoin',      symbol: 'BTC',  name: 'Bitcoin',       category: 'crypto',  icon: '₿' },
   ETH:  { id: 'ethereum',     symbol: 'ETH',  name: 'Ethereum',      category: 'crypto',  icon: 'Ξ' },
   SOL:  { id: 'solana',       symbol: 'SOL',  name: 'Solana',        category: 'crypto',  icon: '◎' },
   BNB:  { id: 'binancecoin',  symbol: 'BNB',  name: 'BNB',           category: 'crypto',  icon: '⬡' },
   XRP:  { id: 'ripple',       symbol: 'XRP',  name: 'XRP',           category: 'crypto',  icon: '✕' },
-  // Metals — text badges, not emoji, matching the style of a real trading platform
   GOLD: { id: 'XAU',          symbol: 'GOLD', name: 'Gold',          category: 'metals',  icon: 'Au' },
   SILVER: { id: 'XAG',        symbol: 'SILVER',name: 'Silver',       category: 'metals',  icon: 'Ag' },
-  // Stocks — ticker as the badge, same convention Robinhood/most brokerages use when no licensed logo is shown
   AAPL: { id: 'AAPL',         symbol: 'AAPL', name: 'Apple',         category: 'stocks',  icon: 'AAPL' },
   TSLA: { id: 'TSLA',         symbol: 'TSLA', name: 'Tesla',         category: 'stocks',  icon: 'TSLA' },
   AMZN: { id: 'AMZN',         symbol: 'AMZN', name: 'Amazon',        category: 'stocks',  icon: 'AMZN' },
   NVDA: { id: 'NVDA',         symbol: 'NVDA', name: 'NVIDIA',        category: 'stocks',  icon: 'NVDA' },
-  // Forex — major USD pairs via ExchangeRate API (free, daily ECB rates)
-  // `invert: true` means the pair is quoted as foreign/USD (e.g. EUR/USD = 1/rate)
   EURUSD: { id: 'EUR', symbol: 'EURUSD', name: 'EUR/USD',  category: 'forex', icon: '€',  invert: true },
   GBPUSD: { id: 'GBP', symbol: 'GBPUSD', name: 'GBP/USD',  category: 'forex', icon: '£',  invert: true },
   USDJPY: { id: 'JPY', symbol: 'USDJPY', name: 'USD/JPY',  category: 'forex', icon: '¥',  invert: false },
@@ -31,7 +23,32 @@ export const ASSETS = {
   USDCHF: { id: 'CHF', symbol: 'USDCHF', name: 'USD/CHF',  category: 'forex', icon: 'Fr', invert: false },
 };
 
-// Fetch crypto prices from CoinGecko (free, no API key needed)
+const YAHOO_METALS = { GOLD: 'GC=F', SILVER: 'SI=F' };
+
+const YAHOO_FOREX = {
+  EURUSD: 'EURUSD=X', GBPUSD: 'GBPUSD=X', USDJPY: 'JPY=X',
+  AUDUSD: 'AUDUSD=X', USDCAD: 'CAD=X', USDCHF: 'CHF=X',
+};
+
+export async function fetchYahooV8Price(yfSymbol) {
+  const res = await fetch(
+    `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yfSymbol)}?interval=1d&range=5d`,
+    { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(10000) }
+  );
+  if (!res.ok) return null;
+  const data = await res.json();
+  const meta = data.chart?.result?.[0]?.meta;
+  if (!meta?.regularMarketPrice || meta.regularMarketPrice <= 0) return null;
+  const change24h = meta.chartPreviousClose > 0
+    ? ((meta.regularMarketPrice - meta.chartPreviousClose) / meta.chartPreviousClose) * 100
+    : null;
+  return { price: meta.regularMarketPrice, change24h };
+}
+
+function priceEntry(price, change24h, source) {
+  return { price, change24h: change24h ?? null, source, fetchedAt: new Date().toISOString() };
+}
+
 async function fetchCryptoPrices() {
   const ids = Object.values(ASSETS)
     .filter(a => a.category === 'crypto')
@@ -48,106 +65,97 @@ async function fetchCryptoPrices() {
   const prices = {};
   for (const [symbol, asset] of Object.entries(ASSETS)) {
     if (asset.category === 'crypto' && data[asset.id]) {
-      prices[symbol] = {
-        price: data[asset.id].usd,
-        change24h: data[asset.id].usd_24h_change || 0,
-      };
+      prices[symbol] = priceEntry(data[asset.id].usd, data[asset.id].usd_24h_change || 0, 'coingecko');
     }
   }
   return prices;
 }
 
-// Fetch metals prices — try Binance futures first (live, with 24h change),
-// fall back to ExchangeRate API (daily ECB rates, works globally) if Binance
-// is geo-blocked or unavailable.
 async function fetchMetalPrices() {
   const out = {};
+
+  // Source 1: Binance USD-M futures (geo-blocked in US)
   await Promise.all(Object.entries(METAL_FUTURES).map(async ([symbol, futuresSymbol]) => {
     try {
       const t = await fetchFuturesTicker24h(futuresSymbol);
-      out[symbol] = { price: t.price, change24h: t.change24h };
+      out[symbol] = priceEntry(t.price, t.change24h, 'binance_futures');
     } catch (e) {
-      console.error(`[prices] ${symbol} (${futuresSymbol}) unavailable: ${e.message}`);
+      console.error(`[prices] ${symbol} Binance futures unavailable: ${e.message}`);
     }
   }));
   if (out.GOLD && out.SILVER) return out;
+
+  // Source 2: Yahoo Finance v8 chart API (globally available)
+  const missing = Object.entries(YAHOO_METALS).filter(([sym]) => !out[sym]);
+  if (missing.length) {
+    await Promise.all(missing.map(async ([sym, yfSym]) => {
+      try {
+        const result = await fetchYahooV8Price(yfSym);
+        if (result) out[sym] = priceEntry(result.price, result.change24h, 'yahoo_v8');
+      } catch (e) {
+        console.error(`[prices] ${sym} Yahoo v8 unavailable: ${e.message}`);
+      }
+    }));
+  }
+  return out;
+}
+
+async function fetchStockPrices() {
+  const stockAssets = Object.entries(ASSETS).filter(([, a]) => a.category === 'stocks');
+  const prices = {};
+
+  await Promise.all(stockAssets.map(async ([symbol, asset]) => {
+    try {
+      const result = await fetchYahooV8Price(asset.id);
+      if (result) prices[symbol] = priceEntry(result.price, result.change24h, 'yahoo_v8');
+    } catch (_) {}
+  }));
+
+  if (Object.keys(prices).length === stockAssets.length) return prices;
+
+  const fallback = { AAPL: 195, TSLA: 250, AMZN: 185, NVDA: 875 };
+  for (const [sym] of stockAssets) {
+    if (!prices[sym] && fallback[sym]) {
+      prices[sym] = priceEntry(fallback[sym], null, 'static_fallback');
+    }
+  }
+  return prices;
+}
+
+async function fetchForexPrices() {
+  const prices = {};
+
+  // Primary: Yahoo v8 chart for each pair (has real change%)
+  await Promise.all(Object.entries(YAHOO_FOREX).map(async ([symbol, yfSym]) => {
+    try {
+      const result = await fetchYahooV8Price(yfSym);
+      if (result && result.price > 0) {
+        prices[symbol] = priceEntry(result.price, result.change24h, 'yahoo_v8');
+      }
+    } catch (_) {}
+  }));
+
+  if (Object.keys(prices).length === Object.keys(YAHOO_FOREX).length) return prices;
+
+  // Fallback: ExchangeRate API (daily ECB rates, no change data)
   try {
     const res = await fetch('https://open.er-api.com/v6/latest/USD', { signal: AbortSignal.timeout(5000) });
     if (res.ok) {
       const data = await res.json();
       if (data.result === 'success') {
-        if (!out.GOLD && data.rates?.XAU > 0) out.GOLD = { price: 1 / data.rates.XAU, change24h: 0 };
-        if (!out.SILVER && data.rates?.XAG > 0) out.SILVER = { price: 1 / data.rates.XAG, change24h: 0 };
+        for (const [symbol, asset] of Object.entries(ASSETS)) {
+          if (asset.category !== 'forex' || prices[symbol]) continue;
+          const rate = data.rates?.[asset.id];
+          if (!rate || rate <= 0) continue;
+          prices[symbol] = priceEntry(asset.invert ? 1 / rate : rate, null, 'exchangerate_api');
+        }
       }
     }
   } catch (_) {}
-  return out;
-}
-
-// Fetch stock prices from Yahoo Finance (free, no API key)
-async function fetchStockPrices() {
-  const symbols = Object.values(ASSETS)
-    .filter(a => a.category === 'stocks')
-    .map(a => a.id)
-    .join(',');
-
-  try {
-    const res = await fetch(
-      `https://query1.finance.yahoo.com/v7/finance/quote?symbols=${symbols}&fields=regularMarketPrice,regularMarketChangePercent`,
-      { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(5000) }
-    );
-    if (!res.ok) throw new Error('Yahoo Finance failed');
-    const data = await res.json();
-    const quotes = data.quoteResponse?.result || [];
-
-    const prices = {};
-    for (const quote of quotes) {
-      const symbol = Object.keys(ASSETS).find(s => ASSETS[s].id === quote.symbol);
-      if (symbol) {
-        prices[symbol] = {
-          price: quote.regularMarketPrice || 0,
-          change24h: quote.regularMarketChangePercent || 0,
-        };
-      }
-    }
-    return prices;
-  } catch (_) {
-    // Static fallback
-    return {
-      AAPL: { price: 195, change24h: 0 },
-      TSLA: { price: 250, change24h: 0 },
-      AMZN: { price: 185, change24h: 0 },
-      NVDA: { price: 875, change24h: 0 },
-    };
-  }
-}
-
-// Fetch forex prices from ExchangeRate API (free, no API key, daily ECB rates)
-async function fetchForexPrices() {
-  const res = await fetch(
-    'https://open.er-api.com/v6/latest/USD',
-    { signal: AbortSignal.timeout(5000) }
-  );
-  if (!res.ok) throw new Error('ExchangeRate API failed');
-  const data = await res.json();
-  if (data.result !== 'success') throw new Error('ExchangeRate API error');
-
-  const prices = {};
-  for (const [symbol, asset] of Object.entries(ASSETS)) {
-    if (asset.category !== 'forex') continue;
-    const rate = data.rates?.[asset.id];
-    if (!rate || rate <= 0) continue;
-    prices[symbol] = {
-      price: asset.invert ? 1 / rate : rate,
-      change24h: 0,
-    };
-  }
   return prices;
 }
 
-// Main function — fetch all prices, cache in MongoDB
 export async function getAllPrices(db) {
-  // Check cache first
   const cached = await db.collection('price_cache').findOne({
     key: 'all_prices',
     cachedAt: { $gt: new Date(Date.now() - CACHE_TTL_MS) },
@@ -155,7 +163,6 @@ export async function getAllPrices(db) {
 
   if (cached?.prices) return cached.prices;
 
-  // Fetch fresh prices
   const [crypto, metals, stocks, forex] = await Promise.all([
     fetchCryptoPrices().catch(() => ({})),
     fetchMetalPrices().catch(() => ({})),
@@ -165,7 +172,6 @@ export async function getAllPrices(db) {
 
   const prices = { ...crypto, ...metals, ...stocks, ...forex };
 
-  // Store in cache
   await db.collection('price_cache').updateOne(
     { key: 'all_prices' },
     { $set: { key: 'all_prices', prices, cachedAt: new Date() } },
@@ -175,13 +181,15 @@ export async function getAllPrices(db) {
   return prices;
 }
 
-// Used ONLY for actual trade execution/settlement — never for display
-// listings, which are fine on the 30s cache above. This bypasses that cache
-// entirely for crypto, fetching directly from Binance's free ticker
-// endpoint at the moment of execution, so nobody can exploit the gap
-// between a stale cached price and the real live market. Costs nothing —
-// Binance's public ticker endpoint has no meaningful rate limit for this
-// volume, this just wasn't being used for settlement before.
+export function isPriceStale(priceEntry) {
+  if (!priceEntry?.fetchedAt) return true;
+  return Date.now() - new Date(priceEntry.fetchedAt).getTime() > STALE_THRESHOLD_MS;
+}
+
+export function isPriceFresh(priceEntry) {
+  return priceEntry?.price > 0 && !isPriceStale(priceEntry);
+}
+
 export async function getFreshExecutionPrice(db, symbol) {
   const asset = ASSETS[symbol];
   if (asset?.category === 'crypto') {
@@ -195,28 +203,50 @@ export async function getFreshExecutionPrice(db, symbol) {
         const fresh = parseFloat(data.price);
         if (fresh > 0) return fresh;
       }
-    } catch (_) { /* fall through to cache below if Binance hiccups */ }
+    } catch (_) {}
   }
-  if (asset?.category === 'metals' && METAL_FUTURES[symbol]) {
-    try {
-      return await fetchFuturesLastPrice(METAL_FUTURES[symbol]);
-    } catch (e) {
-      console.error(`[prices] fresh ${symbol} price unavailable: ${e.message}`);
+  if (asset?.category === 'metals') {
+    if (METAL_FUTURES[symbol]) {
+      try {
+        return await fetchFuturesLastPrice(METAL_FUTURES[symbol]);
+      } catch (e) {
+        console.error(`[prices] fresh ${symbol} Binance unavailable: ${e.message}`);
+      }
+    }
+    const yfSym = YAHOO_METALS[symbol];
+    if (yfSym) {
+      try {
+        const result = await fetchYahooV8Price(yfSym);
+        if (result?.price > 0) return result.price;
+      } catch (e) {
+        console.error(`[prices] fresh ${symbol} Yahoo v8 unavailable: ${e.message}`);
+      }
     }
   }
-  // Stocks (no live feed yet) or a Binance hiccup — the 30s cache
-  // remains a reasonable fallback for these lower-frequency, lower-risk assets.
+  if (asset?.category === 'stocks') {
+    try {
+      const result = await fetchYahooV8Price(asset.id);
+      if (result?.price > 0) return result.price;
+    } catch (_) {}
+  }
+  if (asset?.category === 'forex') {
+    const yfSym = YAHOO_FOREX[symbol];
+    if (yfSym) {
+      try {
+        const result = await fetchYahooV8Price(yfSym);
+        if (result?.price > 0) return result.price;
+      } catch (_) {}
+    }
+  }
   const prices = await getAllPrices(db);
   return prices[symbol]?.price || 0;
 }
 
-// Get price for a single asset with spread applied
 export function applySpread(price, direction, spreadPercent = 0.3) {
   const spread = price * (spreadPercent / 100);
   return direction === 'buy' ? price + spread : price - spread;
 }
 
-// Calculate P&L for an open position
 export function calculatePnL(position, currentPrice) {
   const { direction, entryPrice, amount, leverage } = position;
   const priceDiff = direction === 'buy'

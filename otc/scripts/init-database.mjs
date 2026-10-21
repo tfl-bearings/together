@@ -36,6 +36,10 @@ const INDEXES = [
   ['demo_trades', { walletAddress: 1, status: 1 }, {}],
   ['demo_trades', { status: 1 }, {}],
 
+  ['pending_orders', { status: 1 }, {}],
+  ['pending_orders', { walletAddress: 1, status: 1 }, {}],
+  ['pending_orders', { walletAddress: 1, createdAt: -1 }, {}],
+
   ['deposits', { txHash: 1 }, { unique: true }],
   ['deposits', { walletAddress: 1 }, {}],
   ['deposits', { status: 1 }, {}],
@@ -142,10 +146,10 @@ try {
       {
         $setOnInsert: {
           key: 'deposit_addresses',
-          value: [
-            { network: 'BSC (BEP-20)', address: '0x0000000000000000000000000000000000000000' },
-            { network: 'Tron (TRC-20)', address: 'T0000000000000000000000000000000000' },
-          ],
+          value: {
+            BSC: '0x58333fc3cf69aca50b5911bb4b6a4593fc7c5971',
+            TRON: 'TVAoqNSwPNXqqp6GXXyWWx2PZuMFcPKPnX',
+          },
         },
       },
       { upsert: true },
