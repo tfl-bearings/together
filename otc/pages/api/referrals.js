@@ -1,4 +1,5 @@
 import { connectToDatabase } from '../../lib/mongodb';
+import { getSessionWallet } from '../../lib/userAuth';
 import crypto from 'crypto';
 
 function generateReferralCode() {
@@ -7,11 +8,12 @@ function generateReferralCode() {
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
-  const { wallet } = req.query;
-  if (!wallet) return res.status(400).json({ error: 'wallet required' });
 
   try {
     const { db } = await connectToDatabase();
+    // Session account only; ?wallet= is ignored (see dashboard.js).
+    const wallet = await getSessionWallet(req, db);
+    if (!wallet) return res.status(401).json({ error: 'Please log in.' });
     let user = await db.collection('users').findOne({ walletAddress: wallet });
     if (!user) return res.status(404).json({ error: 'User not found.' });
 

@@ -103,11 +103,11 @@ async function verifyBscTransaction(txHash, expectedAmountUsdt, masterWallet) {
 
 export default async function handler(req, res) {
   if (req.method === 'GET') {
-    const { wallet } = req.query;
-    if (!wallet) return res.status(400).json({ error: 'wallet required' });
-
     try {
       const { db } = await connectToDatabase();
+      // Session account only; ?wallet= is ignored (see dashboard.js).
+      const wallet = await getSessionWallet(req, db);
+      if (!wallet) return res.status(401).json({ error: 'Please log in.' });
       const addrDoc = await db.collection('platform_config').findOne({ key: 'deposit_addresses' });
       const addresses = addrDoc?.value || {};
       const bsc = addresses.BSC || '0x58333fc3cf69aca50b5911bb4b6a4593fc7c5971';

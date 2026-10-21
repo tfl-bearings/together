@@ -1,17 +1,21 @@
 import { connectToDatabase } from '../../lib/mongodb';
 import { isRateLimited } from '../../lib/security';
+import { getSessionWallet } from '../../lib/userAuth';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   if (isRateLimited(req, res, 'referral-apply', 5)) return;
 
-  const { walletAddress, communitySize, monthlyVolume, message } = req.body;
-  if (!walletAddress) return res.status(400).json({ error: 'walletAddress required' });
-  if (!communitySize?.trim() || !monthlyVolume?.trim())
+  const { communitySize, monthlyVolume, message } = req.body || {};
+  if (typeof communitySize !== 'string' || typeof monthlyVolume !== 'string' || !communitySize.trim() || !monthlyVolume.trim())
     return res.status(400).json({ error: 'Please fill in your community size and expected monthly volume.' });
 
   try {
     const { db } = await connectToDatabase();
+    // Session account only; a walletAddress in the body is ignored, so nobody
+    // can file an application on another account's behalf.
+    const walletAddress = await getSessionWallet(req, db);
+    if (!walletAddress) return res.status(401).json({ error: 'Please log in.' });
     const user = await db.collection('users').findOne({ walletAddress });
     if (!user) return res.status(404).json({ error: 'User not found.' });
 
@@ -27,7 +31,7 @@ export default async function handler(req, res) {
           referralApplication: {
             communitySize: communitySize.trim(),
             monthlyVolume: monthlyVolume.trim(),
-            message: (message || '').trim(),
+            message: typeof message === 'string' ? message.trim() : '',
             submittedAt: now,
           },
           updatedAt: now,
