@@ -20,6 +20,9 @@ const FAQ = [
       { q: 'How do I open an account?', a: () => (
         <p>Click <strong>Open Account</strong> and sign up with your email and a password of at least 8 characters. You can also continue with an EVM wallet such as MetaMask: you sign a message to log in, which never costs gas.</p>
       ) },
+      { q: 'I forgot my password. What do I do?', a: () => (
+        <p>Click <strong>Log In</strong>, then <strong>Forgot password?</strong>, and enter the email you signed up with. We&apos;ll email you a link to choose a new password; it works once, for 30 minutes. Changing your password logs your account out on every device. If you signed up with a wallet, you don&apos;t have a password: just use Continue with EVM Wallet. If the email doesn&apos;t arrive, write to <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> from your registered address.</p>
+      ) },
       { q: 'Do I need to verify my identity?', a: () => (
         <p>Not to get started. You can deposit and trade straight away. Identity verification (KYC) is needed once, before your first withdrawal.</p>
       ) },

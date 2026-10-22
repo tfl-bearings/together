@@ -62,7 +62,8 @@ export default function App({ Component, pageProps }) {
   const [userEmail, setUserEmail] = useState('');
   const [userEvmAddress, setUserEvmAddress] = useState('');
   const [showAuthModal, setShowAuthModal] = useState(false);
-  const [authMode, setAuthMode] = useState('signup'); // 'signup' | 'login'
+  const [authMode, setAuthMode] = useState('signup'); // 'signup' | 'login' | 'forgot'
+  const [resetNotice, setResetNotice] = useState(''); // "we've sent a link" message in 'forgot' mode
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
   const [authError, setAuthError] = useState('');
@@ -165,6 +166,27 @@ export default function App({ Component, pageProps }) {
     setAuthLoading(false);
   };
 
+  // Switches the sign-in dialog between sign up, log in and forgot password.
+  const switchAuthMode = (mode) => { setAuthMode(mode); setAuthError(''); setResetNotice(''); };
+
+  // "Forgot password?": asks the server to email a one-time reset link. The
+  // reply is the same whether or not the email has an account.
+  const submitForgot = async () => {
+    setAuthError(''); setResetNotice('');
+    if (!authEmail.trim()) { setAuthError('Enter the email you signed up with.'); return; }
+    setAuthLoading(true);
+    try {
+      const res = await fetch('/api/password-reset/request', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: authEmail.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) setResetNotice(data.message);
+      else setAuthError(data.error || 'Something went wrong. Please try again.');
+    } catch (e) { setAuthError('Network error. Please try again.'); }
+    setAuthLoading(false);
+  };
+
   const logout = async () => {
     await fetch('/api/logout', { method: 'POST' }).catch(() => {});
     setWalletAddress(''); setUserEmail(''); setUserEvmAddress(''); setWalletConnected(false);
@@ -213,15 +235,19 @@ export default function App({ Component, pageProps }) {
 
   const isPublicPage = [
     '/', '/about', '/markets', '/platform', '/resources', '/faq', '/contact',
-    '/terms', '/privacy', '/risk-disclaimer', '/refund-policy',
+    '/terms', '/privacy', '/risk-disclaimer', '/refund-policy', '/reset-password',
   ].includes(router.pathname);
   // Public pages draw their own header (components/SiteHeader); these let its
   // Log In / Open Account buttons open the sign-in dialog below.
+  const openAuth = (mode) => { switchAuthMode(mode); setShowAuthModal(true); };
   const publicPageProps = {
     walletConnected, userEmail, theme,
     onToggleTheme: toggleTheme,
-    onLogin: () => { setAuthMode('login'); setAuthError(''); setShowAuthModal(true); },
-    onSignup: () => { setAuthMode('signup'); setAuthError(''); setShowAuthModal(true); },
+    onLogin: () => openAuth('login'),
+    onSignup: () => openAuth('signup'),
+    onForgotPassword: () => openAuth('forgot'),
+    // A password reset ends every session server-side; mirror that here.
+    onSessionEnded: () => { setWalletAddress(''); setUserEmail(''); setUserEvmAddress(''); setWalletConnected(false); },
   };
   const accountLabel = userEmail || (userEvmAddress ? `${userEvmAddress.slice(0,6)}...${userEvmAddress.slice(-4)}` : 'Account');
 
@@ -687,16 +713,36 @@ export default function App({ Component, pageProps }) {
             {authLoading && (
               <div style={{ position:'absolute', inset:0, background:'color-mix(in srgb, var(--surface2) 92%, transparent)', display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', gap:'1rem', zIndex:10 }}>
                 <div className="spinner" />
-                <div style={{ fontSize:'.85rem', color:'var(--accent)' }}>{authMode === 'signup' ? 'Creating account...' : 'Logging in...'}</div>
+                <div style={{ fontSize:'.85rem', color:'var(--accent)' }}>{authMode === 'signup' ? 'Creating account...' : authMode === 'forgot' ? 'Sending...' : 'Logging in...'}</div>
               </div>
             )}
             <div className="modal-hd" style={{ display:'flex', alignItems:'flex-start', justifyContent:'space-between', gap:'1rem' }}>
               <div>
-                <div className="modal-title" id="auth-title">{authMode === 'signup' ? 'Create your account' : 'Log in'}</div>
-                <div className="modal-sub">{authMode === 'signup' ? 'Sign up to deposit and start trading' : 'Welcome back to Bitget FX Markets'}</div>
+                <div className="modal-title" id="auth-title">{authMode === 'signup' ? 'Create your account' : authMode === 'forgot' ? 'Reset your password' : 'Log in'}</div>
+                <div className="modal-sub">{authMode === 'signup' ? 'Sign up to deposit and start trading' : authMode === 'forgot' ? "Enter the email you signed up with and we'll email you a link to choose a new password." : 'Welcome back to Bitget FX Markets'}</div>
               </div>
               <button className="icon-btn" onClick={() => setShowAuthModal(false)} aria-label="Close"><Icon name="close" size={18} /></button>
             </div>
+            {authMode === 'forgot' ? (
+            <div className="modal-body" style={{ display:'flex', flexDirection:'column', gap:'.85rem' }}>
+              <div>
+                <label className="input-label" htmlFor="reset-email" style={{ display:'block' }}>Email</label>
+                <input id="reset-email" className="input" type="email" autoComplete="email" value={authEmail} onChange={e => setAuthEmail(e.target.value)}
+                  placeholder="you@example.com" onKeyDown={e => e.key === 'Enter' && submitForgot()} />
+              </div>
+              {resetNotice && <div className="alert alert-success" role="status" style={{ marginBottom:0 }}><Icon name="check" size={16} /><div className="alert-body">{resetNotice}</div></div>}
+              {authError && <div className="alert alert-danger" role="alert" style={{ marginBottom:0 }}><Icon name="alert" size={16} /><div className="alert-body">{authError}</div></div>}
+              <button className="btn btn-primary btn-full" onClick={submitForgot} disabled={authLoading}>
+                {resetNotice ? 'Send another link' : 'Send reset link'}
+              </button>
+              <div style={{ fontSize:'.75rem', color:'var(--text3)', lineHeight:1.55 }}>
+                Signed up with a wallet? You don&apos;t have a password: use Continue with EVM Wallet to log in.
+              </div>
+              <div style={{ textAlign:'center', fontSize:'.8125rem', color:'var(--text2)', paddingBottom:'.25rem' }}>
+                Remembered it? <button type="button" className="link-btn" onClick={() => switchAuthMode('login')}>Log in</button>
+              </div>
+            </div>
+            ) : (
             <div className="modal-body" style={{ display:'flex', flexDirection:'column', gap:'.85rem' }}>
               <button onClick={connectEvmWallet} disabled={walletConnecting} className="btn btn-secondary btn-full">
                 <Icon name="wallet" size={18} />
@@ -712,7 +758,12 @@ export default function App({ Component, pageProps }) {
                 <input id="auth-email" className="input" type="email" autoComplete="email" value={authEmail} onChange={e => setAuthEmail(e.target.value)} placeholder="you@example.com" />
               </div>
               <div>
-                <label className="input-label" htmlFor="auth-password" style={{ display:'block' }}>Password</label>
+                <div style={{ display:'flex', alignItems:'baseline', justifyContent:'space-between', gap:'.5rem' }}>
+                  <label className="input-label" htmlFor="auth-password" style={{ display:'block' }}>Password</label>
+                  {authMode === 'login' && (
+                    <button type="button" className="link-btn" style={{ fontSize:'.78rem', marginBottom:'.4rem' }} onClick={() => switchAuthMode('forgot')}>Forgot password?</button>
+                  )}
+                </div>
                 <input id="auth-password" className="input" type="password" autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'} value={authPassword} onChange={e => setAuthPassword(e.target.value)}
                   placeholder={authMode === 'signup' ? 'At least 8 characters' : 'Your password'}
                   onKeyDown={e => e.key === 'Enter' && submitAuth()} />
@@ -723,12 +774,13 @@ export default function App({ Component, pageProps }) {
               </button>
               <div style={{ textAlign:'center', fontSize:'.8125rem', color:'var(--text2)', paddingBottom:'.25rem' }}>
                 {authMode === 'signup' ? (
-                  <>Already have an account? <button type="button" className="link-btn" onClick={() => { setAuthMode('login'); setAuthError(''); }}>Log in</button></>
+                  <>Already have an account? <button type="button" className="link-btn" onClick={() => switchAuthMode('login')}>Log in</button></>
                 ) : (
-                  <>New here? <button type="button" className="link-btn" onClick={() => { setAuthMode('signup'); setAuthError(''); }}>Create an account</button></>
+                  <>New here? <button type="button" className="link-btn" onClick={() => switchAuthMode('signup')}>Create an account</button></>
                 )}
               </div>
             </div>
+            )}
           </div>
         </div>
       )}

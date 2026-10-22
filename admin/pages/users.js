@@ -19,6 +19,27 @@ export default function Users() {
   const [creating, setCreating] = useState(false);
   const [createdAccount, setCreatedAccount] = useState(null); // { email, password, walletAddress } — shown once
   const [createError, setCreateError] = useState('');
+  const [resetLink, setResetLink] = useState(null); // { walletAddress, email, url, expiresAt } — shown once
+  const [resetBusy, setResetBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  // A new user selected: never leave another customer's link on screen.
+  useEffect(() => { setResetLink(null); setCopied(false); }, [selected?.walletAddress]);
+
+  const createResetLink = async (u) => {
+    if (!confirm(`Create a password reset link for ${u.email}?\n\nOnly send it to that email address, after the request came from it. Any older link for this account stops working.`)) return;
+    setResetBusy(true); setCopied(false);
+    try {
+      const res = await fetch('/api/users', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'create_password_reset', walletAddress: u.walletAddress }),
+      });
+      const d = await res.json();
+      if (d.success) setResetLink({ walletAddress: u.walletAddress, email: d.email, url: d.url, expiresAt: d.expiresAt });
+      else setActionMsg(`Error: ${d.error}`);
+    } catch (_) { setActionMsg('Error: network error'); }
+    setResetBusy(false);
+  };
 
   const fetchUsers = useCallback(async () => {
     setLoading(true);
@@ -181,6 +202,29 @@ export default function Users() {
                   <button className="btn btn-danger btn-sm" onClick={() => doAction('reject_kyc', selected.walletAddress)} style={{ flex:1, justifyContent:'center' }}>✕ Reject</button>
                 </div>
               </div>
+
+              {/* Password reset link (email accounts only) */}
+              {selected.email && (
+                <div style={{ marginBottom:'1rem', paddingTop:'.75rem', borderTop:'1px solid rgba(255,255,255,0.06)' }}>
+                  <div style={{ fontSize:'.72rem', fontWeight:700, color:'rgba(255,255,255,0.3)', marginBottom:'.5rem' }}>PASSWORD RESET</div>
+                  {resetLink?.walletAddress === selected.walletAddress ? (
+                    <div style={{ background:'rgba(0,212,170,0.06)', border:'1px solid rgba(0,212,170,0.2)', borderRadius:8, padding:'.75rem' }}>
+                      <div style={{ fontSize:'.72rem', color:'rgba(255,255,255,0.55)', marginBottom:'.5rem', lineHeight:1.5 }}>
+                        Send this link only to <strong style={{ color:'#fff' }}>{resetLink.email}</strong>. It works once, until {new Date(resetLink.expiresAt).toLocaleString()}. It won&apos;t be shown again.
+                      </div>
+                      <input className="input" readOnly value={resetLink.url} onFocus={e => e.target.select()} style={{ fontFamily:'monospace', fontSize:'.72rem', marginBottom:'.4rem' }} />
+                      <button className="btn btn-secondary btn-sm" style={{ width:'100%', justifyContent:'center' }}
+                        onClick={() => { navigator.clipboard?.writeText(resetLink.url).then(() => setCopied(true)).catch(() => {}); }}>
+                        {copied ? '✓ Copied' : 'Copy link'}
+                      </button>
+                    </div>
+                  ) : (
+                    <button className="btn btn-secondary" style={{ width:'100%', justifyContent:'center' }} disabled={resetBusy} onClick={() => createResetLink(selected)}>
+                      {resetBusy ? 'Creating…' : '🔑 Create password reset link'}
+                    </button>
+                  )}
+                </div>
+              )}
 
               {/* Balance adjustment */}
               <div style={{ marginBottom:'1rem', paddingTop:'.75rem', borderTop:'1px solid rgba(255,255,255,0.06)' }}>

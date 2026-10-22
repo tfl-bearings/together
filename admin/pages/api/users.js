@@ -1,6 +1,14 @@
 import { connectToDatabase } from '../../lib/mongodb';
 import { requireAdmin } from '../../lib/middleware';
 import { ObjectId } from 'mongodb';
+import crypto from 'crypto';
+
+// Password reset links made by support. Same collection and token format as
+// otc/lib/passwordReset.js (the site consumes them at /reset-password); the
+// admin app can't import from otc, so keep the two in step.
+const ADMIN_RESET_TTL_HOURS = 24;
+const configuredSite = (process.env.SITE_URL || '').trim().replace(/\/+$/, '');
+const SITE_URL = /^https:\/\/[a-z0-9.-]+$/i.test(configuredSite) ? configuredSite : 'https://www.bitgetfxmarkets.com';
 
 export default async function handler(req, res) {
   const session = await requireAdmin(req, res);
@@ -197,6 +205,30 @@ export default async function handler(req, res) {
           );
           log.amount = withdrawal.totalDeducted;
           break;
+        }
+
+        case 'create_password_reset': {
+          // A one-time link for a customer who asked support to reset their
+          // password. Only its hash is stored, it is never logged, and it is
+          // shown to the admin once.
+          const user = await db.collection('users').findOne({ walletAddress }, { projection: { email: 1, passwordHash: 1 } });
+          if (!user) return res.status(404).json({ error: 'User not found' });
+          if (!user.email || !user.passwordHash) return res.status(400).json({ error: 'This account signs in with a wallet and has no password to reset.' });
+          const now = new Date();
+          const token = crypto.randomBytes(32).toString('base64url');
+          const expiresAt = new Date(now.getTime() + ADMIN_RESET_TTL_HOURS * 3600e3);
+          await db.collection('password_resets').insertOne({
+            walletAddress, email: user.email,
+            tokenHash: crypto.createHash('sha256').update(token).digest('hex'),
+            requestedBy: `admin:${session.email}`, createdAt: now, expiresAt, usedAt: null,
+          });
+          // Older links stop working, so only the newest one is ever valid.
+          await db.collection('password_resets').updateMany(
+            { walletAddress, usedAt: null, createdAt: { $lt: now } },
+            { $set: { usedAt: now, voidedReason: 'superseded' } },
+          );
+          await db.collection('admin_logs').insertOne({ ...log, reason: 'password reset link created (link itself not logged)' }).catch(() => {});
+          return res.status(200).json({ success: true, action, url: `${SITE_URL}/reset-password#token=${token}`, email: user.email, expiresAt });
         }
 
         default:
