@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import PublicLayout, { PageHero } from '../components/PublicLayout';
 import Icon from '../components/Icon';
-import { SUPPORT_EMAIL } from '../lib/siteInfo';
+import { SUPPORT_EMAIL, SUPPORT_PHONE_DISPLAY, SUPPORT_PHONE_URL, SUPPORT_WHATSAPP_URL } from '../lib/siteInfo';
 
 // Sends a support ticket through /api/support. When the visitor is logged in,
 // the server links the ticket to their account (from the session cookie) and
@@ -84,7 +84,7 @@ export default function Contact(props) {
                 ) : (
                   <p style={{ color: 'var(--text2)', marginTop: '.75rem' }}>
                     You weren&apos;t logged in, so this message isn&apos;t linked to an account and our reply can&apos;t appear on a Support page.
-                    If you have an account, you can also log in and message us from Support, or email {SUPPORT_EMAIL}.
+                    If you have an account, you can also log in and message us from Support, email {SUPPORT_EMAIL}, or WhatsApp us on {SUPPORT_PHONE_DISPLAY}.
                   </p>
                 )}
                 <div className="ct-actions" style={{ justifyContent: 'center' }}>
@@ -154,6 +154,18 @@ export default function Contact(props) {
             </div>
 
             <div className="pub-card flat">
+              <h3><Icon name="whatsapp" size={18} /> WhatsApp or call</h3>
+              <p>
+                <a href={SUPPORT_PHONE_URL} className="pub-link" style={{ display: 'inline' }}>{SUPPORT_PHONE_DISPLAY}</a>
+              </p>
+              <p>Message us on WhatsApp or call the same number. For questions about an account, tell us the email you registered with.</p>
+              <div className="ct-actions">
+                <a href={SUPPORT_WHATSAPP_URL} target="_blank" rel="noopener noreferrer" className="btn btn-secondary btn-sm"><Icon name="whatsapp" size={15} /> Chat on WhatsApp</a>
+                <a href={SUPPORT_PHONE_URL} className="btn btn-secondary btn-sm"><Icon name="phone" size={15} /> Call</a>
+              </div>
+            </div>
+
+            <div className="pub-card flat">
               <h3><Icon name="mail" size={18} /> Email us</h3>
               <p>
                 <a href={`mailto:${SUPPORT_EMAIL}`} className="pub-link" style={{ display: 'inline', wordBreak: 'break-all' }}>{SUPPORT_EMAIL}</a>
@@ -172,7 +184,7 @@ export default function Contact(props) {
 
             <div className="pub-card flat">
               <h3><Icon name="shield" size={18} /> Stay safe</h3>
-              <p>We will never ask for your password, your wallet&apos;s seed phrase or private key. Don&apos;t share them with anyone, including people who say they are from our team.</p>
+              <p>We will never ask for your password, your wallet&apos;s seed phrase or private key, including on WhatsApp or by phone. Don&apos;t share them with anyone, including people who say they are from our team. Our support number is {SUPPORT_PHONE_DISPLAY}: check the number before you reply to anyone claiming to be us.</p>
             </div>
           </div>
         </div>

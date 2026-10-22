@@ -7,8 +7,10 @@ export default function Document() {
   return (
     <Html lang="en">
       <Head>
-        <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-        <link rel="apple-touch-icon" href="/apple-touch-icon.svg" />
+        {/* ?v= makes browsers drop a cached old icon; bump it when the icons change. */}
+        <link rel="icon" href="/favicon.ico?v=2" sizes="32x32" />
+        <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" />
         <link rel="manifest" href="/manifest.json" />
         <meta name="theme-color" content="#00D4FF" />
         <meta name="description" content="Bitget FX Markets — Trade Crypto, Metals, Stocks & Forex with USDT. Live prices, instant execution, custodial wallet security." />

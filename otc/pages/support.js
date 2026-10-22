@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import Head from 'next/head';
 import Icon from '../components/Icon';
+import { SUPPORT_PHONE_DISPLAY, SUPPORT_PHONE_URL, SUPPORT_WHATSAPP_URL } from '../lib/siteInfo';
 
 const STATUS_LABEL = { open: 'Waiting for reply', in_progress: 'We are on it', resolved: 'Resolved', closed: 'Closed' };
 const STATUS_COLOR = { open: 'var(--warning)', in_progress: 'var(--info)', resolved: 'var(--accent)', closed: 'var(--text3)' };
@@ -109,6 +110,20 @@ export default function Support({ walletAddress, walletConnected, onConnect, use
           <div style={{ marginBottom: '1rem', padding: '.7rem .9rem', borderRadius: 10, fontSize: '.85rem',
             background: msg.ok ? 'var(--accent-bg)' : 'var(--danger-bg)', color: msg.ok ? 'var(--accent)' : 'var(--danger)' }}>
             {msg.text}
+          </div>
+        )}
+
+        {!open && !showNew && (
+          <div className="card" style={{ display: 'flex', alignItems: 'center', gap: '.85rem', flexWrap: 'wrap', padding: '.85rem 1rem', marginBottom: '1rem' }}>
+            <div className="icon-tile"><Icon name="whatsapp" size={20} /></div>
+            <div style={{ flex: '1 1 160px', minWidth: 0 }}>
+              <div style={{ fontWeight: 600, fontSize: '.88rem' }}>WhatsApp or call us</div>
+              <div style={{ fontSize: '.8rem', color: 'var(--text2)' }}>{SUPPORT_PHONE_DISPLAY}</div>
+            </div>
+            <div style={{ display: 'flex', gap: '.5rem' }}>
+              <a href={SUPPORT_WHATSAPP_URL} target="_blank" rel="noopener noreferrer" className="btn btn-secondary btn-sm"><Icon name="whatsapp" size={15} /> WhatsApp</a>
+              <a href={SUPPORT_PHONE_URL} className="btn btn-secondary btn-sm"><Icon name="phone" size={15} /> Call</a>
+            </div>
           </div>
         )}
 
