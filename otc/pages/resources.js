@@ -139,7 +139,8 @@ export default function Resources(props) {
             <p>Every instrument has two prices. You <strong>buy at the ask</strong> (the higher, Buy price) and <strong>sell at the bid</strong> (the lower, Sell price).</p>
             <p>A buy position closes at the Sell price and a sell position closes at the Buy price. The gap between the two is the spread, so a new position starts with a small loss equal to the spread.</p>
             <div className="rs-formula">
-              Gold, silver, forex: <Val v={cfg && spreadGap(cfg.lotSpreadPercent)} f={pct} /> gap<br />
+              Gold: <Val v={cfg?.goldSpreadUsd} f={usd} /> gap (fixed)<br />
+              Silver, forex: <Val v={cfg && spreadGap(cfg.lotSpreadPercent)} f={pct} /> gap<br />
               Crypto, US stocks: <Val v={cfg && spreadGap(cfg.spreadPercent)} f={pct} /> gap
             </div>
           </article>
@@ -239,7 +240,7 @@ export default function Resources(props) {
               <tbody>
                 <tr>
                   <td style={{ fontWeight: 600 }}>Spread</td>
-                  <td style={{ whiteSpace: 'normal' }}><Val v={cfg && spreadGap(cfg.lotSpreadPercent)} f={pct} /> on gold, silver and forex; <Val v={cfg && spreadGap(cfg.spreadPercent)} f={pct} /> on crypto and US stocks</td>
+                  <td style={{ whiteSpace: 'normal' }}><Val v={cfg?.goldSpreadUsd} f={usd} /> on gold; <Val v={cfg && spreadGap(cfg.lotSpreadPercent)} f={pct} /> on silver and forex; <Val v={cfg && spreadGap(cfg.spreadPercent)} f={pct} /> on crypto and US stocks</td>
                   <td className="hide-sm" style={{ whiteSpace: 'normal', color: 'var(--text2)' }}>Built into the Buy and Sell prices</td>
                 </tr>
                 <tr>

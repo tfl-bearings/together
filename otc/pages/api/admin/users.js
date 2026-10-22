@@ -116,7 +116,7 @@ export default async function handler(req, res) {
           // double-pay or use a stale/hardcoded spread. A trade with no live
           // price is left open and reported rather than closed at a made-up one.
           const openTrades = await db.collection('trades').find({ walletAddress, status: 'open' }).toArray();
-          const spreads = await getConfig(db, ['spread_percent', 'lot_spread_percent']);
+          const spreads = await getConfig(db, ['spread_percent', 'lot_spread_percent', 'gold_spread_usd']);
           let totalReturn = 0;
           const skippedNoPrice = [];
 
@@ -124,7 +124,7 @@ export default async function handler(req, res) {
             const marketPrice = await getFreshExecutionPrice(db, trade.symbol);
             if (!marketPrice) { skippedNoPrice.push(String(trade._id)); continue; }
             const closeDirection = trade.direction === 'buy' ? 'sell' : 'buy';
-            const exitPrice = applySpread(marketPrice, closeDirection, spreadPercentFor(trade.symbol, spreads));
+            const exitPrice = applySpread(marketPrice, closeDirection, spreadPercentFor(trade.symbol, spreads, marketPrice));
             const pnl = positionPnl(trade, exitPrice);
             const r = await closeInternalTrade({
               db, collection: 'trades', trade, exitPrice, pnl,

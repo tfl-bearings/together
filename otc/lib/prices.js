@@ -258,10 +258,20 @@ export function applySpread(price, direction, spreadPercent = 0.3) {
   return direction === 'buy' ? price + spread : price - spread;
 }
 
-// Forex and metals are lot-sized ($5 margin per 0.01 lot) and take their own,
-// much tighter spread. Throws rather than letting applySpread's 0.3% default
-// silently price a gold/forex trade if a caller forgot to load the key.
-export function spreadPercentFor(symbol, { spread_percent, lot_spread_percent }) {
+// Per-side spread, as a percent of the mid it is applied to.
+//  - Gold: a fixed Buy-Sell gap in US dollars (gold_spread_usd, e.g. $0.18),
+//    quoted the way MT5 brokers quote XAU/USD. Converted to a percent of `mid`,
+//    so callers MUST pass the mid they apply it to: applySpread(mid, side, pct)
+//    then lands exactly gold_spread_usd / 2 either side of it.
+//  - Silver and forex: lot_spread_percent. Crypto and stocks: spread_percent.
+// Throws rather than letting applySpread's 0.3% default silently price a
+// trade if a caller forgot to load a key or pass the gold mid.
+export function spreadPercentFor(symbol, { spread_percent, lot_spread_percent, gold_spread_usd }, mid) {
+  if (symbol === 'GOLD') {
+    if (typeof gold_spread_usd !== 'number') throw new Error('Spread for GOLD was not loaded from config');
+    if (typeof mid !== 'number' || !Number.isFinite(mid) || mid <= 0) throw new Error('Spread for GOLD needs the price it applies to');
+    return (gold_spread_usd / 2 / mid) * 100;
+  }
   const pct = isForex(symbol) ? lot_spread_percent : spread_percent;
   if (typeof pct !== 'number') throw new Error(`Spread for ${symbol} was not loaded from config`);
   return pct;

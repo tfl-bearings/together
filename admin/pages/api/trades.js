@@ -72,13 +72,21 @@ export default async function handler(req, res) {
       if (!marketPrice)
         return res.status(503).json({ error: 'Live price unavailable for this asset right now — refusing to settle against a stale price. Try again shortly.' });
 
-      // Same spread and P&L math as the user engine (otc/lib/prices): forex and
-      // metals use lot_spread_percent and settle by contract size.
+      // Same spread and P&L math as the user engine (otc/lib/prices
+      // spreadPercentFor): gold has a fixed dollar Buy-Sell gap
+      // (gold_spread_usd), silver and forex use lot_spread_percent, and lot
+      // symbols settle by contract size.
       const lotSymbol = isLotSymbol(trade.symbol);
-      const spreadDoc = await db.collection('platform_config').findOne({ key: lotSymbol ? 'lot_spread_percent' : 'spread_percent' });
-      const spreadPercent = typeof spreadDoc?.value === 'number' ? spreadDoc.value : (lotSymbol ? 0.01 : 0.3);
       const closeDirection = trade.direction === 'buy' ? 'sell' : 'buy';
-      const spread = marketPrice * (spreadPercent / 100);
+      let spread;
+      if (trade.symbol === 'GOLD') {
+        const goldDoc = await db.collection('platform_config').findOne({ key: 'gold_spread_usd' });
+        spread = (typeof goldDoc?.value === 'number' ? goldDoc.value : 0.18) / 2;
+      } else {
+        const spreadDoc = await db.collection('platform_config').findOne({ key: lotSymbol ? 'lot_spread_percent' : 'spread_percent' });
+        const spreadPercent = typeof spreadDoc?.value === 'number' ? spreadDoc.value : (lotSymbol ? 0.01 : 0.3);
+        spread = marketPrice * (spreadPercent / 100);
+      }
       const exitPrice = closeDirection === 'buy' ? marketPrice + spread : marketPrice - spread;
 
       const marketPnl = tradePnl(trade, exitPrice);

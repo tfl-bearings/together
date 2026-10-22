@@ -7,6 +7,7 @@ import { validateAdminToken } from '../../../lib/security';
 const NUMERIC_SETTINGS = {
   spread_percent:             { min: 0, max: 10 },
   lot_spread_percent:         { min: 0, max: 0.05 },
+  gold_spread_usd:            { min: 0, max: 5 },
   max_leverage:               { min: 1, max: 200 },
   min_trade_usdt:             { min: 0, max: 1e9 },
   max_trade_usdt:             { min: 1, max: 1e12 },

@@ -24,8 +24,8 @@ export default async function handler(req, res) {
 
     // Demo mirrors the real internal book — same spread, minimum, and leverage
     // cap (1 = spot only, the default) from config.
-    const { spread_percent, lot_spread_percent, min_trade_usdt, max_leverage } = await getConfig(db, ['spread_percent', 'lot_spread_percent', 'min_trade_usdt', 'max_leverage']);
-    const spreads = { spread_percent, lot_spread_percent };
+    const { spread_percent, lot_spread_percent, gold_spread_usd, min_trade_usdt, max_leverage } = await getConfig(db, ['spread_percent', 'lot_spread_percent', 'gold_spread_usd', 'min_trade_usdt', 'max_leverage']);
+    const spreads = { spread_percent, lot_spread_percent, gold_spread_usd };
 
     if (action === 'open') {
       const { symbol, direction, amount, leverage = 1, stopLoss, takeProfit } = req.body;
@@ -56,7 +56,7 @@ export default async function handler(req, res) {
       // Gold/forex minimum is the instrument's 0.01 lot (lotGate above).
       if (!forexPair && margin < min_trade_usdt) return res.status(400).json({ error: `Minimum demo trade is $${min_trade_usdt}` });
 
-      const spread = spreadPercentFor(symbol, spreads);
+      const spread = spreadPercentFor(symbol, spreads, marketPrice);
       const entryPrice = applySpread(marketPrice, direction, spread);
 
       if (sl !== null || tp !== null) {
@@ -101,7 +101,7 @@ export default async function handler(req, res) {
       if (!marketPrice) return res.status(503).json({ error: 'Price unavailable. Please try again.' });
 
       const closeDirection = trade.direction === 'buy' ? 'sell' : 'buy';
-      const exitPrice = applySpread(marketPrice, closeDirection, spreadPercentFor(trade.symbol, spreads));
+      const exitPrice = applySpread(marketPrice, closeDirection, spreadPercentFor(trade.symbol, spreads, marketPrice));
       const pnl = positionPnl(trade, exitPrice);
 
       const r = await closeInternalTrade({ db, collection: 'demo_trades', trade, exitPrice, pnl, marketPrice, closeReason: 'manual', balanceField: 'demoBalance' });

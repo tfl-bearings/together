@@ -42,8 +42,8 @@ export default async function handler(req, res) {
     // only on the winning call, so a double-click or a manual close racing the
     // stop-loss cron can never settle the trade twice.
     const closeDirection = trade.direction === 'buy' ? 'sell' : 'buy';
-    const spreads = await getConfig(db, ['spread_percent', 'lot_spread_percent']);
-    const exitPrice = applySpread(marketPrice, closeDirection, spreadPercentFor(trade.symbol, spreads));
+    const spreads = await getConfig(db, ['spread_percent', 'lot_spread_percent', 'gold_spread_usd']);
+    const exitPrice = applySpread(marketPrice, closeDirection, spreadPercentFor(trade.symbol, spreads, marketPrice));
     const pnl = positionPnl(trade, exitPrice);
     const result = await closeInternalTrade({ db, collection: 'trades', trade, exitPrice, pnl, marketPrice, closeReason: 'manual' });
     if (!result.closed) return res.status(409).json({ error: 'Trade is already closed.' });

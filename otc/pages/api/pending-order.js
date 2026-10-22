@@ -70,9 +70,9 @@ export default async function handler(req, res) {
     if (sl !== null && (isNaN(sl) || sl <= 0)) return res.status(400).json({ error: 'Invalid stop loss price.' });
     if (tp !== null && (isNaN(tp) || tp <= 0)) return res.status(400).json({ error: 'Invalid take profit price.' });
 
-    const [marketPrice, { spread_percent, lot_spread_percent, lot_equity_ratio, min_trade_usdt, max_trade_usdt }, gateCfg] = await Promise.all([
+    const [marketPrice, { spread_percent, lot_spread_percent, gold_spread_usd, lot_equity_ratio, min_trade_usdt, max_trade_usdt }, gateCfg] = await Promise.all([
       getFreshExecutionPrice(db, symbol),
-      getConfig(db, ['spread_percent', 'lot_spread_percent', 'lot_equity_ratio', 'min_trade_usdt', 'max_trade_usdt']),
+      getConfig(db, ['spread_percent', 'lot_spread_percent', 'gold_spread_usd', 'lot_equity_ratio', 'min_trade_usdt', 'max_trade_usdt']),
       loadGateConfig(db),
     ]);
     if (!forexPair && amt < min_trade_usdt) return res.status(400).json({ error: `Minimum trade is $${min_trade_usdt} USDT` });
@@ -81,7 +81,7 @@ export default async function handler(req, res) {
     if (blocked) return res.status(blocked.status).json({ error: blocked.error });
     if (!marketPrice) return res.status(503).json({ error: 'Price unavailable.' });
 
-    const spread = spreadPercentFor(symbol, { spread_percent, lot_spread_percent });
+    const spread = spreadPercentFor(symbol, { spread_percent, lot_spread_percent, gold_spread_usd }, marketPrice);
     const askPrice = applySpread(marketPrice, 'buy', spread);
     const bidPrice = applySpread(marketPrice, 'sell', spread);
     const direction = orderType.startsWith('buy') ? 'buy' : 'sell';

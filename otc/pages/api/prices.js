@@ -10,14 +10,15 @@ export default async function handler(req, res) {
     const { db } = await connectToDatabase();
     const [prices, spreads] = await Promise.all([
       getAllPrices(db),
-      getConfig(db, ['spread_percent', 'lot_spread_percent']),
+      getConfig(db, ['spread_percent', 'lot_spread_percent', 'gold_spread_usd']),
     ]);
 
     const result = {};
     for (const [symbol, asset] of Object.entries(ASSETS)) {
       const p = prices[symbol];
       const mid = p?.price || 0;
-      const spreadPercent = spreadPercentFor(symbol, spreads);
+      // Gold's spread is a fixed dollar gap, so it needs a price to become a percent.
+      const spreadPercent = symbol === 'GOLD' && !(mid > 0) ? null : spreadPercentFor(symbol, spreads, mid);
       const executable = isExecutableEntry(symbol, p);
       result[symbol] = {
         ...asset,

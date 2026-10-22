@@ -42,7 +42,7 @@ const PAYMENTS = [
 const FAQS = [
   { q: 'What assets can I trade?', a: '17 instruments across four categories: 5 cryptocurrencies (BTC, ETH, SOL, BNB, XRP), 2 precious metals (Gold, Silver), 4 US stocks (AAPL, TSLA, AMZN, NVDA), and 6 forex pairs (EUR/USD, GBP/USD, USD/JPY, AUD/USD, USD/CAD, USD/CHF).' },
   { q: 'How do deposits work?', a: 'Send USDT to our deposit address via BEP-20 (BSC) or TRC-20 (TRON) network. BEP-20 deposits are auto-verified and credited instantly. TRC-20 deposits go through manual verification, typically within 30 minutes.' },
-  { q: 'What are the trading fees?', a: (s) => `We charge a spread: ${s.lot}% on gold, silver and forex, and ${s.base}% on crypto and stocks. There are no commissions and no account fees. Positions held past 00:00 UTC pay a small overnight fee, and each withdrawal has a small fixed fee. The FAQ page lists the current amounts.` },
+  { q: 'What are the trading fees?', a: (s) => `We charge a spread: ${s.gold ? `${s.gold}` : 'a small fixed dollar amount'} on gold, ${s.lot}% on silver and forex, and ${s.base}% on crypto and stocks. There are no commissions and no account fees. Positions held past 00:00 UTC pay a small overnight fee, and each withdrawal has a small fixed fee. The FAQ page lists the current amounts.` },
   { q: 'Is my money safe?', a: 'Your USDT is held in company-controlled custodial wallets. All withdrawals are manually reviewed for security. The platform uses rate limiting, session encryption and multi-layer protection to safeguard your funds.' },
 ];
 
@@ -118,7 +118,12 @@ export default function Landing({ theme, onToggleTheme, walletConnected, onLogin
   const [openFaq, setOpenFaq] = useState(null);
   // Shown spreads come from the same per-asset values trades execute with.
   // Full Buy-Sell gap, i.e. twice the per-side setting.
-  const spreads = { base: +((prices.BTC?.spreadPercent ?? 0.3) * 2).toFixed(4), lot: +((prices.GOLD?.spreadPercent ?? 0.01) * 2).toFixed(4) };
+  // Gold's spread is a fixed dollar gap; silver/forex and crypto/stocks are percentages.
+  const spreads = {
+    base: +((prices.BTC?.spreadPercent ?? 0.3) * 2).toFixed(4),
+    lot: +((prices.EURUSD?.spreadPercent ?? 0.01) * 2).toFixed(4),
+    gold: prices.GOLD?.ask > 0 ? (prices.GOLD.ask - prices.GOLD.bid).toFixed(2) : null,
+  };
 
   const fetchPrices = useCallback(() => {
     fetch('/api/prices')
@@ -365,7 +370,7 @@ export default function Landing({ theme, onToggleTheme, walletConnected, onLogin
           {/* Stats */}
           <div className="lp-hero-stats">
             <div className="lp-hero-stat"><div className="lp-hero-stat-val">17</div><div className="lp-hero-stat-label">Trading Instruments</div></div>
-            <div className="lp-hero-stat"><div className="lp-hero-stat-val">{spreads.lot}%</div><div className="lp-hero-stat-label">Gold &amp; FX Spreads</div></div>
+            <div className="lp-hero-stat"><div className="lp-hero-stat-val">{spreads.gold ? `${spreads.gold}` : '—'}</div><div className="lp-hero-stat-label">Gold Spread</div></div>
             <div className="lp-hero-stat"><div className="lp-hero-stat-val">24/7</div><div className="lp-hero-stat-label">Crypto Trading</div></div>
             <div className="lp-hero-stat"><div className="lp-hero-stat-val">USDT</div><div className="lp-hero-stat-label">Stable Settlement</div></div>
           </div>

@@ -7,7 +7,7 @@ import { MIN_WITHDRAWAL_USDT } from '../../lib/limits';
 // value is the one the matching API route enforces, so what visitors read is
 // what they get charged.
 const KEYS = [
-  'binary_payout_percent', 'min_trade_usdt', 'max_trade_usdt', 'spread_percent', 'lot_spread_percent',
+  'binary_payout_percent', 'min_trade_usdt', 'max_trade_usdt', 'spread_percent', 'lot_spread_percent', 'gold_spread_usd',
   'lot_equity_ratio', 'stop_out_level_percent', 'overnight_fee_percent', 'withdrawal_fee_usdt',
   'max_trades_per_day', 'ai_subscription_price_usdt',
 ];
@@ -25,6 +25,7 @@ export default async function handler(req, res) {
       maxTradeUsdt: c.max_trade_usdt,
       spreadPercent: c.spread_percent,
       lotSpreadPercent: c.lot_spread_percent,
+      goldSpreadUsd: c.gold_spread_usd,
       lotEquityRatio: c.lot_equity_ratio,
       stopOutLevelPercent: c.stop_out_level_percent,
       overnightFeePercent: c.overnight_fee_percent,

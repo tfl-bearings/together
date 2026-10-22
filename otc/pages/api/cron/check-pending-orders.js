@@ -93,7 +93,7 @@ export default async function handler(req, res) {
     recovered = await recoverStuckOrders(db);
 
     const limits = await getConfig(db, [
-      'spread_percent', 'lot_spread_percent', 'max_leverage', 'min_trade_usdt', 'max_trade_usdt',
+      'spread_percent', 'lot_spread_percent', 'gold_spread_usd', 'max_leverage', 'min_trade_usdt', 'max_trade_usdt',
       'max_symbol_exposure_usdt', 'max_user_exposure_usdt', 'lot_equity_ratio', 'max_trades_per_day',
     ]);
     const gateCfg = await loadGateConfig(db);
@@ -117,7 +117,7 @@ export default async function handler(req, res) {
 
       // Buy orders trigger and fill on the ask, sell orders on the bid, so a limit
       // order can never fill worse than its limit price.
-      const spread = spreadPercentFor(order.symbol, limits);
+      const spread = spreadPercentFor(order.symbol, limits, marketPrice);
       const entryPrice = applySpread(marketPrice, order.direction, spread);
       if (!shouldTrigger(order.orderType, order.triggerPrice, entryPrice)) continue;
 

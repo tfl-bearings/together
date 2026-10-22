@@ -3,7 +3,8 @@ import Head from 'next/head';
 
 const SETTINGS = [
   { key:'spread_percent', label:'Spread % (crypto & stocks)', desc:'Buy/sell price difference. Default: 0.3', type:'number', default:0.3 },
-  { key:'lot_spread_percent', label:'Spread % (gold, silver & forex)', desc:'These trade in lots at $5 margin per 0.01 lot, so a small % is a big cost: a new 0.01-lot gold trade starts at about -$0.83 at 0.01 and -$4.14 at 0.05 (the maximum). Default: 0.01', type:'number', default:0.01 },
+  { key:'gold_spread_usd', label:'Gold spread (USD)', desc:'Full gap between the gold Buy and Sell price, in dollars, whatever the gold price. 0.18 = Buy $0.09 above spot, Sell $0.09 below; a new 0.01-lot trade starts at -$0.18. Max 5. Default: 0.18', type:'number', default:0.18 },
+  { key:'lot_spread_percent', label:'Spread % (silver & forex)', desc:'Added on each side of the price, so the Buy-Sell gap is twice this. At 0.01: EUR/USD about 2.2 pips, silver about $0.01. Max 0.05. Gold has its own spread above. Default: 0.01', type:'number', default:0.01 },
   { key:'max_leverage', label:'Max Leverage', desc:'Leverage cap. 1 = DISABLED (spot only) — the launch default. Raising it re-enables leverage platform-wide; the trade UI has no leverage selector.', type:'number', default:1 },
   { key:'bot_position_size_percent', label:'Bot Position Size %', desc:'% of a subscriber\'s balance the auto-trading bot risks per trade. Default: 10', type:'number', default:10 },
   { key:'bot_confidence_threshold', label:'Bot Confidence Threshold', desc:'Minimum signal confidence (0-1) required before the bot acts. Default: 0.6', type:'number', default:0.6 },

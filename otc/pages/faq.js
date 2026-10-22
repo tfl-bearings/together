@@ -89,7 +89,7 @@ const FAQ = [
         <p>17 instruments: 6 forex pairs (EUR/USD, GBP/USD, USD/JPY, AUD/USD, USD/CAD, USD/CHF), gold and silver, 5 cryptocurrencies (BTC, ETH, SOL, BNB, XRP) and 4 US stocks (Apple, Tesla, Amazon, NVIDIA). Live prices are on the <Link href="/markets">Markets</Link> page.</p>
       ) },
       { q: 'What are the spreads?', a: c => (
-        <p>The gap between the Buy and Sell price is <Val v={c && spreadGap(c.lotSpreadPercent)} f={pct} /> on gold, silver and forex, and <Val v={c && spreadGap(c.spreadPercent)} f={pct} /> on crypto and US stocks. Both prices are shown before every trade.</p>
+        <p>The gap between the Buy and Sell price is a fixed <Val v={c?.goldSpreadUsd} f={usd} /> on gold, <Val v={c && spreadGap(c.lotSpreadPercent)} f={pct} /> of the price on silver and forex, and <Val v={c && spreadGap(c.spreadPercent)} f={pct} /> on crypto and US stocks. Both prices are shown before every trade.</p>
       ) },
       { q: 'Do you charge commission?', a: c => (
         <p>No. Your costs are the spread, an overnight fee of <Val v={c?.overnightFeePercent} f={pct} /> for each night a position is open at 00:00 UTC, and the withdrawal fee. The <Link href="/resources#costs">costs table</Link> has the details.</p>

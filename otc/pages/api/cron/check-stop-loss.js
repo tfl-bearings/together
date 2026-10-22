@@ -96,7 +96,7 @@ export default async function handler(req, res) {
   const now = new Date();
 
   try {
-    const cfg = await getConfig(db, ['spread_percent', 'lot_spread_percent', 'stop_out_level_percent']);
+    const cfg = await getConfig(db, ['spread_percent', 'lot_spread_percent', 'gold_spread_usd', 'stop_out_level_percent']);
     // Fresh per symbol, fetched once per run and shared by real and demo books.
     const priceCache = {};
     const getPrice = async (symbol) => {

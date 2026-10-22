@@ -25,7 +25,7 @@ export default async function handler(req, res) {
       .toArray();
 
     const prices = await getAllPrices(db);
-    const { spread_percent, lot_spread_percent, max_trades_per_day } = await getConfig(db, ['spread_percent', 'lot_spread_percent', 'max_trades_per_day']);
+    const { spread_percent, lot_spread_percent, gold_spread_usd, max_trades_per_day } = await getConfig(db, ['spread_percent', 'lot_spread_percent', 'gold_spread_usd', 'max_trades_per_day']);
 
     // How many trades the user has opened today (UTC) — mirrors the daily-limit
     // count enforced in open-trade, so the UI can show "X / N used today".
@@ -43,7 +43,7 @@ export default async function handler(req, res) {
         return { ...trade, currentPrice: null, pnl: null, pnlPercent: null, priceUnavailable: true };
       }
       const closeDirection = trade.direction === 'buy' ? 'sell' : 'buy';
-      const exitPrice = applySpread(entry.price, closeDirection, spreadPercentFor(trade.symbol, { spread_percent, lot_spread_percent }));
+      const exitPrice = applySpread(entry.price, closeDirection, spreadPercentFor(trade.symbol, { spread_percent, lot_spread_percent, gold_spread_usd }, entry.price));
       const pnl = positionPnl(trade, exitPrice);
       return {
         ...trade,
@@ -56,7 +56,7 @@ export default async function handler(req, res) {
     // Exness-style account figures, computed exactly as the server spends and
     // stops out (accountMargin): every page shows these same numbers.
     const cash = user.balanceUsdt || 0;
-    const margin = await accountFloating(db, wallet, { prices, spreads: { spread_percent, lot_spread_percent } });
+    const margin = await accountFloating(db, wallet, { prices, spreads: { spread_percent, lot_spread_percent, gold_spread_usd } });
     const account = {
       balance: parseFloat((cash + margin.usedMargin).toFixed(2)),
       margin: parseFloat(margin.usedMargin.toFixed(2)),

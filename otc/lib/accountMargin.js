@@ -18,7 +18,7 @@ export function openPositionsQuery(walletAddress) {
 
 export function closingSidePrice(trade, mid, spreads) {
   const side = trade.direction === 'buy' ? 'sell' : 'buy';
-  return applySpread(mid, side, spreadPercentFor(trade.symbol, spreads));
+  return applySpread(mid, side, spreadPercentFor(trade.symbol, spreads, mid));
 }
 
 export function marginLevelPercent(cash, usedMargin, floating) {
@@ -40,7 +40,7 @@ export async function accountFloating(db, walletAddress, { collection = 'trades'
   if (positions.length === 0) return { positions, usedMargin: 0, floating: 0, priced: true };
 
   const px = prices || await getAllPrices(db);
-  const cfg = spreads || await getConfig(db, ['spread_percent', 'lot_spread_percent']);
+  const cfg = spreads || await getConfig(db, ['spread_percent', 'lot_spread_percent', 'gold_spread_usd']);
   let usedMargin = 0;
   let floating = 0;
   let priced = true;
@@ -68,7 +68,7 @@ export async function spendFreeMargin(db, {
   prices, spreads, userFilter = {}, update = {}, check, after,
 }) {
   const px = prices || await getAllPrices(db);
-  const cfg = spreads || await getConfig(db, ['spread_percent', 'lot_spread_percent']);
+  const cfg = spreads || await getConfig(db, ['spread_percent', 'lot_spread_percent', 'gold_spread_usd']);
   return inTransaction(async (session) => {
     const user = await db.collection('users').findOne({ walletAddress, ...userFilter }, { session });
     if (!user) return { ok: false, reason: 'no_user' };

@@ -11,6 +11,9 @@ export const CONFIG_DEFAULTS = {
   // far tighter spread: at 0.3% a new gold position opens with a loss of about
   // 5x its own margin.
   lot_spread_percent: 0.01,
+  // Gold's own spread: the full Buy-Sell gap in US dollars, whatever the price
+  // (e.g. $0.18 -> Buy $0.09 above the spot mid, Sell $0.09 below).
+  gold_spread_usd: 0.18,
   // Leverage is DISABLED platform-wide: the cap is 1 (spot only). open-trade and
   // demo-trade clamp any requested leverage to this, so even a direct API call
   // can't open a leveraged position. Raising this is the only way to re-enable

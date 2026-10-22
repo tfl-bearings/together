@@ -55,7 +55,7 @@ const MARKETS = [
       ['Value of a $1 move', GOLD.contractSize === SILVER.contractSize
         ? `$${metalOz(GOLD)} per 0.01 lot`
         : `Gold: $${metalOz(GOLD)} per 0.01 lot. Silver: $${metalOz(SILVER)} per 0.01 lot.`],
-      ['Spread', <>Buy–Sell gap of <Val v={cfg && spreadGap(cfg.lotSpreadPercent)} f={pct} /> of the price</>],
+      ['Spread', <>Gold: a fixed <Val v={cfg?.goldSpreadUsd} f={usd} /> Buy–Sell gap. Silver: <Val v={cfg && spreadGap(cfg.lotSpreadPercent)} f={pct} /> of the price</>],
       ['Overnight fee', <><Val v={cfg?.overnightFeePercent} f={pct} /> of the position&apos;s margin for each night it is open (charged at 00:00 UTC)</>],
       ['Trading hours', 'While the spot market is open: from Sunday evening to Friday evening (UTC), with a short daily break. Trading pauses whenever no live spot quote is available.'],
     ],

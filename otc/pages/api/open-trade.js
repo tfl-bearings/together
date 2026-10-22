@@ -48,8 +48,8 @@ export default async function handler(req, res) {
 
     // Tunable limits from admin Settings — read through platformConfig so a
     // change in the panel actually takes effect (these used to be hardcoded).
-    const { spread_percent, lot_spread_percent, max_leverage, min_trade_usdt, max_trade_usdt, max_symbol_exposure_usdt, max_user_exposure_usdt, max_trades_per_day, lot_equity_ratio } =
-      await getConfig(db, ['spread_percent', 'lot_spread_percent', 'max_leverage', 'min_trade_usdt', 'max_trade_usdt', 'max_symbol_exposure_usdt', 'max_user_exposure_usdt', 'max_trades_per_day', 'lot_equity_ratio']);
+    const { spread_percent, lot_spread_percent, gold_spread_usd, max_leverage, min_trade_usdt, max_trade_usdt, max_symbol_exposure_usdt, max_user_exposure_usdt, max_trades_per_day, lot_equity_ratio } =
+      await getConfig(db, ['spread_percent', 'lot_spread_percent', 'gold_spread_usd', 'max_leverage', 'min_trade_usdt', 'max_trade_usdt', 'max_symbol_exposure_usdt', 'max_user_exposure_usdt', 'max_trades_per_day', 'lot_equity_ratio']);
 
     // Leverage is clamped to the configured cap (1 = spot only, the default), so
     // a leveraged position can't be opened even by posting leverage>1 directly.
@@ -130,7 +130,7 @@ export default async function handler(req, res) {
     // until the order is placed — the live market price. Rejecting here means we
     // never take the user's margin, or place a real order, only to bounce the
     // request afterwards (which is how margin used to silently vanish).
-    const spread = spreadPercentFor(symbol, { spread_percent, lot_spread_percent });
+    const spread = spreadPercentFor(symbol, { spread_percent, lot_spread_percent, gold_spread_usd }, marketPrice);
     const provisionalEntry = viaAiSignal
       ? marketPrice
       : applySpread(marketPrice, direction, spread);
