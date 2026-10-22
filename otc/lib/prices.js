@@ -1,4 +1,4 @@
-import { METAL_FUTURES, fetchFuturesTicker24h, fetchFuturesLastPrice } from './metalsSource';
+import { SPOT_METALS, fetchSpotQuote, isSpotQuoteCurrent } from './spotMetals';
 import { isForex, calculateForexPnL } from './forexSpecs';
 
 const CACHE_TTL_MS = 30 * 1000;
@@ -28,6 +28,8 @@ export const ASSETS = {
   USDCHF: { id: 'CHF', symbol: 'USDCHF', name: 'USD/CHF',  category: 'forex', icon: 'Fr', invert: false },
 };
 
+// COMEX futures. Used only for the gold/silver daily % change shown next to
+// the spot price (spot and futures move together in % terms); never as a price.
 const YAHOO_METALS = { GOLD: 'GC=F', SILVER: 'SI=F' };
 
 const YAHOO_FOREX = {
@@ -88,32 +90,18 @@ async function fetchCryptoPrices() {
   return prices;
 }
 
+// Spot XAU/USD and XAG/USD (see lib/spotMetals). No stand-in source: when the
+// spot feed can't be read, gold/silver have no price and show as paused,
+// rather than a futures price several dollars away from spot.
 async function fetchMetalPrices() {
   const out = {};
-
-  // Source 1: Binance USD-M futures (geo-blocked in US)
-  await Promise.all(Object.entries(METAL_FUTURES).map(async ([symbol, futuresSymbol]) => {
-    try {
-      const t = await fetchFuturesTicker24h(futuresSymbol);
-      out[symbol] = priceEntry(t.price, t.change24h, 'binance_futures');
-    } catch (e) {
-      console.error(`[prices] ${symbol} Binance futures unavailable: ${e.message}`);
-    }
+  await Promise.all(Object.keys(SPOT_METALS).map(async (symbol) => {
+    const [spot, daily] = await Promise.all([
+      fetchSpotQuote(symbol).catch(e => { console.error(`[prices] ${symbol} spot unavailable: ${e.message}`); return null; }),
+      fetchYahooV8Price(YAHOO_METALS[symbol]).catch(() => null),
+    ]);
+    if (spot) out[symbol] = priceEntry(spot.price, daily?.change24h ?? null, 'spot_swissquote', false, spot.quoteTime);
   }));
-  if (out.GOLD && out.SILVER) return out;
-
-  // Source 2: Yahoo Finance v8 chart API (globally available)
-  const missing = Object.entries(YAHOO_METALS).filter(([sym]) => !out[sym]);
-  if (missing.length) {
-    await Promise.all(missing.map(async ([sym, yfSym]) => {
-      try {
-        const result = await fetchYahooV8Price(yfSym);
-        if (result) out[sym] = priceEntry(result.price, result.change24h, 'yahoo_v8', true);
-      } catch (e) {
-        console.error(`[prices] ${sym} Yahoo v8 unavailable: ${e.message}`);
-      }
-    }));
-  }
   return out;
 }
 
@@ -201,12 +189,12 @@ export function isPriceFresh(priceEntry) {
 }
 
 // Whether trades may execute at this cached entry: only a live feed, never a
-// stand-in. Gold/silver need Binance futures, forex and stocks Yahoo (forex also
-// a quote the market printed recently).
+// stand-in. Gold/silver need a current spot quote, forex and stocks Yahoo
+// (forex also a quote the market printed recently).
 export function isExecutableEntry(symbol, entry) {
   if (!isPriceFresh(entry) || entry.fallback) return false;
   const category = ASSETS[symbol]?.category;
-  if (category === 'metals') return entry.source === 'binance_futures';
+  if (category === 'metals') return entry.source === 'spot_swissquote' && isSpotQuoteCurrent(entry.marketTime);
   if (category === 'forex') return entry.source === 'yahoo_v8' && isQuoteCurrent(entry.marketTime);
   if (category === 'stocks') return entry.source === 'yahoo_v8';
   return true;
@@ -229,12 +217,14 @@ export async function getFreshExecutionPrice(db, symbol) {
     } catch (_) {}
   }
   if (asset?.category === 'metals') {
-    // No Yahoo fallback here: GC=F is 10-minute-delayed COMEX futures, a
-    // different market from the chart, so executing on it is exploitable.
+    // A spot quote the market updated in the last 90 seconds, or nothing:
+    // no futures fallback (a different, dearer market) and no trading on a
+    // frozen quote while the spot market is closed.
     try {
-      return await fetchFuturesLastPrice(METAL_FUTURES[symbol]);
+      const q = await fetchSpotQuote(symbol);
+      return isSpotQuoteCurrent(q.quoteTime) ? q.price : 0;
     } catch (e) {
-      console.error(`[prices] fresh ${symbol} Binance unavailable: ${e.message}`);
+      console.error(`[prices] fresh ${symbol} spot unavailable: ${e.message}`);
       return 0;
     }
   }

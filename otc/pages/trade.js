@@ -9,7 +9,6 @@ import { isForex, FOREX_SPECS, calculateForexPnL, amountToLots, lotsToAmount, LO
 const DEMO_GUIDE_KEY = 'bfxm_demo_guide_dismissed';
 import { PALETTE, intervalToSeconds } from '../lib/chartDrawings';
 import { chartStreamUrl, isChartable, TRADINGVIEW_SYMBOLS } from '../lib/chartSources';
-import { METAL_FUTURES } from '../lib/metalsSource';
 
 const CATEGORIES = ['All', 'Crypto', 'Metals', 'Stocks', 'Forex'];
 const BINARY_DURATIONS = [
@@ -506,34 +505,27 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
 
   const asset = assets[selected];
   const assetSource = asset?.source;
-  // Live metal ticks only while the server also prices it from Binance, so the
-  // header never shows a price trades won't execute at.
+  // Gold/silver tick every 2 seconds from /api/metal-quote: the same spot feed
+  // and freshness rule orders execute on, so the header never shows a price
+  // trades won't get. A quote the market isn't updating (closed, stalled feed)
+  // is not shown as live; the header falls back to the polled server price.
   useEffect(() => {
-    const futures = METAL_FUTURES[selected];
-    if (!futures || assetSource !== 'binance_futures') return;
-    let ws;
-    let retry;
-    let attempt = 0;
+    if (asset?.category !== 'metals' || assetSource !== 'spot_swissquote') return;
     let stopped = false;
-    // Reconnect with backoff; while disconnected the header falls back to the
-    // polled server price (marked stale when it is).
-    const connect = () => {
-      ws = new WebSocket(`wss://fstream.binance.com/market/ws/${futures.toLowerCase()}@miniTicker`);
-      ws.onmessage = (msg) => {
-        attempt = 0;
-        try {
-          const last = parseFloat(JSON.parse(msg.data).c);
-          if (last > 0) setLivePrice(last);
-        } catch (_) {}
-      };
-      ws.onclose = () => {
-        setLivePrice(null);
-        if (!stopped) retry = setTimeout(connect, Math.min(30000, 1000 * 2 ** attempt++));
-      };
+    let timer;
+    const poll = async () => {
+      try {
+        const r = await fetch(`/api/metal-quote?symbol=${selected}`);
+        const d = await r.json();
+        if (!stopped) setLivePrice(r.ok && d.live && d.price > 0 ? d.price : null);
+      } catch (_) {
+        if (!stopped) setLivePrice(null);
+      }
+      if (!stopped) timer = setTimeout(poll, 2000);
     };
-    connect();
-    return () => { stopped = true; clearTimeout(retry); ws.onmessage = null; ws.onclose = null; ws.close(); setLivePrice(null); };
-  }, [selected, assetSource]);
+    poll();
+    return () => { stopped = true; clearTimeout(timer); setLivePrice(null); };
+  }, [selected, assetSource, asset?.category]);
   const price = (isChartable(asset?.category) && livePrice) || asset?.price || 0;
   const spreadPctOf = (sym) => assets[sym]?.spreadPercent ?? (isForex(sym) ? lotSpreadPercent : spreadPercent);
   // The setting is per side; the Buy-Sell gap a trader sees is twice that.

@@ -1,7 +1,8 @@
-// Gold and silver market data from Binance USD-M futures (XAUUSDT / XAGUSDT).
+// Gold and silver candles from Binance USD-M futures (XAUUSDT / XAGUSDT), for
+// the candle cron and /api/metals-relay.
 //
-// ONE source feeds both the chart candles and the trade price, so the line a
-// user sees and the price they get always come from the same market.
+// NOT the trading price: gold and silver now trade on spot XAU/USD and XAG/USD
+// (lib/spotMetals), which the perpetuals sat about $7 above.
 //
 // FAIL-CLOSED RULE: every function here either returns a validated, positive,
 // finite price / a clean candle list, or THROWS. Nothing in this file ever

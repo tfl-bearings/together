@@ -109,7 +109,7 @@ const FAQ = [
         <ul>
           <li><strong>Crypto:</strong> 24 hours a day, 7 days a week.</li>
           <li><strong>Forex:</strong> 24 hours a day from Sunday evening to Friday evening (UTC).</li>
-          <li><strong>Gold and silver:</strong> whenever a live price is available.</li>
+          <li><strong>Gold and silver:</strong> while the spot market is open, from Sunday evening to Friday evening (UTC) with a short daily break.</li>
           <li><strong>US stocks:</strong> prices move during US market hours, 9:30 to 16:00 New York time, Monday to Friday.</li>
         </ul>
       ) },

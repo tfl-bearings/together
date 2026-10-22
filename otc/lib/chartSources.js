@@ -1,18 +1,20 @@
 // Which assets have a chart, and which live stream feeds each one.
 // Crypto: Binance spot, via the public market-data host (works from anywhere).
-// Metals: Binance USD-M futures (XAUUSDT / XAGUSDT). The browser connects
-// directly, so this works for any visitor whose own region Binance allows.
+// Gold/silver show TradingView's spot XAU/USD / XAG/USD charts (below); the
+// Binance futures candle stream further down is only used if a metal ever
+// loses its TradingView symbol.
 import { METAL_FUTURES } from './metalsSource';
 
 export function isChartable(category) {
   return category === 'crypto' || category === 'metals';
 }
 
-// Metals: the TradingView listing of the same Binance perpetuals the price
-// engine reads first ("BINANCE:XAUUSDT" without .P does not exist on TradingView).
+// Metals: spot XAU/USD and XAG/USD, the market the price engine quotes
+// (lib/spotMetals). OANDA's spot chart and the Swissquote spot quote agree to
+// within cents; the Binance perpetual sat about $7 above spot.
 export const TRADINGVIEW_SYMBOLS = {
-  GOLD: 'BINANCE:XAUUSDT.P',
-  SILVER: 'BINANCE:XAGUSDT.P',
+  GOLD: 'OANDA:XAUUSD',
+  SILVER: 'OANDA:XAGUSD',
   AAPL: 'NASDAQ:AAPL',
   TSLA: 'NASDAQ:TSLA',
   AMZN: 'NASDAQ:AMZN',

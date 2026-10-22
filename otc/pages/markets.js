@@ -42,7 +42,7 @@ const MARKETS = [
     intro: 'Trade gold and silver against the US dollar in lots, just like forex. Each 0.01 lot is one troy ounce, so a $1 move in the price is worth $1 to a 0.01 lot position.',
     points: [
       { icon: 'sliders', title: `0.01 lot = ${metalOz(GOLD)} oz`, desc: `$${MARGIN_PER_MICRO_LOT} of margin per 0.01 lot, up to ${GOLD.maxLot} lots per order.` },
-      { icon: 'chart', title: 'Futures-based pricing', desc: 'Prices follow the gold and silver perpetual futures markets.' },
+      { icon: 'chart', title: 'Spot XAU/USD pricing', desc: 'Prices follow the spot gold and silver markets, the same XAU/USD and XAG/USD that MT5 brokers quote.' },
       { icon: 'shield', title: 'Paused, not stale', desc: 'If the live price feed stops, metals trading pauses until it returns.' },
     ],
     symbols: [['GOLD', 'Gold', 'Au'], ['SILVER', 'Silver', 'Ag']],
@@ -57,7 +57,7 @@ const MARKETS = [
         : `Gold: $${metalOz(GOLD)} per 0.01 lot. Silver: $${metalOz(SILVER)} per 0.01 lot.`],
       ['Spread', <>Buy–Sell gap of <Val v={cfg && spreadGap(cfg.lotSpreadPercent)} f={pct} /> of the price</>],
       ['Overnight fee', <><Val v={cfg?.overnightFeePercent} f={pct} /> of the position&apos;s margin for each night it is open (charged at 00:00 UTC)</>],
-      ['Trading hours', 'Whenever a live price is available. If the price feed stops, gold and silver trading pauses until it returns.'],
+      ['Trading hours', 'While the spot market is open: from Sunday evening to Friday evening (UTC), with a short daily break. Trading pauses whenever no live spot quote is available.'],
     ],
   },
   {

@@ -5,8 +5,9 @@ import { isLotSymbol } from './lotPnl';
 //  - Crypto: live Binance ticker at the moment of the call.
 //  - Everything else: the merged prices the OTC app most recently cached in
 //    Mongo (price_cache collection), accepted only if recent and from a live
-//    feed. Gold/silver must come from Binance futures and forex from Yahoo:
-//    their lot P&L multiplies any price error by up to ~800x.
+//    feed. Gold/silver must be a spot quote the market updated in the last
+//    90 seconds (otc/lib/spotMetals) and forex from Yahoo: their lot P&L
+//    multiplies any price error by up to ~800x.
 //
 // A stale or absent price returns 0, and the caller must refuse to settle
 // against 0 — an admin market-close must never book a trade at a made-up price,
@@ -14,6 +15,7 @@ import { isLotSymbol } from './lotPnl';
 const CRYPTO = new Set(['BTC', 'ETH', 'SOL', 'BNB', 'XRP']);
 const METALS = new Set(['GOLD', 'SILVER']);
 const MAX_CACHE_AGE_MS = 2 * 60 * 1000;
+const SPOT_MAX_QUOTE_AGE_MS = 90 * 1000;   // same as otc/lib/spotMetals
 
 export async function getAdminExecutionPrice(db, symbol) {
   if (CRYPTO.has(symbol)) {
@@ -35,7 +37,11 @@ export async function getAdminExecutionPrice(db, symbol) {
   if (!entry || entry.stale || entry.fallback || !(entry.price > 0)) return 0;
   const age = Date.now() - new Date(entry.fetchedAt).getTime();
   if (!(age >= 0 && age <= MAX_CACHE_AGE_MS)) return 0;
-  if (METALS.has(symbol) && entry.source !== 'binance_futures') return 0;
+  if (METALS.has(symbol)) {
+    if (entry.source !== 'spot_swissquote') return 0;
+    const quoteAge = Date.now() - new Date(entry.marketTime).getTime();
+    if (!(quoteAge >= -60 * 1000 && quoteAge <= SPOT_MAX_QUOTE_AGE_MS)) return 0;
+  }
   if (isLotSymbol(symbol) && !METALS.has(symbol) && entry.source !== 'yahoo_v8') return 0;
   return entry.price;
 }
