@@ -13,6 +13,8 @@ export default function Document() {
         <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" />
         <link rel="manifest" href="/manifest.json" />
         <meta name="theme-color" content="#00D4FF" />
+        {/* Google Search Console ownership check for bitgetfxmarkets.com. */}
+        <meta name="google-site-verification" content="bpYr9qnVKVX1VpXnDDsxy7zYTuOpSdhkEK0cx12N-VA" />
         <meta name="description" content="Bitget FX Markets — Trade Crypto, Metals, Stocks & Forex with USDT. Live prices, instant execution, custodial wallet security." />
         <meta property="og:title" content="Bitget FX Markets" />
         <meta property="og:description" content="Trade Crypto, Metals, Stocks & Forex with USDT. Live prices, instant execution, custodial wallet security." />
