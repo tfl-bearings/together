@@ -17,6 +17,37 @@ const MSG_STYLE = {
 const EVM_ADDRESS = /^0x[a-fA-F0-9]{40}$/;
 const usd2 = n => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+// Payment screenshots are re-encoded as JPEG (longest side 2000px) before
+// upload: phone images run to several MB and Vercel refuses requests over
+// 4.5 MB. /api/deposit accepts up to 4 MB of data URL.
+const MAX_UPLOAD_CHARS = 3.5 * 1024 * 1024;
+async function shrinkImage(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = reject;
+      i.src = url;
+    });
+    const scale = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    for (const quality of [0.88, 0.75, 0.6, 0.45]) {
+      const data = canvas.toDataURL('image/jpeg', quality);
+      if (data.length <= MAX_UPLOAD_CHARS) return data;
+    }
+    return null;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 export default function WalletPage({ walletAddress, walletConnected, onConnect }) {
   const router = useRouter();
   const [tab, setTab] = useState('deposit');
@@ -85,18 +116,21 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const handleScreenshot = (e) => {
+  const handleScreenshot = async (e) => {
     const file = e.target.files?.[0];
-    if (!file) { setScreenshot(null); setScreenshotPreview(''); return; }
-    if (!file.type.startsWith('image/')) { setMsg({ type:'error', text:'Please upload an image file (PNG, JPG, etc.)' }); return; }
-    if (file.size > 5 * 1024 * 1024) { setMsg({ type:'error', text:'Screenshot must be under 5 MB' }); return; }
-    const reader = new FileReader();
-    reader.onload = () => { setScreenshot(reader.result); setScreenshotPreview(reader.result); };
-    reader.readAsDataURL(file);
+    e.target.value = '';   // picking the same file again still fires onChange
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { setMsg({ type:'error', text:'Please upload an image file (PNG or JPG).' }); return; }
+    if (file.size > 25 * 1024 * 1024) { setMsg({ type:'error', text:'That image is over 25 MB. Please upload a screenshot instead of the original photo.' }); return; }
+    const data = await shrinkImage(file).catch(() => null);
+    if (!data) { setMsg({ type:'error', text:'That image could not be read. Please upload a PNG or JPG screenshot.' }); return; }
+    setScreenshot(data); setScreenshotPreview(data);
+    if (msg.type === 'error') setMsg({ type:'', text:'' });
   };
 
   const submitDeposit = async () => {
-    if (!txHash.trim() || !depositAmt) { setMsg({ type:'error', text:'Enter transaction hash and amount' }); return; }
+    if (!(parseFloat(depositAmt) > 0)) { setMsg({ type:'error', text:'Enter the amount of USDT you sent.' }); return; }
+    if (!txHash.trim() && !screenshot) { setMsg({ type:'error', text:'Add the transaction hash or upload a payment screenshot.' }); return; }
     setLoading(true); setMsg({ type:'', text:'' });
     try {
       const res = await fetch('/api/deposit', {
@@ -255,7 +289,7 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
             </div>
 
             <div style={{ marginBottom:'1rem' }}>
-              <label className="input-label" htmlFor="dep-hash" style={{ display:'block' }}>Transaction hash (proof of payment)</label>
+              <label className="input-label" htmlFor="dep-hash" style={{ display:'block' }}>Transaction hash <span style={{ color:'var(--text3)', fontWeight:400 }}>(optional if you upload a screenshot)</span></label>
               <input id="dep-hash" className="input mono" placeholder={depNetwork === 'TRON' ? 'Paste your TRC-20 tx hash here' : 'Paste your BSC tx hash here (0x...)'} value={txHash} onChange={e => setTxHash(e.target.value)} />
               {txHash && depNetwork === 'BSC' && txHash.startsWith('0x') && (
                 <a href={`https://bscscan.com/tx/${txHash}`} target="_blank" rel="noreferrer"
@@ -276,15 +310,20 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
             </div>
 
             <div style={{ marginBottom:'1.25rem' }}>
-              <label className="input-label" style={{ display:'block' }}>Payment screenshot <span style={{ color:'var(--text3)', fontWeight:400 }}>(optional)</span></label>
+              <label className="input-label" htmlFor="dep-screenshot" style={{ display:'block' }}>
+                Payment screenshot <span style={{ color:'var(--text3)', fontWeight:400 }}>{txHash.trim() ? '(optional)' : '(required without a transaction hash)'}</span>
+              </label>
+              <div style={{ fontSize:'.75rem', color:'var(--text3)', marginBottom:'.5rem', lineHeight:1.5 }}>
+                Show the amount, our deposit address and the time. Without a hash, your deposit is checked by hand before it is credited.
+              </div>
               <div style={{ display:'flex', alignItems:'center', gap:'.75rem', flexWrap:'wrap' }}>
                 <label htmlFor="dep-screenshot" style={{
                   display:'inline-flex', alignItems:'center', gap:'.4rem', padding:'.55rem 1rem',
                   background:'var(--surface)', border:'1px dashed var(--border)', borderRadius:10,
                   cursor:'pointer', fontSize:'.8125rem', color:'var(--text2)', transition:'border-color .15s' }}>
-                  <Icon name="plus" size={15} /> Upload screenshot
+                  <Icon name="plus" size={15} /> {screenshot ? 'Change screenshot' : 'Upload screenshot'}
                 </label>
-                <input id="dep-screenshot" type="file" accept="image/*" onChange={handleScreenshot} style={{ display:'none' }} />
+                <input id="dep-screenshot" type="file" accept="image/png,image/jpeg,image/webp" onChange={handleScreenshot} style={{ display:'none' }} />
                 {screenshotPreview && (
                   <div style={{ position:'relative', display:'inline-block' }}>
                     <img src={screenshotPreview} alt="Payment proof" style={{ height:64, borderRadius:8, border:'1px solid var(--border)' }} />
@@ -386,7 +425,7 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
                       <td data-label="Date" className="muted" style={{ fontSize:'.78rem' }}>{new Date(d.createdAt).toLocaleString()}</td>
                       <td data-label="Amount" className="mono" style={{ fontWeight:600 }}>${d.amountUsdt?.toFixed(2)}</td>
                       <td data-label="Network" className="muted">{d.network}</td>
-                      <td data-label="TX Hash" className="mono" style={{ fontSize:'.75rem', color:'var(--text3)' }}>{d.txHash?.slice(0,16)}...</td>
+                      <td data-label="TX Hash" className="mono" style={{ fontSize:'.75rem', color:'var(--text3)' }}>{d.txHash ? `${d.txHash.slice(0,16)}...` : (d.hasScreenshot ? 'Screenshot sent' : '—')}</td>
                       <td data-label="Status"><span className={`badge ${d.status==='approved' ? 'badge-green' : d.status==='rejected' ? 'badge-red' : 'badge-yellow'}`} style={{ textTransform:'capitalize' }}>{d.status}</span></td>
                     </tr>
                   ))}

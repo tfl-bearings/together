@@ -3,6 +3,7 @@ import { getFreshExecutionPrice, positionPnl } from '../../../lib/prices';
 import { closeInternalTrade } from '../../../lib/settleTrade';
 import { getConfig } from '../../../lib/platformConfig';
 import { closingSidePrice, marginLevelPercent } from '../../../lib/accountMargin';
+import { stopTrigger } from '../../../lib/stopMonitor';
 
 // Position monitor for open internal-book positions (real and demo). Two jobs:
 //   1. Stop loss / take profit, triggered and filled on the closing side (bid
@@ -15,20 +16,13 @@ import { closingSidePrice, marginLevelPercent } from '../../../lib/accountMargin
 // An account is only evaluated when every one of its positions has a live
 // price; otherwise it is skipped this run rather than judged on a guess.
 //
+// Gold and silver SL/TP are also checked on every live tick (/api/metal-quote,
+// lib/stopMonitor), so a dip between two cron runs is not missed; this run is
+// the backstop when no one has a trade page open.
+//
 // vercel.json: { "path": "/api/cron/check-stop-loss", "schedule": "* * * * *" }
 
 const CRON_SECRET = process.env.CRON_SECRET || '';
-
-function checkTrigger(trade, closePrice) {
-  if (trade.direction === 'buy') {
-    if (trade.stopLoss && closePrice <= trade.stopLoss) return 'stop_loss';
-    if (trade.takeProfit && closePrice >= trade.takeProfit) return 'take_profit';
-  } else {
-    if (trade.stopLoss && closePrice >= trade.stopLoss) return 'stop_loss';
-    if (trade.takeProfit && closePrice <= trade.takeProfit) return 'take_profit';
-  }
-  return null;
-}
 
 async function monitorBook(db, { collection, balanceField, cfg, getPrice, now }) {
   const counts = { closed: 0, stoppedOut: 0, errors: 0 };
@@ -43,7 +37,7 @@ async function monitorBook(db, { collection, balanceField, cfg, getPrice, now })
     if (marketPrice) {
       pos.exitPrice = closingSidePrice(trade, marketPrice, cfg);
       pos.pnl = positionPnl(trade, pos.exitPrice);
-      const reason = checkTrigger(trade, pos.exitPrice);
+      const reason = stopTrigger(trade, pos.exitPrice);
       if (reason) {
         try {
           const r = await closeInternalTrade({ db, collection, trade, exitPrice: pos.exitPrice, pnl: pos.pnl, marketPrice, closeReason: reason, balanceField, now });

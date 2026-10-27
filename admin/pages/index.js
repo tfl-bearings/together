@@ -328,10 +328,14 @@ export default function Overview() {
                         <td className="mono muted" style={{ fontSize:'.72rem' }}>{d.walletAddress?.slice(0,8)}...</td>
                         <td style={{ fontWeight:700, color:'#00d4ff' }}>${d.amountUsdt?.toFixed(2)}</td>
                         <td>
-                          <a href={`https://bscscan.com/tx/${d.txHash}`} target="_blank" rel="noreferrer"
-                            className="mono muted" style={{ fontSize:'.72rem', color:'#00d4ff' }}>
-                            {d.txHash?.slice(0,12)}... ↗
-                          </a>
+                          {d.txHash ? (
+                            <a href={d.network === 'TRON (TRC-20)' ? `https://tronscan.org/#/transaction/${d.txHash}` : `https://bscscan.com/tx/${d.txHash}`} target="_blank" rel="noreferrer"
+                              className="mono muted" style={{ fontSize:'.72rem', color:'#00d4ff' }}>
+                              {d.txHash.slice(0,12)}... ↗
+                            </a>
+                          ) : (
+                            <a href="/deposits" style={{ fontSize:'.72rem', color:'#FFB547' }}>Screenshot only: review in Deposits</a>
+                          )}
                         </td>
                         <td>
                           <button className="btn btn-success btn-sm" onClick={() => approveDeposit(d._id, d.walletAddress)}>✓ Approve</button>

@@ -7,7 +7,8 @@ import { getConfig } from '../../lib/platformConfig';
 import { ObjectId } from 'mongodb';
 import { isForex, amountToLots, lotSizeToMargin } from '../../lib/forexSpecs';
 import { lotGate } from '../../lib/tradingGates';
-import { spendFreeMargin, spendRefusal } from '../../lib/accountMargin';
+import { spendFreeMargin, spendRefusal, closingSidePrice } from '../../lib/accountMargin';
+import { stopLevelProblem } from '../../lib/stopMonitor';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -60,6 +61,8 @@ export default async function handler(req, res) {
       const entryPrice = applySpread(marketPrice, direction, spread);
 
       if (sl !== null || tp !== null) {
+        const levelProblem = stopLevelProblem(direction, sl, tp, applySpread(marketPrice, direction === 'buy' ? 'sell' : 'buy', spread));
+        if (levelProblem) return res.status(400).json({ error: levelProblem });
         const badSl = sl !== null && ((direction === 'buy' && sl >= entryPrice) || (direction === 'sell' && sl <= entryPrice));
         const badTp = tp !== null && ((direction === 'buy' && tp <= entryPrice) || (direction === 'sell' && tp >= entryPrice));
         if (badSl) return res.status(400).json({ error: `Stop loss ($${sl}) must be ${direction === 'buy' ? 'below' : 'above'} your entry price ($${entryPrice.toFixed(4)}).` });
@@ -130,6 +133,17 @@ export default async function handler(req, res) {
       if (tp !== null) {
         const badTp = (trade.direction === 'buy' && tp <= entryPrice) || (trade.direction === 'sell' && tp >= entryPrice);
         if (badTp) return res.status(400).json({ error: `Take profit ($${tp}) must be ${trade.direction === 'buy' ? 'above' : 'below'} your entry price ($${entryPrice.toFixed(4)}).` });
+      }
+
+      // A level the live closing price has already passed is refused (MT5).
+      // Without a live price (market closed) the entry checks above apply and
+      // the monitor fills a crossed level when the market reopens.
+      if (sl !== null || tp !== null) {
+        const marketPrice = await getFreshExecutionPrice(db, trade.symbol);
+        if (marketPrice) {
+          const levelProblem = stopLevelProblem(trade.direction, sl, tp, closingSidePrice(trade, marketPrice, spreads));
+          if (levelProblem) return res.status(400).json({ error: levelProblem });
+        }
       }
 
       await db.collection('demo_trades').updateOne({ _id: trade._id }, { $set: { stopLoss: sl, takeProfit: tp, updatedAt: new Date() } });

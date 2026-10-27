@@ -28,7 +28,13 @@ export default async function handler(req, res) {
       db.collection('withdrawals').countDocuments({ createdAt: { $gte: todayStart } }),
       db.collection('users').countDocuments({ createdAt: { $gte: todayStart } }),
       db.collection('withdrawals').find({ status: 'pending' }).sort({ createdAt: 1 }).toArray(),
-      db.collection('deposits').find({ status: 'pending' }).sort({ createdAt: 1 }).toArray(),
+      // Screenshots are loaded one at a time from /api/deposit-screenshot.
+      db.collection('deposits').aggregate([
+        { $match: { status: 'pending' } },
+        { $sort: { createdAt: 1 } },
+        { $addFields: { hasScreenshot: { $eq: [{ $type: '$screenshot' }, 'string'] } } },
+        { $project: { screenshot: 0 } },
+      ]).toArray(),
       db.collection('users').countDocuments({ frozen: true }),
       db.collection('trades').find({ status: 'open' }).sort({ openedAt: -1 }).limit(10).toArray(),
       db.collection('users').countDocuments(),

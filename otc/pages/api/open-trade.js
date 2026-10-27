@@ -6,6 +6,7 @@ import { getConfig } from '../../lib/platformConfig';
 import { isForex, amountToLots, lotSizeToMargin } from '../../lib/forexSpecs';
 import { loadGateConfig, platformGate, userGate, lotGate, exposureGate } from '../../lib/tradingGates';
 import { spendFreeMargin, spendRefusal } from '../../lib/accountMargin';
+import { stopLevelProblem } from '../../lib/stopMonitor';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -135,6 +136,11 @@ export default async function handler(req, res) {
       ? marketPrice
       : applySpread(marketPrice, direction, spread);
     if (sl !== null || tp !== null) {
+      // Judged on the closing side too: a buy's SL must be under the Sell price,
+      // not just under the entry, or it fires the moment the trade opens.
+      const closeRef = viaAiSignal ? marketPrice : applySpread(marketPrice, direction === 'buy' ? 'sell' : 'buy', spread);
+      const levelProblem = stopLevelProblem(direction, sl, tp, closeRef);
+      if (levelProblem) return res.status(400).json({ error: levelProblem });
       const badSl = sl !== null && ((direction === 'buy' && sl >= provisionalEntry) || (direction === 'sell' && sl <= provisionalEntry));
       const badTp = tp !== null && ((direction === 'buy' && tp <= provisionalEntry) || (direction === 'sell' && tp >= provisionalEntry));
       if (badSl) return res.status(400).json({ error: `Stop loss ($${sl}) must be ${direction === 'buy' ? 'below' : 'above'} your entry price ($${provisionalEntry.toFixed(4)}).` });

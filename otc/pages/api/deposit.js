@@ -10,6 +10,31 @@ const USDT_CONTRACT = '0x55d398326f99059ff775485246999027b3197955';
 // Allowed amount tolerance: 1% — handles minor fee deductions
 const AMOUNT_TOLERANCE = 0.01;
 
+// Payment screenshot: a real PNG/JPEG/WebP, sent as a data URL. The wallet
+// page shrinks photos before upload; this cap keeps the request under
+// Vercel's 4.5 MB body limit with room to spare.
+const MAX_SCREENSHOT_CHARS = 4 * 1024 * 1024;
+const IMAGE_SIGNATURES = {
+  png: b => b.length > 8 && b.readUInt32BE(0) === 0x89504e47,
+  jpeg: b => b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
+  webp: b => b.length > 12 && b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP',
+};
+// Returns { data } for a valid image, { error } for a bad one, {} for none.
+function parseScreenshot(screenshot) {
+  if (screenshot === undefined || screenshot === null || screenshot === '') return {};
+  if (typeof screenshot !== 'string') return { error: 'Invalid screenshot. Please upload a PNG or JPG image.' };
+  if (screenshot.length > MAX_SCREENSHOT_CHARS) return { error: 'Screenshot too large. Please upload a smaller image.' };
+  const m = /^data:image\/(png|jpe?g|webp);base64,([A-Za-z0-9+/]+=*)$/.exec(screenshot);
+  if (!m) return { error: 'Invalid screenshot. Please upload a PNG or JPG image.' };
+  const kind = m[1] === 'jpg' ? 'jpeg' : m[1];
+  if (!IMAGE_SIGNATURES[kind](Buffer.from(m[2], 'base64'))) return { error: 'That file is not a readable image. Please upload a PNG or JPG screenshot.' };
+  return { data: screenshot };
+}
+
+// Deposits sent with a screenshot but no tx hash can't be matched or
+// de-duplicated automatically, so each account may have only a few waiting.
+const MAX_PENDING_WITHOUT_HASH = 3;
+
 async function verifyBscTransaction(txHash, expectedAmountUsdt, masterWallet) {
   const result = { verified: false, reason: '', actualAmount: 0 };
 
@@ -113,11 +138,14 @@ export default async function handler(req, res) {
       const bsc = addresses.BSC || '0x58333fc3cf69aca50b5911bb4b6a4593fc7c5971';
       const tron = addresses.TRON || 'TVAoqNSwPNXqqp6GXXyWWx2PZuMFcPKPnX';
 
-      const deposits = await db.collection('deposits')
-        .find({ walletAddress: wallet })
-        .sort({ createdAt: -1 })
-        .limit(20)
-        .toArray();
+      // Screenshots stay out of the history list (they can be MBs each).
+      const deposits = await db.collection('deposits').aggregate([
+        { $match: { walletAddress: wallet } },
+        { $sort: { createdAt: -1 } },
+        { $limit: 20 },
+        { $addFields: { hasScreenshot: { $eq: [{ $type: '$screenshot' }, 'string'] } } },
+        { $project: { screenshot: 0 } },
+      ]).toArray();
 
       return res.status(200).json({ masterWallet: bsc, tronWallet: tron, deposits });
     } catch (e) {
@@ -128,34 +156,30 @@ export default async function handler(req, res) {
   if (req.method === 'POST') {
     if (isRateLimited(req, res, 'deposit', 5)) return;
 
-    const { txHash, amountUsdt, network = 'BNB Smart Chain (BEP-20)', screenshot } = req.body;
-    if (!txHash || !amountUsdt)
-      return res.status(400).json({ error: 'txHash and amountUsdt required' });
-
-    // Validate screenshot if provided (base64 data URL, max ~5MB)
-    let screenshotData = null;
-    if (screenshot && typeof screenshot === 'string') {
-      if (!screenshot.startsWith('data:image/')) {
-        return res.status(400).json({ error: 'Invalid screenshot format. Must be an image.' });
-      }
-      if (screenshot.length > 7 * 1024 * 1024) {
-        return res.status(400).json({ error: 'Screenshot too large. Max 5 MB.' });
-      }
-      screenshotData = screenshot;
-    }
-
-    const isTron = network === 'TRON (TRC-20)';
-    if (isTron) {
-      if (!/^[a-fA-F0-9]{64}$/.test(txHash.trim()))
-        return res.status(400).json({ error: 'Invalid TRC-20 transaction hash. It should be a 64-character hex string.' });
-    } else {
-      if (!txHash.startsWith('0x') || txHash.length < 60)
-        return res.status(400).json({ error: 'Invalid transaction hash format. BSC tx hashes start with 0x.' });
-    }
+    const { amountUsdt, network = 'BNB Smart Chain (BEP-20)', screenshot } = req.body;
+    // Proof of payment: the tx hash, a screenshot, or both. Without a hash the
+    // deposit can only be checked by hand, so it always goes to manual review.
+    const txHash = typeof req.body.txHash === 'string' ? req.body.txHash.trim() : '';
 
     const amount = parseFloat(amountUsdt);
     if (isNaN(amount) || amount <= 0)
-      return res.status(400).json({ error: 'Invalid amount' });
+      return res.status(400).json({ error: 'Enter the amount of USDT you sent.' });
+
+    const shot = parseScreenshot(screenshot);
+    if (shot.error) return res.status(400).json({ error: shot.error });
+    const screenshotData = shot.data || null;
+    if (!txHash && !screenshotData)
+      return res.status(400).json({ error: 'Add the transaction hash or upload a payment screenshot, so we can find your payment.' });
+
+    const isTron = network === 'TRON (TRC-20)';
+    if (txHash) {
+      if (isTron) {
+        if (!/^[a-fA-F0-9]{64}$/.test(txHash))
+          return res.status(400).json({ error: 'Invalid TRC-20 transaction hash. It should be a 64-character hex string. You can leave it empty and upload a screenshot instead.' });
+      } else if (!/^0x[a-fA-F0-9]{64}$/.test(txHash)) {
+        return res.status(400).json({ error: 'Invalid BSC transaction hash. It starts with 0x followed by 64 letters/numbers. You can leave it empty and upload a screenshot instead.' });
+      }
+    }
 
     try {
       const { db } = await connectToDatabase();
@@ -172,17 +196,31 @@ export default async function handler(req, res) {
       if (!masterWallet)
         return res.status(503).json({ error: 'Deposits are temporarily unavailable — no deposit address configured yet. Please try again shortly.' });
 
-      // Duplicate check
-      const normalizedHash = isTron ? txHash.trim().toLowerCase() : txHash.toLowerCase();
-      const existing = await db.collection('deposits').findOne({ txHash: normalizedHash });
-      if (existing) return res.status(400).json({ error: 'This transaction has already been submitted.' });
+      const normalizedHash = txHash.toLowerCase();
+      if (normalizedHash) {
+        // Duplicate check (only a hash identifies a payment).
+        const existing = await db.collection('deposits').findOne({ txHash: normalizedHash });
+        if (existing) return res.status(400).json({ error: 'This transaction has already been submitted.' });
+      } else {
+        const waiting = await db.collection('deposits').countDocuments({ walletAddress, status: 'pending', txHash: null });
+        if (waiting >= MAX_PENDING_WITHOUT_HASH)
+          return res.status(429).json({ error: `You already have ${waiting} deposits without a transaction hash waiting for review. Please wait for them to be checked, or add the transaction hash.` });
+      }
 
       const user = await db.collection('users').findOne({ walletAddress });
       if (!user) return res.status(404).json({ error: 'User not found. Please connect your wallet first.' });
 
       let verification, senderMatches, autoCredit, reason, needsManualReview;
 
-      if (isTron) {
+      if (!normalizedHash) {
+        // Screenshot only: nothing to look up on-chain. An admin checks the
+        // screenshot against the deposit wallet before crediting anything.
+        verification = { verified: false };
+        senderMatches = false;
+        autoCredit = false;
+        reason = 'No transaction hash given: payment screenshot to be checked by hand.';
+        needsManualReview = true;
+      } else if (isTron) {
         // TRC-20 deposits always go to manual review (no TronScan auto-verify yet)
         verification = { verified: false, reason: 'TRC-20 deposits require manual verification.' };
         senderMatches = false;
@@ -207,15 +245,19 @@ export default async function handler(req, res) {
         }
       }
 
+      // Anything not credited automatically but sent with a screenshot gets a
+      // person to look at it.
+      if (!autoCredit && screenshotData) needsManualReview = true;
+
       const depositDoc = {
         walletAddress,
-        txHash: normalizedHash,
+        ...(normalizedHash ? { txHash: normalizedHash } : {}),
         amountUsdt: verification.actualAmount || amount,
         claimedAmount: amount,
         network,
         fromAddress: verification.fromAddress || null,
         senderMatches,
-        bscVerified: !isTron && verification.verified,
+        bscVerified: !isTron && !!verification.verified,
         verificationReason: reason,
         screenshot: screenshotData,
         status: autoCredit ? 'approved' : 'pending',
@@ -224,7 +266,12 @@ export default async function handler(req, res) {
         updatedAt: new Date(),
       };
 
-      await db.collection('deposits').insertOne(depositDoc);
+      try {
+        await db.collection('deposits').insertOne(depositDoc);
+      } catch (e) {
+        if (e?.code === 11000 && normalizedHash) return res.status(400).json({ error: 'This transaction has already been submitted.' });
+        throw e;
+      }
 
       if (autoCredit) {
         const creditAmount = verification.actualAmount || amount;
@@ -244,14 +291,16 @@ export default async function handler(req, res) {
       return res.status(200).json({
         success: true,
         autoVerified: false,
-        message: needsManualReview
-          ? `Deposit submitted for manual review. ${reason} Usually credited within 30 minutes.`
-          : `Deposit could not be verified: ${reason}`,
+        message: !normalizedHash
+          ? 'Deposit submitted. We will check your payment screenshot against our wallet and credit your balance once the USDT has arrived.'
+          : needsManualReview
+            ? `Deposit submitted for manual review. ${reason} Usually credited within 30 minutes.`
+            : `Deposit could not be verified: ${reason}`,
       });
 
     } catch (e) {
       console.error('[deposit]', e);
-      return res.status(500).json({ error: e.message });
+      return res.status(500).json({ error: 'Your deposit could not be submitted right now. Please try again.' });
     }
   }
 

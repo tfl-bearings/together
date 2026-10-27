@@ -2,6 +2,10 @@ import { connectToDatabase } from '../../lib/mongodb';
 import { isRateLimited } from '../../lib/security';
 import { getSessionWallet } from '../../lib/userAuth';
 import { ObjectId } from 'mongodb';
+import { getFreshExecutionPrice } from '../../lib/prices';
+import { getConfig } from '../../lib/platformConfig';
+import { closingSidePrice } from '../../lib/accountMargin';
+import { stopLevelProblem } from '../../lib/stopMonitor';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -40,6 +44,19 @@ export default async function handler(req, res) {
     if (tp !== null) {
       const badTp = (trade.direction === 'buy' && tp <= entryPrice) || (trade.direction === 'sell' && tp >= entryPrice);
       if (badTp) return res.status(400).json({ error: `Take profit ($${tp}) must be ${trade.direction === 'buy' ? 'above' : 'below'} your entry price ($${entryPrice.toFixed(4)}).` });
+    }
+
+    // A level the live closing price has already passed is refused (MT5):
+    // for a buy that is the Sell price. Without a live price (market closed)
+    // the entry checks above apply and the monitor fills a crossed level when
+    // the market reopens.
+    if (sl !== null || tp !== null) {
+      const marketPrice = await getFreshExecutionPrice(db, trade.symbol);
+      if (marketPrice) {
+        const spreads = await getConfig(db, ['spread_percent', 'lot_spread_percent', 'gold_spread_usd']);
+        const levelProblem = stopLevelProblem(trade.direction, sl, tp, closingSidePrice(trade, marketPrice, spreads));
+        if (levelProblem) return res.status(400).json({ error: levelProblem });
+      }
     }
 
     await db.collection('trades').updateOne(
