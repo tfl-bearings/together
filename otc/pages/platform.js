@@ -45,7 +45,7 @@ export default function Platform(props) {
   const stopOut = <Val v={cfg?.stopOutLevelPercent} f={v => `${v}%`} />;
 
   return (
-    <PublicLayout {...props} title="Platform" description="The Bitget FX Markets web trader: live charts, lot sizing, pending orders, stop loss and take profit, and a live view of your margin, in your browser.">
+    <PublicLayout {...props} title="Platform" description="The Bitway FX Markets web trader: live charts, lot sizing, pending orders, stop loss and take profit, and a live view of your margin, in your browser.">
       <style>{`
         .pf-bar { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
         .pf-bar > div { background: var(--surface2); padding: 1rem 1.1rem; }
@@ -60,7 +60,7 @@ export default function Platform(props) {
       <PageHero
         eyebrow="Platform"
         icon="chart"
-        title={<>The Bitget FX <span className="accent">Web Trader</span></>}
+        title={<>The Bitway FX <span className="accent">Web Trader</span></>}
         lead="Charts, one-click Buy and Sell, lot sizing, pending orders, stop loss and take profit, and a live view of your margin. All in your browser, with nothing to install."
       >
         <div className="pub-ctas">

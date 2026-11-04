@@ -12,7 +12,7 @@ export default function RefundPolicy(props) {
         </div>
 
         <h2>1. Trading outcomes are not refundable</h2>
-        <p>Trades settle at live market prices. Profits and losses from your own trading are final and are not refundable. Bitget FX Markets does not reimburse trading losses.</p>
+        <p>Trades settle at live market prices. Profits and losses from your own trading are final and are not refundable. Bitway FX Markets does not reimburse trading losses.</p>
 
         <h2>2. Deposits</h2>
         <p>Deposits credited to your balance are your funds and can be withdrawn (subject to the withdrawal process and any applicable fees), minus any amounts used in trades or fees. We do not "refund" a deposit separately from the normal withdrawal flow.</p>

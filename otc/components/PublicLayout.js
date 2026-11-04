@@ -9,7 +9,7 @@ import SiteFooter from './SiteFooter';
 // _app passes the session, theme and sign-in handlers to public pages; they
 // are forwarded here as-is.
 export default function PublicLayout({ title, description, children, theme, onToggleTheme, walletConnected, onLogin, onSignup }) {
-  const fullTitle = title ? `${title} | Bitget FX Markets` : 'Bitget FX Markets';
+  const fullTitle = title ? `${title} | Bitway FX Markets` : 'Bitway FX Markets';
   return (
     <>
       <Head>

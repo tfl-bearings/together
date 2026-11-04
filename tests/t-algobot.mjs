@@ -87,7 +87,7 @@ t('Non-admins cannot approve', async () => {
   const db = mkDb(); const id = await submitClaim(db);
   middleware.__setSession(null);
   const r = await approve(db, id);
-  middleware.__setSession({ email: 'owner@bitgetfxmarkets.com' });
+  middleware.__setSession({ email: 'owner@bitwayfxmarkets.com' });
   assert.equal(r.statusCode, 401); assert.equal(user(db).aiSubscriptionActive, undefined);
   assert.equal(db.collection('bot_claims').docs[0].status, 'pending');
 });

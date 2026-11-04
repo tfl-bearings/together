@@ -33,9 +33,9 @@ export default function SiteFooter() {
       <div className="site-footer-inner">
         <div className="site-footer-top">
           <div className="site-footer-brand">
-            <Link href="/" className="nav-logo" aria-label="Bitget FX Markets home">
+            <Link href="/" className="nav-logo" aria-label="Bitway FX Markets home">
               <span className="logo-mark"><Icon name="logo" size={16} strokeWidth={2.4} /></span>
-              <span>Bitget FX <span className="brand-accent">Markets</span></span>
+              <span>Bitway FX <span className="brand-accent">Markets</span></span>
             </Link>
             <p>Trade forex, gold, silver, crypto and US stocks from one USDT balance, in your browser.</p>
             <div className="site-footer-contact">
@@ -62,7 +62,7 @@ export default function SiteFooter() {
         </div>
 
         <div className="site-footer-bottom">
-          <span>&copy; {new Date().getFullYear()} Bitget FX Markets. All rights reserved.</span>
+          <span>&copy; {new Date().getFullYear()} Bitway FX Markets. All rights reserved.</span>
           <span className="site-footer-legal">
             <Link href="/terms">Terms</Link>
             <Link href="/privacy">Privacy</Link>

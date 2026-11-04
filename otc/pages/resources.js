@@ -57,7 +57,7 @@ const GLOSSARY = [
 ];
 
 const LEGAL = [
-  { href: '/terms', title: 'Terms of Service', desc: 'The agreement between you and Bitget FX Markets.' },
+  { href: '/terms', title: 'Terms of Service', desc: 'The agreement between you and Bitway FX Markets.' },
   { href: '/risk-disclaimer', title: 'Risk Disclaimer', desc: 'The risks of trading and how trades are executed.' },
   { href: '/privacy', title: 'Privacy Policy', desc: 'What data we collect and how it is used.' },
   { href: '/refund-policy', title: 'Refund Policy', desc: 'How deposits, withdrawals and refunds are handled.' },
@@ -74,7 +74,7 @@ export default function Resources(props) {
   const soLoss = soEquity != null ? EX_BALANCE - soEquity : null;
 
   return (
-    <PublicLayout {...props} title="Learning Center" description="Plain-language guides to lots, pips, spreads, margin, stop-out and order types, using the real rules of the Bitget FX Markets platform.">
+    <PublicLayout {...props} title="Learning Center" description="Plain-language guides to lots, pips, spreads, margin, stop-out and order types, using the real rules of the Bitway FX Markets platform.">
       <style>{`
         .rs-lessons { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1.25rem; }
         .rs-lesson { padding: 1.75rem 1.6rem; border-radius: 18px; background: var(--surface2); border: 1px solid var(--border); }

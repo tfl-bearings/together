@@ -41,7 +41,7 @@ export default function History({ walletAddress, walletConnected, onConnect }) {
 
   return (
     <>
-      <Head><title>History | Bitget FX Markets</title></Head>
+      <Head><title>History | Bitway FX Markets</title></Head>
 
       <div className="page-head">
         <div>

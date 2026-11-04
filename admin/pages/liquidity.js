@@ -27,7 +27,7 @@ export default function Liquidity() {
 
   return (
     <>
-      <Head><title>Liquidity | Bitget FX Markets Admin</title></Head>
+      <Head><title>Liquidity | Bitway FX Markets Admin</title></Head>
       <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:'1.5rem' }}>
         <div className="page-title" style={{ marginBottom:0 }}>Liquidity Manager</div>
         <div style={{ fontSize:'.75rem', color:'rgba(255,255,255,0.3)' }}>Auto-refreshes every 30s</div>

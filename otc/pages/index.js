@@ -156,7 +156,7 @@ export default function Landing({ theme, onToggleTheme, walletConnected, onLogin
   return (
     <>
       <Head>
-        <title>Bitget FX Markets — Trade Crypto, Metals, Stocks & Forex with USDT</title>
+        <title>Bitway FX Markets — Trade Crypto, Metals, Stocks & Forex with USDT</title>
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <meta name="description" content="Trade 17 instruments across forex, gold and silver, crypto and US stocks from a single USDT balance, with instant execution at live prices." />
       </Head>
@@ -487,7 +487,7 @@ export default function Landing({ theme, onToggleTheme, walletConnected, onLogin
         <div className="lp-section">
           <div className="lp-section-head">
             <div className="lp-tag"><Icon name="shield" size={13} /> Platform</div>
-            <h2 className="lp-section-title">Why Bitget FX Markets</h2>
+            <h2 className="lp-section-title">Why Bitway FX Markets</h2>
             <p className="lp-section-desc">Everything you need to trade with confidence, in one place.</p>
           </div>
           <div className="lp-feat-grid">

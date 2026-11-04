@@ -7,7 +7,7 @@ export function generateSecret() {
 
 function makeTotp(secretBase32, email) {
   return new OTPAuth.TOTP({
-    issuer: 'Bitget FX Markets Admin',
+    issuer: 'Bitway FX Markets Admin',
     label: email,
     algorithm: 'SHA1',
     digits: 6,

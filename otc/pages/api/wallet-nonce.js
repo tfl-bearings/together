@@ -22,7 +22,7 @@ export default async function handler(req, res) {
       { upsert: true }
     );
 
-    const message = `Sign in to Bitget FX Markets\n\nThis signature does not cost gas and does not authorize any transaction.\n\nAddress: ${address}\nNonce: ${nonce}`;
+    const message = `Sign in to Bitway FX Markets\n\nThis signature does not cost gas and does not authorize any transaction.\n\nAddress: ${address}\nNonce: ${nonce}`;
     return res.status(200).json({ message });
   } catch (e) {
     console.error('[wallet-nonce]', e.message);

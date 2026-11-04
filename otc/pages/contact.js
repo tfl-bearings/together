@@ -51,7 +51,7 @@ export default function Contact(props) {
   };
 
   return (
-    <PublicLayout {...props} title="Contact Us" description="Contact the Bitget FX Markets support team about your account, deposits, withdrawals or trading.">
+    <PublicLayout {...props} title="Contact Us" description="Contact the Bitway FX Markets support team about your account, deposits, withdrawals or trading.">
       <style>{`
         .ct-layout { display: grid; grid-template-columns: 1.35fr .9fr; gap: 1.5rem; align-items: start; }
         .ct-form-card { padding: 2rem; border-radius: 20px; background: var(--surface2); border: 1px solid var(--border); }

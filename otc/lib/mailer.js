@@ -5,9 +5,9 @@ import { SUPPORT_EMAIL } from './siteInfo';
 //   SMTP_HOST   e.g. smtp.resend.com, smtp-relay.brevo.com, mail.privateemail.com
 //   SMTP_PORT   465 (TLS, default) or 587 (STARTTLS)
 //   SMTP_USER / SMTP_PASS   the provider's SMTP login
-//   MAIL_FROM   optional, default "Bitget FX Markets <support@bitgetfxmarkets.com>";
+//   MAIL_FROM   optional, default "Bitway FX Markets <support@bitwayfxmarkets.com>";
 //               the provider must have this sender's domain verified
-// bitgetfxmarkets.com mail is Namecheap forwarding (receive only), so sending
+// Domain mail is Namecheap email forwarding (receive only), so sending
 // needs one of those providers. Without SMTP settings nothing is sent and the
 // reset form says so instead of pretending.
 
@@ -15,7 +15,7 @@ export function mailConfigured() {
   return !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
 }
 
-const mailFrom = () => process.env.MAIL_FROM || `Bitget FX Markets <${SUPPORT_EMAIL}>`;
+const mailFrom = () => process.env.MAIL_FROM || `Bitway FX Markets <${SUPPORT_EMAIL}>`;
 
 // Only plain addresses are mailed. Anything with quotes, brackets, commas or
 // comments is refused rather than handed to an address parser.

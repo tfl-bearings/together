@@ -11,7 +11,7 @@ export default function Privacy(props) {
         </div>
 
         <h2>1. What we collect</h2>
-        <p>Depending on how you use Bitget FX Markets, we may collect:</p>
+        <p>Depending on how you use Bitway FX Markets, we may collect:</p>
         <ul>
           <li>Account details: email address and/or the wallet address you sign in with.</li>
           <li>Identity verification (KYC): the government ID document and phone number you submit, required once before your first withdrawal.</li>
@@ -35,7 +35,7 @@ export default function Privacy(props) {
         <p>Depending on your jurisdiction, you may have rights to access, correct, or delete your personal data, subject to legal record-keeping obligations. [Describe how a user exercises these rights and your response timeframe.]</p>
 
         <h2>7. Contact</h2>
-        <p>For privacy questions or requests, contact [privacy@bitgetfxmarkets.com]. [Insert your data-controller name and address.]</p>
+        <p>For privacy questions or requests, contact [privacy@bitwayfxmarkets.com]. [Insert your data-controller name and address.]</p>
 
         <p style={{ marginTop:'2rem', fontSize:'.85rem' }}>See also our <Link href="/terms">Terms of Service</Link> and <Link href="/risk-disclaimer">Risk Disclaimer</Link>.</p>
       </div>

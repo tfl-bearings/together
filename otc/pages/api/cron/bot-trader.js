@@ -7,10 +7,10 @@ import { spendFreeMargin } from '../../../lib/accountMargin';
 
 // The auto-trading bot for subscribers. It acts on the same real momentum signal
 // anyone can see on the signals endpoint, sized to a % of the user's balance,
-// and executes on Bitget FX Markets's INTERNAL (OTC) dealing book — the same book the
+// and executes on Bitway FX Markets's INTERNAL (OTC) dealing book — the same book the
 // manual /trade page uses — settled at the live market price plus the standard
 // spread. It does NOT place orders on any external exchange and needs no
-// exchange API keys or exchange funding. Bitget FX Markets is the counterparty to
+// exchange API keys or exchange funding. Bitway FX Markets is the counterparty to
 // these trades (disclosed on the AlgoBot page and in the Risk Disclaimer),
 // exactly like every other internal-book trade on the platform.
 //

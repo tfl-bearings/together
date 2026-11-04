@@ -5,7 +5,7 @@ import * as OTPAuth from 'otpauth';
 // Inlined for the same reason as in kyc.js and 2fa.js — no separate lib file to lose.
 function verifyTotp(secretBase32, token, window = 1) {
   const totp = new OTPAuth.TOTP({
-    issuer: 'Bitget FX Markets Admin', label: 'verify', algorithm: 'SHA1', digits: 6, period: 30,
+    issuer: 'Bitway FX Markets Admin', label: 'verify', algorithm: 'SHA1', digits: 6, period: 30,
     secret: OTPAuth.Secret.fromBase32(secretBase32),
   });
   const delta = totp.validate({ token: String(token).replace(/\s/g, ''), window });

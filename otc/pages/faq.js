@@ -126,7 +126,7 @@ const FAQ = [
     items: [
       { q: 'Is my money safe?', a: () => (
         <>
-          <p>Your USDT is held by Bitget FX Markets, and your balance is a record in our system. {COPY.homeExecTitle}</p>
+          <p>Your USDT is held by Bitway FX Markets, and your balance is a record in our system. {COPY.homeExecTitle}</p>
           <p>Withdrawals are reviewed by our team, and you can restrict withdrawals to addresses on your allow-list in Settings. Please read the <Link href="/terms">Terms of Service</Link> and the <Link href="/risk-disclaimer">Risk Disclaimer</Link> before you deposit.</p>
         </>
       ) },
@@ -157,7 +157,7 @@ export default function Faq(props) {
   })).filter(s => s.items.length > 0), [q]);
 
   return (
-    <PublicLayout {...props} title="FAQ" description="Answers about accounts, deposits, withdrawals, fees, spreads, margin, stop-out and the trading platform at Bitget FX Markets.">
+    <PublicLayout {...props} title="FAQ" description="Answers about accounts, deposits, withdrawals, fees, spreads, margin, stop-out and the trading platform at Bitway FX Markets.">
       <style>{`
         .fq-layout { display: grid; grid-template-columns: 230px 1fr; gap: 2.5rem; align-items: start; }
         .fq-nav { position: sticky; top: 88px; display: flex; flex-direction: column; gap: .2rem; }

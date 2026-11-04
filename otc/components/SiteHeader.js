@@ -99,9 +99,9 @@ export default function SiteHeader({ theme, onToggleTheme, walletConnected, onLo
       <style>{HEADER_CSS}</style>
       <a href="#main" className="site-skip">Skip to content</a>
       <div className="site-header-inner">
-        <Link href="/" className="nav-logo" aria-label="Bitget FX Markets home">
+        <Link href="/" className="nav-logo" aria-label="Bitway FX Markets home">
           <span className="logo-mark"><Icon name="logo" size={16} strokeWidth={2.4} /></span>
-          <span>Bitget FX <span className="brand-accent">Markets</span></span>
+          <span>Bitway FX <span className="brand-accent">Markets</span></span>
         </Link>
 
         <nav className="site-nav" aria-label="Main">

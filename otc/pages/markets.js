@@ -187,7 +187,7 @@ export default function Markets(props) {
   const loading = !assets && !failed;
 
   return (
-    <PublicLayout {...props} title="Markets" description="Live Buy and Sell prices, spreads and contract specifications for forex, gold, silver, crypto and US stocks on Bitget FX Markets.">
+    <PublicLayout {...props} title="Markets" description="Live Buy and Sell prices, spreads and contract specifications for forex, gold, silver, crypto and US stocks on Bitway FX Markets.">
       <style>{`
         .mk-meta { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; margin-bottom: .85rem; font-size: .78rem; color: var(--text3); }
         .mk-meta .live-dot { width: 6px; height: 6px; }

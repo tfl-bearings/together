@@ -13,15 +13,15 @@ export default function Document() {
         <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" />
         <link rel="manifest" href="/manifest.json" />
         <meta name="theme-color" content="#00D4FF" />
-        {/* Google Search Console ownership check for bitgetfxmarkets.com. */}
+        {/* Google Search Console ownership check (added for the old bitgetfxmarkets.com property). */}
         <meta name="google-site-verification" content="bpYr9qnVKVX1VpXnDDsxy7zYTuOpSdhkEK0cx12N-VA" />
-        <meta name="description" content="Bitget FX Markets — Trade Crypto, Metals, Stocks & Forex with USDT. Live prices, instant execution, custodial wallet security." />
-        <meta property="og:title" content="Bitget FX Markets" />
+        <meta name="description" content="Bitway FX Markets — Trade Crypto, Metals, Stocks & Forex with USDT. Live prices, instant execution, custodial wallet security." />
+        <meta property="og:title" content="Bitway FX Markets" />
         <meta property="og:description" content="Trade Crypto, Metals, Stocks & Forex with USDT. Live prices, instant execution, custodial wallet security." />
         <meta property="og:image" content="/og-image.svg" />
         <meta property="og:type" content="website" />
         <meta name="twitter:card" content="summary_large_image" />
-        <meta name="twitter:title" content="Bitget FX Markets" />
+        <meta name="twitter:title" content="Bitway FX Markets" />
         <meta name="twitter:description" content="Trade Crypto, Metals, Stocks & Forex with USDT." />
         <meta name="twitter:image" content="/og-image.svg" />
       </Head>

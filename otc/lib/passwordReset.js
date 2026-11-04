@@ -20,7 +20,7 @@ export const PASSWORD_MAX = 128;
 // Never built from the request's Host header: a forged Host would otherwise
 // make us email customers a link to someone else's site.
 const configured = (process.env.SITE_URL || '').trim().replace(/\/+$/, '');
-export const SITE_URL = /^https:\/\/[a-z0-9.-]+$/i.test(configured) ? configured : 'https://www.bitgetfxmarkets.com';
+export const SITE_URL = /^https:\/\/[a-z0-9.-]+$/i.test(configured) ? configured : 'https://www.bitwayfxmarkets.com';
 
 export const newResetToken = () => crypto.randomBytes(32).toString('base64url');
 export const hashResetToken = token => crypto.createHash('sha256').update(String(token)).digest('hex');
@@ -54,29 +54,29 @@ function wrapHtml(title, bodyHtml) {
   return `<!doctype html><html><body style="margin:0;padding:24px;background:#f3f5f9;font-family:Arial,Helvetica,sans-serif;color:#0c1325">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;border:1px solid #d8dce6">
-<tr><td style="padding:28px 32px 8px;font-size:18px;font-weight:bold">Bitget FX <span style="color:#0891B2">Markets</span></td></tr>
+<tr><td style="padding:28px 32px 8px;font-size:18px;font-weight:bold">Bitway FX <span style="color:#0891B2">Markets</span></td></tr>
 <tr><td style="padding:8px 32px 0;font-size:20px;font-weight:bold">${esc(title)}</td></tr>
 <tr><td style="padding:12px 32px 28px;font-size:15px;line-height:1.6;color:#4a5568">${bodyHtml}</td></tr>
 </table>
-<p style="font-size:12px;color:#7a8599;margin:16px 0 0">Bitget FX Markets will never ask for your password, seed phrase or private keys.</p>
+<p style="font-size:12px;color:#7a8599;margin:16px 0 0">Bitway FX Markets will never ask for your password, seed phrase or private keys.</p>
 </td></tr></table></body></html>`;
 }
 
 export function resetEmail({ email, link, minutes }) {
-  const subject = 'Reset your Bitget FX Markets password';
+  const subject = 'Reset your Bitway FX Markets password';
   const text = [
     'Hello,',
     '',
-    `We received a request to reset the password for your Bitget FX Markets account (${email}).`,
+    `We received a request to reset the password for your Bitway FX Markets account (${email}).`,
     '',
     `Set a new password here. The link works once, for ${minutes >= 120 ? `${Math.round(minutes / 60)} hours` : `${minutes} minutes`}:`,
     link,
     '',
     "If you didn't ask for this, ignore this email. Your password stays the same.",
     '',
-    'Bitget FX Markets will never ask for your password, seed phrase or private keys.',
+    'Bitway FX Markets will never ask for your password, seed phrase or private keys.',
     '',
-    `Bitget FX Markets support - ${SUPPORT_EMAIL}`,
+    `Bitway FX Markets support - ${SUPPORT_EMAIL}`,
   ].join('\n');
   const html = wrapHtml('Reset your password', `
 <p style="margin:0 0 16px">We received a request to reset the password for your account (<strong>${esc(email)}</strong>).</p>
@@ -87,11 +87,11 @@ export function resetEmail({ email, link, minutes }) {
 }
 
 export function passwordChangedEmail({ email }) {
-  const subject = 'Your Bitget FX Markets password was changed';
+  const subject = 'Your Bitway FX Markets password was changed';
   const text = [
     'Hello,',
     '',
-    `The password for your Bitget FX Markets account (${email}) was just changed, and every device that was logged in has been logged out.`,
+    `The password for your Bitway FX Markets account (${email}) was just changed, and every device that was logged in has been logged out.`,
     '',
     "If you made this change, you don't need to do anything.",
     `If you didn't, contact us right away at ${SUPPORT_EMAIL}.`,

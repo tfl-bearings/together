@@ -36,7 +36,7 @@ export default function DepositAddresses() {
 
   return (
     <>
-      <Head><title>Deposit Addresses | Bitget FX Markets Admin</title></Head>
+      <Head><title>Deposit Addresses | Bitway FX Markets Admin</title></Head>
       <div className="page-title">Deposit Addresses</div>
       <p style={{ color:'rgba(255,255,255,0.45)', fontSize:'.85rem', marginBottom:'1.5rem', maxWidth:600 }}>
         These are the addresses users are told to send USDT to, and the address deposit verification checks incoming transactions against. Changing one here takes effect immediately across the whole platform — no redeploy required.

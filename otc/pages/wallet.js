@@ -212,7 +212,7 @@ export default function WalletPage({ walletAddress, walletConnected, onConnect }
 
   return (
     <>
-      <Head><title>Wallet | Bitget FX Markets</title></Head>
+      <Head><title>Wallet | Bitway FX Markets</title></Head>
 
       <div className="page-head">
         <div>

@@ -46,7 +46,7 @@ export default function KycReview() {
 
   return (
     <>
-      <Head><title>KYC Review | Bitget FX Markets Admin</title></Head>
+      <Head><title>KYC Review | Bitway FX Markets Admin</title></Head>
       <div className="page-title">KYC Review</div>
       <p style={{ color:'rgba(255,255,255,0.45)', fontSize:'.85rem', marginBottom:'1.5rem' }}>
         Required once, before a user's first withdrawal. Document images are encrypted at rest and only decrypted on explicit view — every view is logged.

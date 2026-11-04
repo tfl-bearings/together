@@ -146,7 +146,7 @@ export default function BotClaims() {
 
   return (
     <>
-      <Head><title>Free Month Claims | Bitget FX Markets Admin</title></Head>
+      <Head><title>Free Month Claims | Bitway FX Markets Admin</title></Head>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
         <h1 className="page-title">🎟️ Free Month Claims</h1>
         <button className="btn btn-primary" onClick={() => setAdding(true)}>＋ Add user</button>

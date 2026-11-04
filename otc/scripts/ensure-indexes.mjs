@@ -1,4 +1,4 @@
-// One-off (idempotent) index setup for the Bitget FX Markets database.
+// One-off (idempotent) index setup for the Bitway FX Markets database.
 //
 // Run once, and again whenever you add collections:
 //   MONGODB_URI="mongodb+srv://..." node scripts/ensure-indexes.mjs

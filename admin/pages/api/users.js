@@ -8,7 +8,7 @@ import crypto from 'crypto';
 // admin app can't import from otc, so keep the two in step.
 const ADMIN_RESET_TTL_HOURS = 24;
 const configuredSite = (process.env.SITE_URL || '').trim().replace(/\/+$/, '');
-const SITE_URL = /^https:\/\/[a-z0-9.-]+$/i.test(configuredSite) ? configuredSite : 'https://www.bitgetfxmarkets.com';
+const SITE_URL = /^https:\/\/[a-z0-9.-]+$/i.test(configuredSite) ? configuredSite : 'https://www.bitwayfxmarkets.com';
 
 export default async function handler(req, res) {
   const session = await requireAdmin(req, res);

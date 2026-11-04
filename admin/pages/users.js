@@ -94,7 +94,7 @@ export default function Users() {
 
   return (
     <>
-      <Head><title>Users | Bitget FX Markets Admin</title></Head>
+      <Head><title>Users | Bitway FX Markets Admin</title></Head>
       <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:'1.5rem', flexWrap:'wrap', gap:'1rem' }}>
         <div className="page-title" style={{ marginBottom:0 }}>Users <span style={{ color:'rgba(255,255,255,0.3)', fontSize:'1rem', fontWeight:400 }}>({total})</span></div>
         <div style={{ display:'flex', gap:'.75rem' }}>

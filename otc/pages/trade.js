@@ -794,7 +794,7 @@ export default function TradePage({ walletAddress, walletConnected, onConnect })
 
   return (
     <>
-      <Head><title>Trade | Bitget FX Markets</title></Head>
+      <Head><title>Trade | Bitway FX Markets</title></Head>
 
       {/* Compact top bar: asset + price + account info */}
       <div className="trade-topbar">

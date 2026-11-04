@@ -62,7 +62,7 @@ export default function Support() {
 
   return (
     <>
-      <Head><title>Support | Bitget FX Markets Admin</title></Head>
+      <Head><title>Support | Bitway FX Markets Admin</title></Head>
       <h1 className="page-title">💬 Support</h1>
       <p className="muted" style={{ marginBottom: '1rem' }}>
         Replies you write here appear in the customer&apos;s own Support page on the site. Nothing is emailed.

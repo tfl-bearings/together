@@ -15,7 +15,7 @@ export function __setDb(db) { current = db; }
 export async function connectToDatabase() { if (!current) throw new Error('no db set'); return { db: current }; }
 `);
 writeFileSync(path.join(dir, 'stub-middleware.mjs'), `
-let session = { email: 'owner@bitgetfxmarkets.com' };
+let session = { email: 'owner@bitwayfxmarkets.com' };
 export function __setSession(s) { session = s; }
 export async function requireAdmin(req, res) { if (!session) { res.status(401).json({ error: 'Unauthorized' }); return null; } return session; }
 `);

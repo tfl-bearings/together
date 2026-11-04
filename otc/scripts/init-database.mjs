@@ -1,4 +1,4 @@
-// Initialise the Bitget FX Markets database from scratch.
+// Initialise the Bitway FX Markets database from scratch.
 //
 // Creates all collections, builds indexes, and inserts default platform config.
 // Safe to re-run: indexes are idempotent and config inserts use upsert.

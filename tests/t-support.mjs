@@ -138,7 +138,7 @@ t('ADMIN endpoints require a signed-in admin', async () => {
   const r = await call(admin, db, { body: { action: 'reply', ticketId: idOf(db), message: 'sneaky' } });
   assert.equal(r.statusCode, 401);
   assert.equal(tickets(db)[0].messages.length, 1);
-  middleware.__setSession({ email: 'owner@bitgetfxmarkets.com' });
+  middleware.__setSession({ email: 'owner@bitwayfxmarkets.com' });
 });
 t('OLD tickets (created before threads) still show their message on both sides', async () => {
   const db = mkDb();

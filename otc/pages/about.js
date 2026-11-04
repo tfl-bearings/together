@@ -32,12 +32,12 @@ const PLATFORM = [
 
 export default function About(props) {
   return (
-    <PublicLayout {...props} title="About Us" description="Bitget FX Markets is a browser-based trading platform for forex, gold, silver, crypto and US stocks, all from one USDT balance.">
+    <PublicLayout {...props} title="About Us" description="Bitway FX Markets is a browser-based trading platform for forex, gold, silver, crypto and US stocks, all from one USDT balance.">
       <PageHero
         eyebrow="About Us"
         icon="info"
         title={<>Trading built around <span className="accent">one USDT balance</span></>}
-        lead="Bitget FX Markets is an online trading platform. You open an account, deposit USDT and trade forex, precious metals, cryptocurrencies and US stocks in your browser."
+        lead="Bitway FX Markets is an online trading platform. You open an account, deposit USDT and trade forex, precious metals, cryptocurrencies and US stocks in your browser."
       />
 
       <section className="pub-section">
@@ -46,7 +46,7 @@ export default function About(props) {
             <div className="pub-tag"><Icon name="info" size={13} /> Who we are</div>
             <h2 className="pub-title">A forex-style platform for every market</h2>
             <p>
-              We built Bitget FX Markets for traders who want the familiar forex workflow: lots, separate Buy and Sell prices, stop loss
+              We built Bitway FX Markets for traders who want the familiar forex workflow: lots, separate Buy and Sell prices, stop loss
               and take profit, and a clear view of margin and free margin. We apply it to every market we offer, so gold, EUR/USD, Bitcoin
               and Apple all sit side by side in one terminal.
             </p>

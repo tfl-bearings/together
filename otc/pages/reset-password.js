@@ -81,7 +81,7 @@ export default function ResetPassword(props) {
     : <Link href="/" className="btn btn-primary btn-full">Go to the home page</Link>;
 
   return (
-    <PublicLayout {...props} title="Reset Password" description="Choose a new password for your Bitget FX Markets account.">
+    <PublicLayout {...props} title="Reset Password" description="Choose a new password for your Bitway FX Markets account.">
       <Head>
         <meta name="referrer" content="no-referrer" />
         <meta name="robots" content="noindex" />
