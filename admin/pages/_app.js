@@ -40,9 +40,10 @@ export default function App({ Component, pageProps }) {
 
   useEffect(() => {
     if (isLoginPage) { setChecking(false); return; }
-    // Check session
+    // Check session. Anything but a good answer (401, or a server error) goes
+    // to the login page, rather than leaving an empty dashboard on screen.
     fetch('/api/overview').then(r => {
-      if (r.status === 401) { router.replace('/login'); }
+      if (!r.ok) { router.replace('/login'); }
       else { const email = localStorage.getItem('admin_email'); setAdmin({ email }); }
     }).catch(() => router.replace('/login')).finally(() => setChecking(false));
   }, [router.pathname]);
