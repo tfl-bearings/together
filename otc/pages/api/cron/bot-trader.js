@@ -18,7 +18,8 @@ import { spendFreeMargin } from '../../../lib/accountMargin';
 // collection (demo_trades) and balance field (demoBalance) — they never touch
 // real trades or real funds, and the two can't cross.
 //
-// vercel.json: { "path": "/api/cron/bot-trader", "schedule": "*/30 * * * *" }
+// Schedule: "*/30 * * * *" (UTC). Run by an external scheduler, not vercel.json: Vercel
+// Hobby only allows daily crons. See SCHEDULED-JOBS.md in the repo root.
 // Note: frequent cron schedules (<= 30 min) require a Vercel Pro plan.
 
 const CRON_SECRET = process.env.CRON_SECRET || '';

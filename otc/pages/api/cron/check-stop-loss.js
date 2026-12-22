@@ -20,7 +20,8 @@ import { stopTrigger } from '../../../lib/stopMonitor';
 // lib/stopMonitor), so a dip between two cron runs is not missed; this run is
 // the backstop when no one has a trade page open.
 //
-// vercel.json: { "path": "/api/cron/check-stop-loss", "schedule": "* * * * *" }
+// Schedule: "* * * * *" (UTC). Run by an external scheduler, not vercel.json: Vercel
+// Hobby only allows daily crons. See SCHEDULED-JOBS.md in the repo root.
 
 const CRON_SECRET = process.env.CRON_SECRET || '';
 

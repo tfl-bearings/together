@@ -7,7 +7,8 @@ import { collectMetalCandles } from '../../../lib/metalsSource';
 // no special handling. This is a cache, not a generator: nothing is computed,
 // estimated or filled in, and a failed fetch writes nothing.
 //
-// vercel.json: { "path": "/api/cron/fetch-metal-candles", "schedule": "*/5 * * * *" }
+// Schedule: "*/5 * * * *" (UTC). Run by an external scheduler, not vercel.json: Vercel
+// Hobby only allows daily crons. See SCHEDULED-JOBS.md in the repo root.
 //
 // SELF-TEST: open this URL in a browser. {"success":true,...} = working.
 // A 502 with a message mentioning HTTP 451 means Binance is blocking this

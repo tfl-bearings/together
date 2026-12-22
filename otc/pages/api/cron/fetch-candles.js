@@ -6,7 +6,8 @@ import { connectToDatabase } from '../../../lib/mongodb';
 // The numbers themselves are always Binance's real numbers — this is a cache,
 // not a generator. Nobody, including admins, edits these candles by hand.
 //
-// vercel.json: { "path": "/api/cron/fetch-candles", "schedule": "*/5 * * * *" }
+// Schedule: "*/5 * * * *" (UTC). Run by an external scheduler, not vercel.json: Vercel
+// Hobby only allows daily crons. See SCHEDULED-JOBS.md in the repo root.
 // Note: sub-daily cron schedules need a Vercel Pro plan (Hobby is once/day).
 
 const CRON_SECRET = process.env.CRON_SECRET || '';

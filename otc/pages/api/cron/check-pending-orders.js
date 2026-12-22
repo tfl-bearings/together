@@ -20,7 +20,8 @@ import { inTransaction } from '../../../lib/txn';
 // pre-transaction version after it had already taken margin (balanceDebited)
 // are refunded exactly once.
 //
-// vercel.json: { "path": "/api/cron/check-pending-orders", "schedule": "*/2 * * * *" }
+// Schedule: "*/2 * * * *" (UTC). Run by an external scheduler, not vercel.json: Vercel
+// Hobby only allows daily crons. See SCHEDULED-JOBS.md in the repo root.
 
 const CRON_SECRET = process.env.CRON_SECRET || '';
 const STUCK_THRESHOLD_MS = 5 * 60 * 1000; // 5 minutes
